@@ -282,9 +282,10 @@ class ParticleSystem:
             alpha = int(255 * max(0.0, t.life / t.max_life))
             txt_surf = font.render(t.text, True, t.color)
             if t.outlined:
+                # обводка 2 px по 8 направлениям: красное число на красной вспышке читается на любом фоне
                 edge = font.render(t.text, True, (14, 12, 16))
                 edge.set_alpha(alpha)
-                for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                for ox, oy in ((-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, -2), (-2, 2), (2, 2)):
                     surf.blit(edge, (sx - edge.get_width() // 2 + ox, sy + oy))
             txt_surf.set_alpha(alpha)
             surf.blit(txt_surf, (sx - txt_surf.get_width() // 2, sy))
