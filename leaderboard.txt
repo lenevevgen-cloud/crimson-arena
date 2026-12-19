@@ -1,0 +1,16 @@
+[
+ {
+  "score": 2036,
+  "kills": 84,
+  "hero_level": 7,
+  "reached_level": 2,
+  "date": "2026-12-18T23:11:10"
+ },
+ {
+  "score": 0,
+  "kills": 0,
+  "hero_level": 1,
+  "reached_level": 1,
+  "date": "2026-12-18T23:08:59"
+ }
+]

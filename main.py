@@ -1,0 +1,834 @@
+"""
+Модуль main.py — точка входа, игровой цикл и переключение состояний:
+MENU -> PLAYING -> PAUSED / UPGRADE -> LEVEL_CLEAR -> GAME_OVER / VICTORY.
+
+Запуск: python main.py
+
+Версия мержа: структура — сборка арены, баланс и механики — контрольный проект.
+Новое относительно контрольного проекта:
+- процедурная музыка (music.py), 9 видов оружия, элита;
+- реализованы магазинные механики, объявленные без кода: гренадерский пояс,
+  боевой дрон, цепная молния, ледяная аура, кровавая жатва.
+"""
+from __future__ import annotations
+
+import math
+import random
+import sys
+from typing import List, Optional
+
+import pygame
+
+from assets import generate_all_assets
+from hud import HUD
+from levels import LEVELS, LevelRuntime
+from monsters import Monster, Pickup, separate_monsters, roll_drops
+from shop import ShopState
+import leaderboard
+import music
+from particles import ParticleSystem
+from player import Player
+from sound import SoundManager
+from upgrades import UpgradeDef
+from weapons import Bullet, circle_hit, reflect_bullet, steer_homing
+
+SCREEN_W = 1280
+SCREEN_H = 720
+FPS = 60
+
+BOMBER_BLAST_RADIUS = 95.0
+BOMBER_BLAST_DAMAGE = 26.0
+BULLET_STEP_PX = 12.0
+BEST_FILE = "best_score.txt"
+
+# Магазинные константы (дублируются из shop.py ради читаемости)
+GRENADE_BELT_INTERVAL = 4.0
+DRONE_FIRE_INTERVAL = 1.0
+DRONE_DAMAGE = 20.0
+CHAIN_LIGHTNING_RADIUS = 170.0  # допущение: в бэкапе радиуса нет
+ICE_AURA_RADIUS = 140.0
+
+STATE_MENU = "MENU"
+STATE_PLAYING = "PLAYING"
+STATE_PAUSED = "PAUSED"
+STATE_UPGRADE = "UPGRADE"
+STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
+STATE_GAME_OVER = "GAME_OVER"
+STATE_VICTORY = "VICTORY"
+
+
+class Game:
+    """Главный класс игры, связывающий все модули."""
+
+    def __init__(self) -> None:
+        # Формат микшера задаём ДО инициализации: музыка и SFX используют один буфер
+        music.pre_init()  # ДО pygame.init(): 44100 Гц под саундтрек
+        pygame.init()
+        pygame.display.set_caption("Crimson Arena — Top-Down Shooter")
+        self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
+        self.clock = pygame.time.Clock()
+        self.assets = generate_all_assets()
+        self.sound = SoundManager()
+        self.music = music.MusicManager()
+        self.particles = ParticleSystem()
+        self.hud = HUD(SCREEN_W, SCREEN_H)
+        self.best = self._load_best()
+        self.state = STATE_MENU
+        self.level_idx = 0
+        self.player: Optional[Player] = None
+        self.level_rt: Optional[LevelRuntime] = None
+        self.monsters: List[Monster] = []
+        self.player_bullets: List[Bullet] = []
+        self.enemy_bullets: List[Bullet] = []
+        self.pickups: List[Pickup] = []
+        self.upgrade_choices: List[UpgradeDef] = []
+        self.cam_x = 0.0
+        self.cam_y = 0.0
+        self.floor_map: List[List[int]] = []
+        self.shop = ShopState()
+        self.records_open = False
+        self.entries: list = []          # топ для экрана смерти/победы
+        # Боевой дрон
+        self.drone_x = 0.0
+        self.drone_y = 0.0
+        self.drone_fire_cd = 0.0
+        # Гренадерский пояс
+        self.belt_timer = GRENADE_BELT_INTERVAL
+
+    # --- Рекорд ---
+    def _load_best(self) -> int:
+        try:
+            with open(BEST_FILE, "r", encoding="utf-8") as f:
+                return max(0, int(f.read().strip() or 0))
+        except (OSError, ValueError):
+            return 0
+
+    def _save_best(self) -> None:
+        assert self.player is not None
+        if self.player.score > self.best:
+            self.best = self.player.score
+            try:
+                with open(BEST_FILE, "w", encoding="utf-8") as f:
+                    f.write(str(self.best))
+            except OSError:
+                pass
+
+    def start_new_run(self) -> None:
+        """Запускает новую игру с 1-го уровня."""
+        self.level_idx = 0
+        self.player = Player(LEVELS[0].arena_w / 2, LEVELS[0].arena_h / 2)
+        self.shop = ShopState()
+        self.records_open = False
+        self.entries = []
+        self.drone_x = self.player.x
+        self.drone_y = self.player.y - 46.0
+        self._load_level(0)
+        self.state = STATE_PLAYING
+        self.music.set_state("combat")
+
+    def _load_level(self, idx: int) -> None:
+        assert self.player is not None
+        self.level_idx = idx
+        self.level_rt = LevelRuntime(idx)
+        aw = self.level_rt.level_def.arena_w
+        ah = self.level_rt.level_def.arena_h
+        self.player.reset_for_new_level(aw / 2, ah / 2)
+        self.monsters.clear()
+        self.player_bullets.clear()
+        self.enemy_bullets.clear()
+        self.pickups.clear()
+        self.particles.clear()
+        self.belt_timer = GRENADE_BELT_INTERVAL
+        cols = aw // 64 + 2
+        rows = ah // 64 + 2
+        self.floor_map = [[1 if random.random() < 0.22 else 0 for _ in range(cols)] for _ in range(rows)]
+        self._update_camera()
+
+    def _update_camera(self) -> None:
+        assert self.player is not None and self.level_rt is not None
+        aw = self.level_rt.level_def.arena_w
+        ah = self.level_rt.level_def.arena_h
+        target_x = self.player.x - SCREEN_W / 2
+        target_y = self.player.y - SCREEN_H / 2
+        self.cam_x = max(0.0, min(max(0.0, aw - SCREEN_W), target_x))
+        self.cam_y = max(0.0, min(max(0.0, ah - SCREEN_H), target_y))
+
+    def _spawn_minion(self, mtype: str, x: float, y: float) -> None:
+        assert self.level_rt is not None
+        self.monsters.append(
+            Monster(
+                mtype,
+                x,
+                y,
+                hp_scale=self.level_rt.level_def.hp_scale,
+                speed_scale=self.level_rt.level_def.speed_scale,
+                elite=False,  # слуги Владыки не бывают элитными
+            )
+        )
+
+    def _handle_explosion(
+        self, x: float, y: float, radius: float, damage: float, hurt_player: bool, hurt_monsters: bool
+    ) -> None:
+        """Взрыв по площади (гранатомёт, ракеты, плазма, Взрыватель, пояс)."""
+        self.particles.spawn_explosion(x, y, radius)
+        self.sound.play("explosion")
+        if hurt_monsters:
+            for m in self.monsters:
+                if m.dead:
+                    continue
+                if circle_hit(x, y, radius, m.x, m.y, m.radius):
+                    dx = m.x - x
+                    dy = m.y - y
+                    d = math.hypot(dx, dy) or 1.0
+                    falloff = max(0.35, 1.0 - (d / (radius + m.radius)) * 0.65)
+                    kx = (dx / d) * 340.0
+                    ky = (dy / d) * 340.0
+                    killed = m.take_damage(damage * falloff, kx, ky)
+                    self.particles.spawn_blood(m.x, m.y, math.atan2(dy, dx), 7, killed)
+                    self.particles.spawn_damage_text(m.x, m.y, str(int(damage * falloff)))
+                    if killed:
+                        self._on_monster_killed(m)
+        if hurt_player and self.player is not None:
+            if circle_hit(x, y, radius, self.player.x, self.player.y, self.player.radius):
+                dx = self.player.x - x
+                dy = self.player.y - y
+                d = math.hypot(dx, dy) or 1.0
+                if self.player.take_damage(BOMBER_BLAST_DAMAGE, (dx / d) * 360.0, (dy / d) * 360.0):
+                    self.sound.play("player_hurt")
+                    self.particles.add_shake(12.0, 0.25)
+
+    def _cast_orbital(self) -> None:
+        """Орбитальный удар: небесный луч в точку прицела."""
+        if self.player is None or self.level_rt is None:
+            return
+        if not self.player.cast_orbital():
+            return
+        rank = self.player.shop_rank("orbital_strike")
+        damage = 300.0 + (rank - 1) * 40.0
+        radius = 144.0 + (rank - 1) * 12.0
+        mx, my = pygame.mouse.get_pos()
+        wx, wy = mx + self.cam_x, my + self.cam_y
+        for m in list(self.monsters):
+            if m.dead:
+                continue
+            d = math.hypot(m.x - wx, m.y - wy)
+            if d <= radius + m.radius:
+                dx = m.x - wx
+                dy = m.y - wy
+                dd = d or 1.0
+                killed = m.take_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)
+                if killed:
+                    self._on_monster_killed(m)
+        self.particles.spawn_explosion(wx, wy, radius)
+        self.particles.add_shake(12.0, 0.4)
+        self.sound.play("explosion")
+
+    def _cast_slowmo(self) -> None:
+        if self.player is None or not self.player.cast_slowmo():
+            return
+        self.particles.spawn_damage_text(
+            self.player.x, self.player.y - 20, "ЗАМЕДЛЕНИЕ ВРЕМЕНИ", color=(150, 220, 255)
+        )
+        self.sound.play("level_up")
+
+    def _on_monster_killed(self, m: Monster) -> None:
+        """Награда, дроп и вампиризм при смерти монстра."""
+        assert self.player is not None
+        self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0))
+        self.player.kills += 1
+        self.sound.play("monster_die")
+        if m.elite:
+            # Отдельная надпись и звук за элитного монстра
+            self.particles.spawn_damage_text(m.x, m.y - 26, "ЭЛИТА ПОВЕРЖЕНА!", color=(255, 205, 70))
+            self.sound.play("elite_die")
+            self.particles.add_shake(6.0, 0.22)
+
+        vamp = self.player.upgrades.vampirism_chance()
+        if vamp > 0.0 and random.random() < vamp:
+            self.player.heal(2.0)
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
+
+        harvest = self.player.shop_rank("blood_harvest") * 4.0
+        if harvest > 0.0:
+            self.player.heal(harvest)
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{int(harvest)} HP", color=(110, 245, 130))
+
+        self.pickups.append(
+            Pickup(
+                x=m.x + random.uniform(-6, 6),
+                y=m.y + random.uniform(-6, 6),
+                kind=m.spec.xp_tier,
+                xp_amount=m.spec.xp_value,
+            )
+        )
+        self.pickups.extend(roll_drops(m, self.player.upgrades.drop_luck_mult()))
+
+        luck = self.player.upgrades.drop_luck_mult()
+        roll = random.random()
+        if roll < 0.085 * luck:
+            self.pickups.append(Pickup(x=m.x + 8, y=m.y, kind="medkit"))
+        elif roll < 0.19 * luck:
+            self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
+
+    def _select_upgrade(self, index: int) -> None:
+        assert self.player is not None
+        if 0 <= index < len(self.upgrade_choices):
+            chosen = self.upgrade_choices[index]
+            self.player.apply_upgrade(chosen.uid)
+            self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
+            if self.player.pending_level_ups > 0:
+                self.upgrade_choices = self.player.upgrades.get_choices(3)
+                if not self.upgrade_choices:
+                    self.player.pending_level_ups = 0
+                    self.state = STATE_PLAYING
+            else:
+                self.state = STATE_PLAYING
+
+    # ------------------------------------------------------------------
+    def handle_events(self) -> None:
+        mouse_pos = pygame.mouse.get_pos()
+        for ev in pygame.event.get():
+            if ev.type == pygame.QUIT:
+                self.music.stop_all()
+                pygame.quit()
+                sys.exit(0)
+            if self.state == STATE_MENU:
+                if self.records_open:
+                    if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_r):
+                        self.records_open = False
+                    elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.menu_quit_rect.collidepoint(mouse_pos):
+                        self.records_open = False
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if self.hud.menu_start_rect.collidepoint(mouse_pos):
+                        self.start_new_run()
+                    elif self.hud.menu_records_rect.collidepoint(mouse_pos):
+                        self.records_open = True
+                    elif self.hud.menu_quit_rect.collidepoint(mouse_pos):
+                        self.music.stop()
+                        pygame.quit()
+                        sys.exit(0)
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    self.start_new_run()
+            elif self.state == STATE_PLAYING and self.player is not None:
+                if ev.type == pygame.KEYDOWN:
+                    if ev.key in (pygame.K_ESCAPE, pygame.K_p):
+                        self.state = STATE_PAUSED
+                        self.music.set_ducked(True)
+                    elif pygame.K_1 <= ev.key <= pygame.K_9:
+                        self.player.switch_weapon_slot(ev.key - pygame.K_1 + 1)
+                    elif ev.key == pygame.K_q:
+                        self._cast_orbital()
+                    elif ev.key == pygame.K_e:
+                        self._cast_slowmo()
+                    elif ev.key == pygame.K_SPACE:
+                        keys = pygame.key.get_pressed()
+                        dx = (1 if (keys[pygame.K_d] or keys[pygame.K_RIGHT]) else 0) - (1 if (keys[pygame.K_a] or keys[pygame.K_LEFT]) else 0)
+                        dy = (1 if (keys[pygame.K_s] or keys[pygame.K_DOWN]) else 0) - (1 if (keys[pygame.K_w] or keys[pygame.K_UP]) else 0)
+                        if self.player.start_dash(float(dx), float(dy)):
+                            self.sound.play("dash")
+                elif ev.type == pygame.MOUSEWHEEL:
+                    self.player.cycle_weapon(ev.y)
+            elif self.state == STATE_PAUSED:
+                if ev.type == pygame.KEYDOWN:
+                    if ev.key in (pygame.K_ESCAPE, pygame.K_p):
+                        self.state = STATE_PLAYING
+                        self.music.set_ducked(False)
+                    elif ev.key == pygame.K_r:
+                        self.start_new_run()
+            elif self.state == STATE_UPGRADE:
+                if ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_1:
+                        self._select_upgrade(0)
+                    elif ev.key == pygame.K_2:
+                        self._select_upgrade(1)
+                    elif ev.key == pygame.K_3:
+                        self._select_upgrade(2)
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    for idx, rect in enumerate(self.hud.upgrade_rects):
+                        if rect.collidepoint(mouse_pos):
+                            self._select_upgrade(idx)
+                            break
+            elif self.state == STATE_LEVEL_CLEAR:
+                if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.next_level_rect.collidepoint(mouse_pos)) or (
+                    ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE)
+                ):
+                    self._load_level(self.level_idx + 1)
+                    self.state = STATE_PLAYING
+                    self.music.set_state("combat")
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    for idx, rect in enumerate(self.hud.shop_rects):
+                        if rect.collidepoint(mouse_pos):
+                            if self.shop.buy_index(idx) is not None:
+                                self.sound.play("coin")
+                                self.particles.spawn_damage_text(self.player.x, self.player.y, "Куплено", color=(255, 210, 80))
+                            break
+            elif self.state in (STATE_GAME_OVER, STATE_VICTORY):
+                if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.restart_rect.collidepoint(mouse_pos)) or (
+                    ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_r)
+                ):
+                    self.start_new_run()
+                elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.gameover_menu_rect.collidepoint(mouse_pos)) or (
+                    ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE
+                ):
+                    self.state = STATE_MENU
+                    self.records_open = False
+
+    # ------------------------------------------------------------------
+    def update(self, dt: float) -> None:
+        if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
+            return
+        keys = pygame.key.get_pressed()
+        mx, my = pygame.mouse.get_pos()
+        mouse_world = (mx + self.cam_x, my + self.cam_y)
+        aw = self.level_rt.level_def.arena_w
+        ah = self.level_rt.level_def.arena_h
+        obstacles = self.level_rt.obstacle_rects
+
+        is_dashing, _, _ = self.player.update(dt, keys, mouse_world, aw, ah, obstacles)
+        if is_dashing:
+            self.particles.spawn_dash_trail(self.player.x, self.player.y)
+        self.player.ensure_weapon_ready()
+
+        time_scale = 0.35 if self.player.slowmo_timer > 0.0 else 1.0
+
+        # Стрельба («Ярость боли» и «Фугас» применяются внутри try_shoot)
+        if pygame.mouse.get_pressed()[0]:
+            new_bullets, wid, muzzle = self.player.try_shoot()
+            if new_bullets:
+                self.player_bullets.extend(new_bullets)
+                self.sound.play(f"shoot_{wid}")
+                self.particles.spawn_muzzle_flash(muzzle[0], muzzle[1], self.player.aim_angle, new_bullets[0].color)
+
+        self._update_camera()
+
+        level_cleared, boss_spawned = self.level_rt.update(
+            dt, self.monsters, self.cam_x, self.cam_y, SCREEN_W, SCREEN_H, self.player.x, self.player.y
+        )
+        if boss_spawned:
+            self.sound.play("boss_roar")
+            self.particles.add_shake(10.0, 0.45)
+
+        # --- Динамическая музыка: напряжённый слой на волнах с танками/боссом ---
+        wave = self.level_rt.level_def.waves[self.level_rt.wave_idx]
+        tension = wave.has_boss or ("tank" in wave.counts) or any(m.mtype == "boss" for m in self.monsters)
+        self.music.set_state("tension" if tension else "combat")
+
+        def on_bomber_explode(bomber: Monster) -> None:
+            self._handle_explosion(bomber.x, bomber.y, BOMBER_BLAST_RADIUS, 0.0, hurt_player=True, hurt_monsters=False)
+
+        def on_boss_phase2() -> None:
+            self.sound.play("boss_roar")
+            self.particles.add_shake(14.0, 0.5)
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 30, "ФАЗА II: ЯРОСТЬ", color=(255, 120, 60))
+
+        for m in self.monsters:
+            m.update(
+                dt=dt * time_scale,
+                px=self.player.x,
+                py=self.player.y,
+                arena_w=aw,
+                arena_h=ah,
+                obstacles=obstacles,
+                enemy_bullets=self.enemy_bullets,
+                spawn_minion_cb=self._spawn_minion,
+                on_boss_phase2_cb=on_boss_phase2,
+                on_bomber_explode_cb=on_bomber_explode,
+            )
+        separate_monsters(self.monsters)
+
+        # «Ледяная аура»: замедление вокруг игрока
+        if self.player.shop_rank("ice_aura") > 0:
+            for m in self.monsters:
+                if not m.dead and math.hypot(m.x - self.player.x, m.y - self.player.y) < ICE_AURA_RADIUS:
+                    m.apply_slow(0.30, 0.4)
+
+        # «Боевой дрон»: висит у плеча и стреляет по ближайшему монстру
+        if self.player.shop_rank("combat_drone") > 0:
+            rank = self.player.shop_rank("combat_drone")
+            anchor_x = self.player.x - 46.0
+            anchor_y = self.player.y - 46.0
+            self.drone_x += (anchor_x - self.drone_x) * min(1.0, dt * 4.0)
+            self.drone_y += (anchor_y - self.drone_y) * min(1.0, dt * 4.0)
+            self.drone_fire_cd -= dt
+            if self.drone_fire_cd <= 0.0:
+                near = min(
+                    (m for m in self.monsters if not m.dead and math.hypot(m.x - self.drone_x, m.y - self.drone_y) < 420.0),
+                    key=lambda m: math.hypot(m.x - self.drone_x, m.y - self.drone_y),
+                    default=None,
+                )
+                if near is not None:
+                    ang = math.atan2(near.y - self.drone_y, near.x - self.drone_x)
+                    self.player_bullets.append(
+                        Bullet(
+                            x=self.drone_x, y=self.drone_y,
+                            vx=math.cos(ang) * 800.0, vy=math.sin(ang) * 800.0,
+                            angle=ang, radius=4.0,
+                            damage=DRONE_DAMAGE + 10.0 * (rank - 1),
+                            pierce_left=1, explosion_radius=0.0, knockback=60.0,
+                            sprite_key="smg", color=(110, 235, 255),
+                        )
+                    )
+                    self.sound.play("shoot_smg")
+                    self.drone_fire_cd = DRONE_FIRE_INTERVAL
+
+        # «Гренадерский пояс»: бесплатный взрыв вокруг курсора
+        belt_rank = self.player.shop_rank("grenadier_belt")
+        if belt_rank > 0:
+            self.belt_timer -= dt
+            if self.belt_timer <= 0.0:
+                self.belt_timer = GRENADE_BELT_INTERVAL
+                wx, wy = mx + self.cam_x, my + self.cam_y
+                self._handle_explosion(wx, wy, 90.0, 30.0 + 10.0 * (belt_rank - 1), False, True)
+
+        # Контактный урон: монстры кусаются сильнее на поздних уровнях
+        dmg_scale = 1.0 + 0.22 * self.level_idx
+        for m in self.monsters:
+            if m.dead:
+                continue
+            if circle_hit(self.player.x, self.player.y, self.player.radius, m.x, m.y, m.radius):
+                dx = self.player.x - m.x
+                dy = self.player.y - m.y
+                d = math.hypot(dx, dy) or 1.0
+                nx, ny = dx / d, dy / d
+                if self.player.take_damage(m.spec.contact_damage * dmg_scale, nx * m.spec.push_force, ny * m.spec.push_force):
+                    self.sound.play("player_hurt")
+                    self.particles.add_shake(6.0, 0.16)
+
+        # Пули игрока: субшаги, рикошет плазмы, самонаведение ракет
+        alive_pbullets: List[Bullet] = []
+        for b in self.player_bullets:
+            destroyed = False
+            steer_homing(b, self.monsters, dt)
+            speed = math.hypot(b.vx, b.vy)
+            steps = max(1, math.ceil(speed * dt / BULLET_STEP_PX))
+            sdt = dt / steps
+            for _ in range(steps):
+                if not b.update(sdt):
+                    destroyed = True
+                    break
+                if b.x < 0 or b.x > aw or b.y < 0 or b.y > ah:
+                    if b.ricochet_left > 0:
+                        b.x = max(4.0, min(aw - 4.0, b.x))
+                        b.y = max(4.0, min(ah - 4.0, b.y))
+                        # Отражаем только ту ось, по которой реально вышли за границу
+                        if b.x <= 4.0 or b.x >= aw - 4.0:
+                            b.vx = -b.vx
+                        if b.y <= 4.0 or b.y >= ah - 4.0:
+                            b.vy = -b.vy
+                        b.ricochet_left -= 1
+                        b.angle = math.atan2(b.vy, b.vx)
+                        self.sound.play("hit")
+                        self.particles.spawn_muzzle_flash(b.x, b.y, b.angle, b.color)
+                    else:
+                        destroyed = True
+                        break
+                hit_wall = False
+                for rect in obstacles:
+                    if rect.collidepoint(b.x, b.y):
+                        hit_wall = True
+                        if b.ricochet_left > 0 and reflect_bullet(b, rect):
+                            self.sound.play("hit")
+                            self.particles.spawn_muzzle_flash(b.x, b.y, b.angle, b.color)
+                            break
+                        if b.explosion_radius > 0:
+                            self._handle_explosion(b.x, b.y, b.explosion_radius, b.damage, False, True)
+                        destroyed = True
+                        break
+                if destroyed:
+                    break
+                if hit_wall:
+                    continue
+
+                removed = False
+                for m in self.monsters:
+                    if m.dead or id(m) in b.hit_ids:
+                        continue
+                    if circle_hit(b.x, b.y, b.radius, m.x, m.y, m.radius):
+                        b.hit_ids.add(id(m))
+                        if b.explosion_radius > 0:
+                            self._handle_explosion(b.x, b.y, b.explosion_radius, b.damage, False, True)
+                            destroyed = True
+                            removed = True
+                            break
+                        ln = math.hypot(b.vx, b.vy) or 1.0
+                        kx = (b.vx / ln) * b.knockback
+                        ky = (b.vy / ln) * b.knockback
+                        killed = m.take_damage(b.damage, kx, ky)
+                        if b.slow_factor > 0.0:
+                            m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
+                        self.sound.play("hit")
+                        self.particles.spawn_blood(b.x, b.y, b.angle, 6, killed)
+                        self.particles.spawn_damage_text(m.x, m.y, f"{int(b.damage)}{'!' if b.is_crit else ''}", b.is_crit)
+                        if killed:
+                            self._on_monster_killed(m)
+                        # «Цепная молния»: дуга на 2 ближайших монстра
+                        chain_rank = self.player.shop_rank("chain_lightning")
+                        if chain_rank > 0 and not destroyed:
+                            chain_dmg = b.damage * 0.35
+                            targets = sorted(
+                                (mm for mm in self.monsters
+                                 if not mm.dead and mm is not m
+                                 and math.hypot(mm.x - m.x, mm.y - m.y) < CHAIN_LIGHTNING_RADIUS),
+                                key=lambda mm: math.hypot(mm.x - m.x, mm.y - m.y),
+                            )[:2]
+                            for target in targets:
+                                ckill = target.take_damage(chain_dmg, 0.0, 0.0)
+                                self.particles.spawn_damage_text(
+                                    target.x, target.y, str(int(chain_dmg)), False, (140, 200, 255)
+                                )
+                                if ckill:
+                                    self._on_monster_killed(target)
+                        b.pierce_left -= 1
+                        if b.pierce_left <= 0:
+                            destroyed = True
+                            removed = True
+                            break
+                if removed:
+                    break
+            if not destroyed:
+                alive_pbullets.append(b)
+        self.player_bullets = alive_pbullets
+
+        # Пули монстров
+        alive_ebullets: List[Bullet] = []
+        for b in self.enemy_bullets:
+            if not b.update(dt * time_scale):
+                continue
+            if b.x < 0 or b.x > aw or b.y < 0 or b.y > ah:
+                continue
+            if any(rect.collidepoint(b.x, b.y) for rect in obstacles):
+                continue
+            if circle_hit(b.x, b.y, b.radius, self.player.x, self.player.y, self.player.radius):
+                ln = math.hypot(b.vx, b.vy) or 1.0
+                if self.player.take_damage(b.damage, (b.vx / ln) * b.knockback, (b.vy / ln) * b.knockback):
+                    self.sound.play("player_hurt")
+                    self.particles.add_shake(5.0, 0.14)
+                continue
+            alive_ebullets.append(b)
+        self.enemy_bullets = alive_ebullets
+
+        self.monsters = [m for m in self.monsters if not m.dead]
+
+        # Подбор пикапов и магнит опыта/монет
+        mag_rad = self.player.upgrades.magnet_radius()
+        coin_rad = mag_rad + 60.0
+        alive_pickups: List[Pickup] = []
+        for p in self.pickups:
+            p.bob_phase += dt * 4.5
+            dx = self.player.x - p.x
+            dy = self.player.y - p.y
+            d = math.hypot(dx, dy) or 1.0
+            if (p.kind.startswith("xp_") or p.kind == "coin") and d < coin_rad:
+                rad = coin_rad if p.kind == "coin" else mag_rad
+                if d < rad:
+                    pull = 360.0 * (1.0 - d / rad + 0.35)
+                    p.x += (dx / d) * pull * dt
+                    p.y += (dy / d) * pull * dt
+                    d = math.hypot(self.player.x - p.x, self.player.y - p.y)
+            if d <= self.player.radius + p.radius + 4:
+                self.sound.play("pickup")
+                if p.kind == "medkit":
+                    self.player.heal(30.0)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, "+30 HP", color=(120, 250, 140))
+                elif p.kind == "ammo":
+                    msg = self.player.add_ammo_pickup()
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, msg, color=(255, 220, 110))
+                elif p.kind == "coin":
+                    self.player.coins += p.value
+                    self.sound.play("coin")
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
+                elif p.kind.startswith("weapon:"):
+                    wmsg = self.player.pick_up_weapon(p.weapon_id)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, wmsg, color=(255, 220, 120))
+                else:
+                    self.player.gain_xp(p.xp_amount)
+            else:
+                alive_pickups.append(p)
+        self.pickups = alive_pickups
+
+        self.particles.update(dt)
+
+        if self.player.hp <= 0.0:
+            self._save_best()
+            leaderboard.add_entry(
+                score=self.player.score,
+                kills=self.player.kills,
+                hero_level=self.player.level,
+                reached_level=self.level_idx + 1,
+            )
+            self.entries = leaderboard.load_entries()
+            self.state = STATE_GAME_OVER
+            self.music.set_state("menu")
+            return
+
+        if level_cleared:
+            absorbed = 0
+            collected_coins = 0
+            remaining: List[Pickup] = []
+            for p in self.pickups:
+                if p.kind.startswith("xp_"):
+                    absorbed += p.xp_amount
+                elif p.kind == "coin":
+                    collected_coins += p.value
+                else:
+                    remaining.append(p)
+            self.pickups = remaining
+            if absorbed > 0:
+                self.player.gain_xp(absorbed)
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{absorbed} XP", color=(120, 220, 255))
+            if collected_coins > 0:
+                self.player.coins += collected_coins
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 40, f"+{collected_coins} монет", color=(255, 210, 80))
+
+        if self.player.pending_level_ups > 0:
+            self.upgrade_choices = self.player.upgrades.get_choices(3)
+            if self.upgrade_choices:
+                self.sound.play("level_up")
+                self.state = STATE_UPGRADE
+                return
+            self.player.pending_level_ups = 0
+
+        if level_cleared:
+            if self.level_idx + 1 >= len(LEVELS):
+                self._save_best()
+                leaderboard.add_entry(
+                    score=self.player.score,
+                    kills=self.player.kills,
+                    hero_level=self.player.level,
+                    reached_level=len(LEVELS),
+                )
+                self.entries = leaderboard.load_entries()
+                self.state = STATE_VICTORY
+                self.music.play_victory()  # слои глохнут, звучит аккорд
+            else:
+                self.shop.open_for(self.player, self.player.coins)
+                self.state = STATE_LEVEL_CLEAR
+                self.music.set_state("menu")     # магазин — спокойная музыка
+
+    # ------------------------------------------------------------------
+    def draw(self) -> None:
+        mouse_pos = pygame.mouse.get_pos()
+        if self.state == STATE_MENU:
+            if self.records_open:
+                self.hud.draw_records_screen(self.screen, leaderboard.load_entries(), mouse_pos)
+            else:
+                self.hud.draw_menu(self.screen, mouse_pos)
+            if self.best > 0:
+                rec = self.hud.font_sm.render(f"Рекорд: {self.best}", True, (255, 215, 110))
+                self.screen.blit(rec, (SCREEN_W // 2 - rec.get_width() // 2, 530))
+            pygame.display.flip()
+            return
+
+        assert self.player is not None and self.level_rt is not None
+        shake_x, shake_y = self.particles.get_shake_offset()
+        cx = self.cam_x + shake_x
+        cy = self.cam_y + shake_y
+
+        self.screen.fill((22, 25, 32))
+        tiles = self.assets["tiles"]
+        start_col = max(0, int(cx // 64))
+        end_col = min(len(self.floor_map[0]), int((cx + SCREEN_W) // 64) + 2)
+        start_row = max(0, int(cy // 64))
+        end_row = min(len(self.floor_map), int((cy + SCREEN_H) // 64) + 2)
+        for r in range(start_row, end_row):
+            for c in range(start_col, end_col):
+                self.screen.blit(tiles[f"floor_{self.floor_map[r][c]}"], (int(c * 64 - cx), int(r * 64 - cy)))
+
+        aw = self.level_rt.level_def.arena_w
+        ah = self.level_rt.level_def.arena_h
+        pygame.draw.rect(self.screen, (195, 55, 65), (int(-cx), int(-cy), aw, ah), 4)
+
+        self.particles.draw_decals(self.screen, cx, cy)
+
+        pickups_spr = self.assets["pickups"]
+        for p in self.pickups:
+            bob = math.sin(p.bob_phase) * 3.0
+            sx = int(p.x - cx)
+            sy = int(p.y - cy + bob)
+            if p.kind == "coin":
+                spin = abs(math.cos(p.bob_phase * 0.9))
+                rx = max(2, int(8.0 * spin))
+                edge = (255, 205, 70) if spin > 0.72 else (196, 148, 46)
+                pygame.draw.ellipse(self.screen, edge, (sx - rx, sy - 9, rx * 2, 18))
+                if rx > 5:
+                    iw = rx - 3
+                    pygame.draw.ellipse(self.screen, (255, 240, 185), (sx - iw, sy - 6, iw * 2, 12))
+                    if p.value >= 10:
+                        txt = self.hud.font_xs.render(str(p.value), True, (80, 50, 0))
+                        self.screen.blit(txt, txt.get_rect(center=(sx, sy)))
+            elif p.kind.startswith("weapon:"):
+                glow = 2 + int(abs(math.sin(p.bob_phase * 0.5)) * 2)
+                pygame.draw.rect(self.screen, (255, 210, 80), (sx - 14, sy - 14, 28, 28), glow, border_radius=4)
+                pygame.draw.rect(self.screen, (40, 30, 20), (sx - 12, sy - 12, 24, 24), border_radius=3)
+                wspr = self.assets.get("weapons", {}).get(p.weapon_id)
+                if wspr is not None:
+                    self.screen.blit(wspr, wspr.get_rect(center=(sx, sy)))
+            else:
+                spr = pickups_spr[p.kind]
+                self.screen.blit(spr, spr.get_rect(center=(sx, sy)))
+
+        for rect, kind in self.level_rt.obstacles:
+            self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
+
+        boss_ref: Optional[Monster] = None
+        for m in self.monsters:
+            if m.mtype == "boss":
+                boss_ref = m
+            m.draw(self.screen, cx, cy, self.assets["monsters"])
+
+        self.player.draw(self.screen, cx, cy, self.assets["player"], self.assets["weapons"], self.assets["muzzle"])
+
+        # Дрон поверх арены
+        if self.player.shop_rank("combat_drone") > 0:
+            dx_ = int(self.drone_x - cx)
+            dy_ = int(self.drone_y - cy)
+            pygame.draw.circle(self.screen, (110, 235, 255), (dx_, dy_), 7)
+            pygame.draw.circle(self.screen, (230, 245, 255), (dx_, dy_), 3)
+
+        bspr = self.assets["bullets"]
+        for b in self.player_bullets:
+            b.draw(self.screen, cx, cy, bspr)
+        for b in self.enemy_bullets:
+            b.draw(self.screen, cx, cy, bspr)
+
+        self.particles.draw_particles(self.screen, cx, cy)
+
+        if self.state == STATE_PLAYING:
+            mx, my = mouse_pos
+            pygame.draw.circle(self.screen, (255, 230, 120), (mx, my), 9, 2)
+            pygame.draw.circle(self.screen, (255, 85, 85), (mx, my), 2)
+
+        self.hud.draw_hud(
+            self.screen,
+            self.player,
+            self.level_rt.level_def.name,
+            self.level_rt.wave_idx + 1,
+            self.level_rt.total_waves,
+            self.assets["weapons"],
+            boss_ref,
+        )
+
+        if self.state == STATE_PAUSED:
+            self.hud.draw_pause(self.screen)
+        elif self.state == STATE_UPGRADE:
+            self.hud.draw_upgrade_screen(self.screen, self.upgrade_choices, self.player, self.assets["icons"], mouse_pos)
+        elif self.state == STATE_LEVEL_CLEAR:
+            self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
+        elif self.state == STATE_GAME_OVER:
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries)
+        elif self.state == STATE_VICTORY:
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries)
+
+        pygame.display.flip()
+
+    def run(self) -> None:
+        while True:
+            dt = min(0.05, self.clock.tick(FPS) / 1000.0)
+            self.handle_events()
+            self.update(dt)
+            self.draw()
+            self.music.update(dt)  # кроссфейды — каждый кадр, в любом состоянии
+
+
+if __name__ == "__main__":
+    Game().run()

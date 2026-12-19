@@ -1,0 +1,231 @@
+# ---- player.py (20864 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль player.py — герой: движение, рывок (двойной), стрельба, уровень и прокачка. Версия мержа: структура и контракты — из сборки арены, числа и механики — из контрольного проекта (бэкап от 2026-12-18). Публичный контракт сохранён: player.update(dt, keys, mouse_world, aw, ah, obstacles) -> (is_dash"""
+BASE_SPEED = ...
+DASH_SPEED = ...
+DASH_TIME = ...
+DASH_COOLDOWN = ...
+PLAYER_RADIUS = ...
+TITAN_REDUCTION = ...
+TITAN_HP_PER_RANK = ...
+DASH_CHARGES_MAX = ...
+ORBITAL_COOLDOWN = ...
+TIME_DILATION_COOLDOWN = ...
+SLOWMO_DURATION = ...
+class Player:
+    def hit_flash(self)
+    def hit_flash(self, value)
+    def shop_rank(self, uid)
+    def spend_coins(self, amount)
+    def apply_shop_upgrade(self, uid)
+    def shop_damage_taken_mult(self)
+    def shop_fire_rate_mult(self)
+    def apply_upgrade(self, uid)
+    def gain_xp(self, amount)
+    def heal(self, amount)
+    def take_damage(self, amount, kx, ky)
+    def start_dash(self, dx, dy)
+    def update(self, dt, keys, mouse_world, aw, ah, obstacles)
+    def available_weapons(self)
+    def ensure_weapon_ready(self)
+    def switch_weapon_slot(self, slot)
+    def cycle_weapon(self, direction)
+    def try_shoot(self)
+    def can_cast_orbital(self)
+    def can_cast_slowmo(self)
+    def cast_orbital(self)
+    def cast_slowmo(self)
+    def add_ammo_pickup(self)
+    def pick_up_weapon(self, wid)
+    def reset_for_new_level(self, x, y)
+    def draw(self, surf, cam_x, cam_y, player_sprites, weapon_sprites, muzzle_sprites)
+
+# ---- upgrades.py (5698 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль upgrades.py — дерево из 20 стакающихся улучшений при повышении уровня. При левел-апе игроку предлагается 3 случайных доступных улучшения. Версия мержа: содержимое — контрольный проект (бэкап от 2026-12-18), добавлены совместимые имена из сборки арены (UPGRADES, add_level и др.)."""
+class UpgradeDef:
+class UpgradeManager:
+    def get_level(self, uid)
+    def apply(self, uid)
+    def add_level(self, uid)
+    def is_maxed(self, uid)
+    def total_levels(self)
+    def get_choices(self, count)
+    def damage_mult(self, hp_ratio)
+    def fire_rate_mult(self)
+    def move_speed_mult(self)
+    def bullet_speed_mult(self)
+    def magnet_radius(self)
+    def xp_mult(self)
+    def regen_per_sec(self)
+    def explosion_mult(self)
+    def crit_chance(self)
+    def extra_projectiles(self)
+    def dash_cd_mult(self)
+    def damage_taken_mult(self)
+    def vampirism_chance(self)
+    def extra_pierce(self)
+    def ammo_mult(self)
+    def spread_mult(self)
+    def knockback_mult(self)
+    def drop_luck_mult(self)
+    def ammo_pack_mult(self)
+    def armor_reduction(self)
+
+# ---- shop.py (7249 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль shop.py — магазин мощных улучшений между уровнями. Покупка за монеты, до 3 рангов у каждого улучшения, часть улучшений — «врата»: продвинутые открываются только после покупки базовых. Покупки действуют до конца забега. Цены растут с каждым рангом и с общим числом покупок (инфляция), чтобы дер"""
+BASE_PRICE_MIN = ...
+BASE_PRICE_MAX = ...
+PRICE_PER_RANK = ...
+INFLATION_PER_BUY = ...
+MAX_RANK = ...
+SHOP_CHOICES = ...
+ORBITAL_COOLDOWN = ...
+ORBITAL_DAMAGE = ...
+ORBITAL_DAMAGE_PER_RANK = ...
+ORBITAL_RADIUS = ...
+TIME_DILATION_COOLDOWN = ...
+TIME_DILATION_DURATION = ...
+GRENADE_BELT_INTERVAL = ...
+DRONE_FIRE_INTERVAL = ...
+DRONE_DAMAGE = ...
+class ShopUpgradeDef:
+SHOP_MAP = ...
+class ShopState:
+    def open_for(self, player, coins)
+    def close(self)
+    def get_choices(self)
+    def price_of(self, uid)
+    def price_of_index(self, index)
+    def can_afford(self, uid)
+    def is_unlocked(self, uid)
+    def buy(self, uid)
+    def buy_index(self, index)
+
+# ---- monsters.py (22610 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль monsters.py — 5 видов монстров с уникальным поведением и Босс 5-го уровня (2 фазы). Версия мержа: механики и баланс — контрольный проект (бэкап от 2026-12-18), поверх добавлены фичи сборки арены: * элитные монстры: 12% шанс, x2.2 HP, +20% скорости, золотой контур, гарантированные 3-6 монет и """
+ELITE_CHANCE = ...
+ELITE_HP_MULT = ...
+ELITE_SPEED_MULT = ...
+ELITE_WEAPON_DROP_CHANCE = ...
+ELITE_COIN_MIN = ...
+ELITE_COIN_MAX = ...
+class MonsterSpec:
+COIN_DROP_CHANCE = ...
+TANK_COIN_DROP_CHANCE = ...
+BOSS_COINS = ...
+WEAPON_DROP_CHANCE = ...
+TANK_WEAPON_DROP_CHANCE = ...
+WEAPON_DROP_POOL = ...
+class Pickup:
+    def weapon_id(self)
+class Monster:
+    def apply_slow(self, factor, duration)
+    def take_damage(self, amount, kx, ky)
+    def update(self, dt, px, py, arena_w, arena_h, obstacles, enemy_bullets, spawn_minion_cb, on_boss_phase2_cb, on_bomber_explode_cb)
+    def draw(self, surf, cam_x, cam_y, monster_sprites)
+def separate_monsters(monsters)
+def roll_drops(m, luck_mult)
+
+# ---- weapons.py (14680 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль weapons.py — оружие, пули и их механики. Версия мержа: структура и новые механики — из сборки арены, числа пяти исходных стволов и модель патронов — из контрольного проекта (бэкап от 2026-12-18). 9 стволов в WEAPON_ORDER. Уникальные механики новых стволов: * minigun — разгон ствола (spinup), """
+def circle_hit(x, y, radius, x2, y2, radius2)
+class WeaponSpec:
+class Bullet:
+    def update(self, dt)
+    def draw(self, surf, cam_x, cam_y, sprites)
+def steer_homing(bullet, monsters, dt)
+def reflect_bullet(bullet, rect)
+def make_bullet(spec, x, y, angle, damage, speed, is_crit, knockback_scale)
+def spread_angle(base, spread)
+def update_minigun(dt, throttle)
+def reset_minigun()
+def minigun_spin()
+
+# ---- music.py (16709 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль music.py — процедурный динамический саундтрек Crimson Arena. Вся музыка генерируется в рантайме через numpy (аудио-буферы, без файлов): секвенсор в ля-миноре, 124 BPM, единый темп и лад для всех слоёв. Слои (каждый — зацикленный буфер на своём канале микшера): menu — спокойный эмбиент-пад для"""
+SAMPLE_RATE = ...
+BPM = ...
+BEAT = ...
+STEP = ...
+BAR = ...
+LOOP_BARS = ...
+MENU_BARS = ...
+MENU_PAD_AM = ...
+MENU_PAD_F = ...
+TENSION_DRONE = ...
+VICTORY_ARP = ...
+VICTORY_CHORD = ...
+RESERVED_CHANNELS = ...
+def _sr(dur)
+def _env(n, attack, release)
+def _osc(freq, dur, wave, vol, detune)
+def _lowpass(x, fc)
+def _mix(buf, offset_s, sample, vol)
+def _kick()
+def _hat(open_hat)
+def _snare()
+def _tom(freq)
+def _bass_note(freq, dur)
+def _arp_note(freq, dur)
+def _bell(freq, dur)
+def _pad(freqs, dur, vol)
+def _drone(freqs, dur)
+def _riser(dur)
+def _to_sound(mono)
+def _build_menu_mono()
+def _build_combat_mono()
+def _build_tension_mono()
+def _build_victory_mono()
+_FADE_SPEED = ...
+class MusicManager:
+    def set_state(self, name)
+    def play_victory(self)
+    def set_ducked(self, ducked)
+    def set_volume(self, volume)
+    def update(self, dt)
+    def stop_all(self)
+def pre_init()
+
+# ---- particles.py (8347 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль particles.py — частицы крови, пятна на полу, вспышки выстрела, взрывы, след от рывка, всплывающий урон и тряска экрана."""
+MAX_PARTICLES = ...
+MAX_BLOOD_DECALS = ...
+class Particle:
+class BloodDecal:
+class FloatingText:
+class ParticleSystem:
+    def clear(self)
+    def add_shake(self, intensity, duration)
+    def get_shake_offset(self)
+    def spawn_blood(self, x, y, angle, count, is_kill)
+    def spawn_muzzle_flash(self, x, y, angle, color)
+    def spawn_explosion(self, x, y, radius, color)
+    def spawn_dash_trail(self, x, y)
+    def spawn_damage_text(self, x, y, text, is_crit, color)
+    def update(self, dt)
+    def draw_decals(self, surf, cam_x, cam_y)
+    def draw_particles(self, surf, cam_x, cam_y)
+
+# ---- sound.py (7220 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль sound.py — процедурная генерация боевых звуков (без внешних файлов). Все эффекты синтезируются в numpy при старте игры и кладутся в pygame.mixer.Sound. Каналы 0..3 зарезервированы за музыкой (music.py), поэтому SFX ищут свободный канал сами — музыка никогда не перебивается выстрелами."""
+SR = ...
+def _time(n)
+def _env(n, attack, decay)
+def _sine(freq, n, phase)
+def _saw(freq, n)
+def _noise(n)
+def _lowpass(sig, cutoff)
+def _to_sound(sig, gain)
+def _shot(gain, tone, noise_amt, decay, bright)
+def _explosion(deep)
+def _blip(freqs, step, decay)
+class SoundManager:
+    def play(self, name, volume)
+    def set_master_volume(self, value)
+
+# ---- leaderboard.py (2504 симв. — в лимит не влезает, только сигнатуры) ----
+"""Модуль leaderboard.py — локальная таблица лидеров. Хранится в leaderboard.txt рядом с игрой, формат — JSON-список записей (топ-10 по счёту). Записи добавляются при смерти игрока и при победе."""
+LEADERBOARD_FILE = ...
+MAX_ENTRIES = ...
+class LeaderboardEntry:
+def load_entries()
+def add_entry(score, kills, hero_level, reached_level)

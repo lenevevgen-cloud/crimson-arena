@@ -1,0 +1,241 @@
+"""
+Модуль save_manager.py — сохранение мета-прогресса Crimson Arena в progress.json.
+
+Формат файла:
+{
+  "unlocked_levels": n,                 # сколько уровней открыто (минимум 1)
+  "cleared": {"level_idx": max_diff},   # level_idx — 0-based, max_diff — 1..5
+  "skill_points": n,                    # неизрасходованные очки мастерства
+  "skill_tree": {"uid": rank},          # ранги узлов постоянного дерева умений
+  "best_score": n                       # лучший счёт за один забег
+}
+
+Отсутствующий или битый файл переживается так же, как BEST_FILE в main.py:
+молча берутся значения по умолчанию, игра не падает.
+Запись атомарная (временный файл + os.replace), чтобы обрыв записи не
+портил прогресс.
+"""
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from typing import Dict, Tuple
+
+PROGRESS_FILE = "progress.json"
+
+TOTAL_LEVELS = 10          # число уровней в LEVELS
+MAX_DIFFICULTIES = 5       # верхняя граница расширяемого списка DIFFICULTIES
+STARS_SHOWN = 3            # сколько звёзд рисуется на карточке
+
+POINTS_PER_CLEAR = 2       # очки мастерства за прохождение уровня
+POINTS_PER_EXTRA_DIFF = 1  # +1 за каждую сложность выше I
+
+
+def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None) -> int:
+    """Безопасно приводит значение из JSON к int в диапазоне [lo, hi]."""
+    if isinstance(value, bool):
+        return default
+    try:
+        result = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return default
+    result = max(lo, result)
+    if hi is not None:
+        result = min(hi, result)
+    return result
+
+
+def _default_data() -> Dict[str, object]:
+    return {
+        "unlocked_levels": 1,
+        "cleared": {},
+        "skill_points": 0,
+        "skill_tree": {},
+        "best_score": 0,
+    }
+
+
+class SaveManager:
+    """Хранит и сохраняет мета-прогресс. Один экземпляр на игру."""
+
+    def __init__(self, path: str = PROGRESS_FILE, total_levels: int = TOTAL_LEVELS) -> None:
+        self.path = path
+        self.total_levels = max(1, total_levels)
+        self.unlocked_levels = 1
+        self.cleared: Dict[int, int] = {}      # level_idx -> максимальная пройденная сложность (1..5)
+        self.skill_points = 0
+        self.skill_tree: Dict[str, int] = {}   # uid -> ранг
+        self.best_score = 0
+        self.load()
+
+    # ------------------------------------------------------------------
+    # Чтение / запись
+    # ------------------------------------------------------------------
+    def load(self) -> None:
+        """Читает progress.json. Любая ошибка -> значения по умолчанию."""
+        raw: object = None
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            raw = None
+        data = _default_data()
+        if isinstance(raw, dict):
+            data.update(raw)
+        self._apply(data)
+
+    def _apply(self, data: Dict[str, object]) -> None:
+        """Валидирует и применяет словарь (защита от ручной правки файла)."""
+        self.unlocked_levels = _as_int(data.get("unlocked_levels"), 1, 1, self.total_levels)
+        self.cleared = {}
+        cleared_raw = data.get("cleared")
+        if isinstance(cleared_raw, dict):
+            for key, val in cleared_raw.items():
+                idx = _as_int(key, -1, -1)
+                diff = _as_int(val, 0, 0, MAX_DIFFICULTIES)
+                if 0 <= idx < self.total_levels and diff > 0:
+                    self.cleared[idx] = diff
+        self.skill_points = _as_int(data.get("skill_points"), 0, 0)
+        self.skill_tree = {}
+        tree_raw = data.get("skill_tree")
+        if isinstance(tree_raw, dict):
+            for uid, rank in tree_raw.items():
+                r = _as_int(rank, 0, 0, 9)
+                if isinstance(uid, str) and r > 0:
+                    self.skill_tree[uid] = r
+        self.best_score = _as_int(data.get("best_score"), 0, 0)
+        # Согласованность: пройденный уровень открывает следующий
+        for idx in self.cleared:
+            self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
+
+    def to_dict(self) -> Dict[str, object]:
+        return {
+            "unlocked_levels": self.unlocked_levels,
+            "cleared": {str(k): v for k, v in sorted(self.cleared.items())},
+            "skill_points": self.skill_points,
+            "skill_tree": dict(sorted(self.skill_tree.items())),
+            "best_score": self.best_score,
+        }
+
+    def save(self) -> bool:
+        """Атомарно пишет progress.json. Возвращает False при ошибке записи."""
+        payload = json.dumps(self.to_dict(), ensure_ascii=False, indent=2)
+        directory = os.path.dirname(os.path.abspath(self.path)) or "."
+        tmp_path = ""
+        try:
+            fd, tmp_path = tempfile.mkstemp(prefix="progress_", suffix=".tmp", dir=directory)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(payload)
+            os.replace(tmp_path, self.path)
+            return True
+        except OSError:
+            if tmp_path:
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            return False
+
+    # ------------------------------------------------------------------
+    # Уровни и сложности
+    # ------------------------------------------------------------------
+    def is_level_unlocked(self, level_idx: int) -> bool:
+        """Уровень открыт, если он первый или пройден предыдущий (на любой сложности)."""
+        if level_idx < 0 or level_idx >= self.total_levels:
+            return False
+        return level_idx == 0 or level_idx < self.unlocked_levels
+
+    def max_cleared_difficulty(self, level_idx: int) -> int:
+        """Максимальная пройденная сложность на уровне (0 — не пройден, 1 — I, ...)."""
+        return self.cleared.get(level_idx, 0)
+
+    def is_cleared(self, level_idx: int) -> bool:
+        return self.max_cleared_difficulty(level_idx) > 0
+
+    def is_difficulty_unlocked(self, level_idx: int, diff_idx: int, diff_count: int = MAX_DIFFICULTIES) -> bool:
+        """
+        diff_idx — 0-based. Сложность N+1 доступна, только если N пройдена
+        на ЭТОМ уровне; сложность I доступна всегда (если открыт сам уровень).
+        """
+        if not self.is_level_unlocked(level_idx):
+            return False
+        if diff_idx < 0 or diff_idx >= diff_count:
+            return False
+        return diff_idx <= self.max_cleared_difficulty(level_idx)
+
+    def highest_available_difficulty(self, level_idx: int, diff_count: int = MAX_DIFFICULTIES) -> int:
+        """Индекс (0-based) максимальной доступной сложности — выбирается по умолчанию."""
+        best = min(self.max_cleared_difficulty(level_idx), diff_count - 1)
+        return max(0, best)
+
+    def stars(self, level_idx: int) -> int:
+        """Число звёзд на карточке: по одной за каждую пройденную сложность (до 3)."""
+        return min(STARS_SHOWN, self.max_cleared_difficulty(level_idx))
+
+    def points_for_clear(self, diff_idx: int) -> int:
+        """2 очка за уровень + 1 за каждую сложность выше I."""
+        return POINTS_PER_CLEAR + POINTS_PER_EXTRA_DIFF * max(0, diff_idx)
+
+    def register_clear(self, level_idx: int, diff_idx: int, score: int = 0) -> Tuple[int, bool, bool]:
+        """
+        Фиксирует прохождение уровня и сразу пишет файл.
+        Возвращает (начислено_очков, открыт_новый_уровень, новая_звезда).
+        """
+        if level_idx < 0 or level_idx >= self.total_levels:
+            return 0, False, False
+        diff_num = max(1, min(MAX_DIFFICULTIES, diff_idx + 1))
+        new_star = diff_num > self.cleared.get(level_idx, 0)
+        if new_star:
+            self.cleared[level_idx] = diff_num
+        gained = self.points_for_clear(diff_idx)
+        self.skill_points += gained
+        new_unlock = False
+        target = min(self.total_levels, level_idx + 2)
+        if target > self.unlocked_levels:
+            self.unlocked_levels = target
+            new_unlock = True
+        if score > self.best_score:
+            self.best_score = score
+        self.save()
+        return gained, new_unlock, new_star
+
+    def update_best_score(self, score: int) -> bool:
+        """Обновляет рекорд (например, при смерти). Пишет файл только при улучшении."""
+        if score > self.best_score:
+            self.best_score = score
+            self.save()
+            return True
+        return False
+
+    # ------------------------------------------------------------------
+    # Дерево умений
+    # ------------------------------------------------------------------
+    def skill_rank(self, uid: str) -> int:
+        return self.skill_tree.get(uid, 0)
+
+    def spend_skill_points(self, cost: int) -> bool:
+        """Списывает очки, если хватает. Файл не пишет — это делает purchase_skill."""
+        if cost < 0 or self.skill_points < cost:
+            return False
+        self.skill_points -= cost
+        return True
+
+    def purchase_skill(self, uid: str, cost: int, max_rank: int) -> bool:
+        """
+        Покупка ранга узла: проверяет лимит ранга и баланс, списывает очки и
+        сразу сохраняет. Проверку родителя делает skilltree.py (он знает граф).
+        """
+        rank = self.skill_rank(uid)
+        if rank >= max_rank or cost < 0 or self.skill_points < cost:
+            return False
+        self.skill_points -= cost
+        self.skill_tree[uid] = rank + 1
+        self.save()
+        return True
+
+    def reset_skills_refund(self, costs_spent: int) -> None:
+        """Служебный сброс дерева с возвратом очков (в игре не используется, нужен для отладки)."""
+        self.skill_points += max(0, costs_spent)
+        self.skill_tree.clear()
+        self.save()

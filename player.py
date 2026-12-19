@@ -1,0 +1,541 @@
+"""
+Модуль player.py — герой: движение, рывок (двойной), стрельба, уровень и прокачка.
+
+Версия мержа: структура и контракты — из сборки арены, числа и механики —
+из контрольного проекта (бэкап от 2026-12-18).
+
+Публичный контракт сохранён:
+    player.update(dt, keys, mouse_world, aw, ah, obstacles) -> (is_dashing, dx, dy)
+    player.try_shoot() -> (bullets, wid, muzzle)
+"""
+from __future__ import annotations
+
+import math
+import random
+from typing import Dict, List, Optional, Tuple
+
+import pygame
+
+from upgrades import UpgradeState
+from weapons import WEAPONS, WEAPON_ORDER, Bullet, make_bullet, spread_angle
+
+# --- Числа контрольного проекта (истина по балансу) ---
+BASE_SPEED = 245.0
+DASH_SPEED = 720.0
+DASH_TIME = 0.16
+DASH_COOLDOWN = 1.65
+PLAYER_RADIUS = 15.0
+
+# --- Магазин и активные способности (Q/E) ---
+TITAN_REDUCTION = [1.0, 0.75, 0.60, 0.50]   # входящий урон по рангу «Титановой кожи»
+TITAN_HP_PER_RANK = 50.0
+DASH_CHARGES_MAX = 2
+ORBITAL_COOLDOWN = 30.0
+TIME_DILATION_COOLDOWN = 20.0
+SLOWMO_DURATION = 3.0
+
+
+class Player:
+    """Игрок: позиция, здоровье, опыт, арсенал, способности Q/E."""
+
+    def __init__(self, x: float, y: float) -> None:
+        self.x = x
+        self.y = y
+        self.radius = PLAYER_RADIUS
+        self.upgrades = UpgradeState()
+
+        # --- здоровье / прогресс ---
+        self.max_hp = 100.0
+        self.hp = self.max_hp
+        self.level = 1
+        self.xp = 0
+        self.xp_to_next = 60
+        self.score = 0
+        self.kills = 0
+        self.coins = 0
+        self.pending_level_ups = 0
+
+        # --- арсенал (имя поля арены: owned_weapons, список) ---
+        self.current_weapon = "pistol"
+        self.owned_weapons: List[str] = ["pistol"]
+        self.ammo: Dict[str, int] = {
+            wid: spec.start_ammo for wid, spec in WEAPONS.items()
+        }
+        self.fire_timer = 0.0
+        self.spinup = 0.0          # разгон минигана (0..1)
+        self.muzzle_timer = 0.0
+        self.aim_angle = 0.0
+        self.recoil = 0.0          # реальная семантика: спек-отдача, спад 45/с
+
+        # --- движение / рывок ---
+        self.vx = 0.0
+        self.vy = 0.0
+        self.dash_timer = 0.0
+        self.dash_dx = 0.0
+        self.dash_dy = 0.0
+        self.dash_charges = 1
+        self.max_dash_charges = 1
+        self.dash_cd_timer = 0.0
+
+        # --- урон/защита (из контрольного проекта) ---
+        self.invuln_timer = 0.0    # неуязвимость (и на рывке)
+        self.hurt_flash = 0.0      # красная вспышка + окно «Ярости боли»
+        self.kvx = 0.0             # импульс отбрасывания с затуханием
+        self.kvy = 0.0
+
+        # --- способности ---
+        self.slowmo_timer = 0.0
+        self.slowmo_cd = 0.0
+        self.orbital_cd = 0.0
+
+        # --- магазин ---
+        self.shop_ranks: Dict[str, int] = {}
+
+        self.anim_timer = 0.0
+        self.moving = False
+        self.facing = "down"
+
+    # Совместимость: часть кода арены может читать hit_flash
+    @property
+    def hit_flash(self) -> float:
+        return self.hurt_flash
+
+    @hit_flash.setter
+    def hit_flash(self, value: float) -> None:
+        self.hurt_flash = value
+
+    # ------------------------------------------------------------------
+    # Магазин и прокачка
+    # ------------------------------------------------------------------
+    def shop_rank(self, uid: str) -> int:
+        return int(self.shop_ranks.get(uid, 0))
+
+    def spend_coins(self, amount: int) -> bool:
+        """Списывает монеты. Возвращает True при успехе."""
+        amount = int(amount)
+        if amount < 0 or self.coins < amount:
+            return False
+        self.coins -= amount
+        return True
+
+    def apply_shop_upgrade(self, uid: str) -> None:
+        """Применяет эффект купленного улучшения магазина."""
+        if uid == "titanium_skin":
+            self.max_hp += TITAN_HP_PER_RANK
+            self.hp = min(self.max_hp, self.hp + TITAN_HP_PER_RANK)
+        elif uid == "double_dash":
+            self.max_dash_charges = DASH_CHARGES_MAX
+            self.dash_charges = min(self.max_dash_charges, self.dash_charges + 1)
+
+    def shop_damage_taken_mult(self) -> float:
+        return TITAN_REDUCTION[min(3, self.shop_rank("titanium_skin"))]
+
+    def shop_fire_rate_mult(self) -> float:
+        """1.6 при активной «Ярости боли» (окно = hurt_flash после ранения)."""
+        if self.shop_rank("pain_fury") > 0 and self.hurt_flash > 0.0:
+            return 1.6
+        return 1.0
+
+    def apply_upgrade(self, uid: str) -> None:
+        """Применяет выбранное улучшение дерева левел-апов."""
+        self.upgrades.apply(uid)
+        if uid == "max_hp":
+            self.max_hp += 25.0
+            self.hp = min(self.max_hp, self.hp + 25.0)
+
+    # ------------------------------------------------------------------
+    # Опыт
+    # ------------------------------------------------------------------
+    def gain_xp(self, amount: int) -> None:
+        gained = max(1, int(round(amount * self.upgrades.xp_mult())))
+        self.xp += gained
+        while self.xp >= self.xp_to_next:
+            self.xp -= self.xp_to_next
+            self.level += 1
+            self.xp_to_next = int(self.xp_to_next * 1.28 + 25)
+            self.pending_level_ups += 1
+
+    def heal(self, amount: float) -> None:
+        self.hp = min(self.max_hp, self.hp + amount)
+
+    def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0) -> bool:
+        """Наносит урон игроку. Возвращает True, если урон прошёл."""
+        if self.invuln_timer > 0.0:
+            return False
+        dmg = amount * self.upgrades.damage_taken_mult() * self.shop_damage_taken_mult()
+        self.hp = max(0.0, self.hp - dmg)
+        self.invuln_timer = 0.28
+        self.hurt_flash = 0.18
+        self.kvx += kx
+        self.kvy += ky
+        return True
+
+    # ------------------------------------------------------------------
+    # Движение
+    # ------------------------------------------------------------------
+    def start_dash(self, dx: float, dy: float) -> bool:
+        """Рывок в направлении (dx, dy). Поддерживает двойной рывок."""
+        if self.dash_timer > 0.0 or self.dash_charges <= 0:
+            return False
+        if dx != 0.0 or dy != 0.0:
+            length = math.hypot(dx, dy)
+            self.dash_dx, self.dash_dy = dx / length, dy / length
+        else:
+            self.dash_dx = math.cos(self.aim_angle)
+            self.dash_dy = math.sin(self.aim_angle)
+        self.dash_timer = DASH_TIME
+        self.dash_charges -= 1
+        # Если заряды ещё остались — короткая пауза между рывками,
+        # если это был последний — полная перезарядка
+        if self.dash_charges > 0:
+            self.dash_cd_timer = 0.25
+        else:
+            self.dash_cd_timer = DASH_COOLDOWN * self.upgrades.dash_cd_mult()
+        self.invuln_timer = max(self.invuln_timer, DASH_TIME + 0.05)
+        return True
+
+    def update(
+        self,
+        dt: float,
+        keys,
+        mouse_world: Tuple[float, float],
+        aw: float,
+        ah: float,
+        obstacles: List[pygame.Rect],
+    ) -> Tuple[bool, float, float]:
+        """Обновление позиции и таймеров. Возвращает (is_dashing, dx, dy)."""
+        # Таймеры
+        if self.fire_timer > 0.0:
+            self.fire_timer = max(0.0, self.fire_timer - dt)
+        if self.recoil > 0.0:
+            self.recoil = max(0.0, self.recoil - dt * 45.0)
+        if self.muzzle_timer > 0.0:
+            self.muzzle_timer = max(0.0, self.muzzle_timer - dt)
+        if self.invuln_timer > 0.0:
+            self.invuln_timer = max(0.0, self.invuln_timer - dt)
+        if self.hurt_flash > 0.0:
+            self.hurt_flash = max(0.0, self.hurt_flash - dt)
+        if self.orbital_cd > 0.0:
+            self.orbital_cd = max(0.0, self.orbital_cd - dt)
+        if self.slowmo_cd > 0.0:
+            self.slowmo_cd = max(0.0, self.slowmo_cd - dt)
+        if self.slowmo_timer > 0.0:
+            self.slowmo_timer = max(0.0, self.slowmo_timer - dt)
+
+        # Восстановление зарядов рывка
+        if self.dash_charges < self.max_dash_charges:
+            self.dash_cd_timer = max(0.0, self.dash_cd_timer - dt)
+            if self.dash_cd_timer <= 0.0:
+                self.dash_charges += 1
+                if self.dash_charges < self.max_dash_charges:
+                    self.dash_cd_timer = DASH_COOLDOWN * self.upgrades.dash_cd_mult()
+
+        # Регенерация HP
+        regen = self.upgrades.regen_per_sec()
+        if regen > 0.0 and self.hp > 0.0:
+            self.hp = min(self.max_hp, self.hp + regen * dt)
+
+        # Прицел по мыши и направление спрайта (секторная логика контрольного проекта)
+        self.aim_angle = math.atan2(mouse_world[1] - self.y, mouse_world[0] - self.x)
+        deg = math.degrees(self.aim_angle)
+        if -45 <= deg < 45:
+            self.facing = "right"
+        elif 45 <= deg < 135:
+            self.facing = "down"
+        elif -135 <= deg < -45:
+            self.facing = "up"
+        else:
+            self.facing = "left"
+
+        # Ввод WASD / стрелки
+        dx = 0.0
+        dy = 0.0
+        if keys[pygame.K_w] or keys[pygame.K_UP]:
+            dy -= 1.0
+        if keys[pygame.K_s] or keys[pygame.K_DOWN]:
+            dy += 1.0
+        if keys[pygame.K_a] or keys[pygame.K_LEFT]:
+            dx -= 1.0
+        if keys[pygame.K_d] or keys[pygame.K_RIGHT]:
+            dx += 1.0
+
+        is_dashing = self.dash_timer > 0.0
+        if is_dashing:
+            self.dash_timer = max(0.0, self.dash_timer - dt)
+            vx = self.dash_dx * DASH_SPEED
+            vy = self.dash_dy * DASH_SPEED
+            self.moving = True
+        else:
+            length = math.hypot(dx, dy)
+            if length > 0.0:
+                spd = BASE_SPEED * self.upgrades.move_speed_mult()
+                vx = (dx / length) * spd
+                vy = (dy / length) * spd
+                self.moving = True
+            else:
+                vx, vy = 0.0, 0.0
+                self.moving = False
+
+        if self.moving:
+            self.anim_timer += dt * 10.0
+        else:
+            self.anim_timer = 0.0
+
+        # Движение + отбрасывание с затуханием
+        self.x += (vx + self.kvx) * dt
+        self.y += (vy + self.kvy) * dt
+        damp = max(0.0, 1.0 - 10.0 * dt)
+        self.kvx *= damp
+        self.kvy *= damp
+
+        # Границы арены (инсет 8 px из контрольного проекта)
+        self.x = max(self.radius + 8, min(aw - self.radius - 8, self.x))
+        self.y = max(self.radius + 8, min(ah - self.radius - 8, self.y))
+
+        # Столкновения с препятствиями (круг-прямоугольник)
+        for rect in obstacles:
+            cx = max(rect.left, min(self.x, rect.right))
+            cy = max(rect.top, min(self.y, rect.bottom))
+            ox = self.x - cx
+            oy = self.y - cy
+            d2 = ox * ox + oy * oy
+            if d2 < self.radius * self.radius:
+                d = math.sqrt(d2) or 0.001
+                push = self.radius - d
+                self.x += (ox / d) * push
+                self.y += (oy / d) * push
+
+        return is_dashing, dx, dy
+
+    # ------------------------------------------------------------------
+    # Оружие
+    # ------------------------------------------------------------------
+    def available_weapons(self) -> List[str]:
+        """Оружие, которое можно взять в руки: открыто и с патронами."""
+        result = []
+        for wid in WEAPON_ORDER:
+            spec = WEAPONS[wid]
+            if wid in self.owned_weapons and (spec.infinite_ammo or self.ammo.get(wid, 0) > 0):
+                result.append(wid)
+        return result
+
+    def ensure_weapon_ready(self) -> None:
+        """Автопереключение, если в руках ствол без патронов."""
+        spec = WEAPONS[self.current_weapon]
+        if spec.infinite_ammo or self.ammo.get(self.current_weapon, 0) > 0:
+            return
+        avail = self.available_weapons()
+        if avail:
+            self.current_weapon = avail[0]
+            self.spinup = 0.0
+
+    def switch_weapon_slot(self, slot: int) -> None:
+        for wid in WEAPON_ORDER:
+            if WEAPONS[wid].slot == slot and wid in self.available_weapons():
+                self.current_weapon = wid
+                self.spinup = 0.0
+                return
+
+    def cycle_weapon(self, direction: int) -> None:
+        avail = self.available_weapons()
+        if not avail:
+            return
+        if self.current_weapon not in avail:
+            self.current_weapon = avail[0]
+            self.spinup = 0.0
+            return
+        idx = avail.index(self.current_weapon)
+        self.current_weapon = avail[(idx + (1 if direction > 0 else -1)) % len(avail)]
+        self.spinup = 0.0
+
+    def try_shoot(self) -> Tuple[List[Bullet], str, Tuple[float, float]]:
+        """Готовит залп текущего оружия. Пустой список — выстрела нет."""
+        spec = WEAPONS[self.current_weapon]
+        if self.fire_timer > 0.0:
+            return [], spec.wid, (self.x, self.y)
+        if not spec.infinite_ammo and self.ammo.get(spec.wid, 0) <= 0:
+            # Патроны кончились — автоматом на пистолет (контрольный проект)
+            self.current_weapon = "pistol"
+            spec = WEAPONS["pistol"]
+
+        # Разгон ствола минигана: пока стреляем — разброс падает
+        if spec.spinup_time > 0.0:
+            self.spinup = min(1.0, self.spinup + 0.055 / spec.spinup_time)
+        spread = spec.spread * self.upgrades.spread_mult()
+        if spec.spread_max > 0.0:
+            spread = spec.spread_max + (spread - spec.spread_max) * self.spinup
+
+        fire_mult = self.upgrades.fire_rate_mult() * self.shop_fire_rate_mult()
+        self.fire_timer = max(0.03, spec.fire_interval / fire_mult)
+
+        hp_ratio = self.hp / max(1.0, self.max_hp)
+        dmg_mult = self.upgrades.damage_mult(hp_ratio)  # включает Берсерк
+        speed_mult = self.upgrades.bullet_speed_mult()
+        knock_mult = self.upgrades.knockback_mult()
+        crit = self.upgrades.crit_chance()
+
+        muzzle = (
+            self.x + math.cos(self.aim_angle) * 24.0,
+            self.y + math.sin(self.aim_angle) * 24.0,
+        )
+        bullets: List[Bullet] = []
+        total = spec.pellets + self.upgrades.extra_projectiles()
+        for i in range(total):
+            angle = self.aim_angle
+            if total > 1:
+                offset = (i - (total - 1) / 2.0) * max(0.02, spread * 1.4)
+                angle += offset
+            angle = spread_angle(angle, spread if total == 1 else spread * 0.5)
+            is_crit = random.random() < crit
+            bullet = make_bullet(
+                spec,
+                muzzle[0],
+                muzzle[1],
+                angle,
+                spec.damage * dmg_mult * (2.0 if is_crit else 1.0),
+                spec.bullet_speed * speed_mult,
+                is_crit=is_crit,
+                knockback_scale=knock_mult,
+            )
+            bullet.pierce_left += self.upgrades.extra_pierce()
+            if bullet.explosion_radius > 0.0:
+                bullet.explosion_radius *= self.upgrades.explosion_mult()  # «Фугас»
+            # Эффекты из магазина
+            if self.shop_rank("ricochet") > 0:
+                bullet.ricochet_left = max(bullet.ricochet_left, 1)
+            if self.shop_rank("homing") > 0:
+                bullet.homing = max(bullet.homing, 2.2)
+            bullets.append(bullet)
+
+        if not spec.infinite_ammo:
+            self.ammo[spec.wid] = max(0, self.ammo.get(spec.wid, 0) - spec.ammo_per_shot)
+        self.muzzle_timer = 0.06
+        self.recoil = spec.recoil
+        return bullets, spec.wid, muzzle
+
+    # ------------------------------------------------------------------
+    # Способности Q / E (кулдауны контрольного проекта, ранги ослабляют на 8%)
+    # ------------------------------------------------------------------
+    def can_cast_orbital(self) -> bool:
+        return self.shop_rank("orbital_strike") > 0 and self.orbital_cd <= 0.0
+
+    def can_cast_slowmo(self) -> bool:
+        return self.shop_rank("time_dilation") > 0 and self.slowmo_cd <= 0.0
+
+    def cast_orbital(self) -> bool:
+        if not self.can_cast_orbital():
+            return False
+        rank = self.shop_rank("orbital_strike")
+        self.orbital_cd = ORBITAL_COOLDOWN * max(0.7, 1.0 - (rank - 1) * 0.08)
+        return True
+
+    def cast_slowmo(self) -> bool:
+        if not self.can_cast_slowmo():
+            return False
+        rank = self.shop_rank("time_dilation")
+        self.slowmo_cd = TIME_DILATION_COOLDOWN * max(0.72, 1.0 - (rank - 1) * 0.08)
+        self.slowmo_timer = SLOWMO_DURATION + (rank - 1) * 0.35
+        return True
+
+    # ------------------------------------------------------------------
+    # Добыча
+    # ------------------------------------------------------------------
+    def add_ammo_pickup(self) -> str:
+        """Пополняет патроны для не-базового оружия. Возвращает строку для текста."""
+        mult = self.upgrades.ammo_mult()
+        gained = 0
+        for wid in WEAPON_ORDER[1:]:
+            spec = WEAPONS[wid]
+            if wid not in self.owned_weapons:
+                continue
+            add = max(1, int(round(spec.ammo_pickup * mult)))
+            before = self.ammo.get(wid, 0)
+            self.ammo[wid] = min(spec.max_ammo, before + add)
+            gained += self.ammo[wid] - before
+        return f"+{gained} патронов"
+
+    def pick_up_weapon(self, wid: str) -> str:
+        """Подбор выпавшего оружия: открывает слот, даёт патроны, берёт в руки."""
+        spec = WEAPONS.get(wid)
+        if spec is None:
+            return ""
+        if wid not in self.owned_weapons:
+            self.owned_weapons.append(wid)
+        self.current_weapon = wid
+        self.spinup = 0.0
+        self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
+        return f"Оружие: {spec.name}"
+
+    def reset_for_new_level(self, x: float, y: float) -> None:
+        self.x = x
+        self.y = y
+        self.vx = self.vy = 0.0
+        self.kvx = self.kvy = 0.0
+        self.dash_timer = 0.0
+        self.dash_charges = self.max_dash_charges
+        self.fire_timer = 0.0
+        self.recoil = 0.0
+        self.spinup = 0.0
+        self.muzzle_timer = 0.0
+        self.hurt_flash = 0.0
+        self.slowmo_timer = 0.0
+        self.invuln_timer = 0.6
+        # Небольшое восстановление при переходе на следующий уровень
+        self.hp = min(self.max_hp, self.hp + self.max_hp * 0.25)
+
+    # ------------------------------------------------------------------
+    # Отрисовка
+    # ------------------------------------------------------------------
+    def draw(
+        self,
+        surf: pygame.Surface,
+        cam_x: float,
+        cam_y: float,
+        player_sprites: Dict[str, List[pygame.Surface]],
+        weapon_sprites: Dict[str, pygame.Surface],
+        muzzle_sprites: Optional[Dict[str, pygame.Surface]] = None,
+    ) -> None:
+        sx = int(self.x - cam_x)
+        sy = int(self.y - cam_y)
+
+        # Мигание при неуязвимости (не во время рывка — там свой призрак)
+        if self.invuln_timer > 0.0 and self.dash_timer <= 0.0 and int(self.invuln_timer * 20) % 2 == 0:
+            return
+
+        frames = player_sprites.get(self.facing) or player_sprites.get("down")
+        idx = int(self.anim_timer) % len(frames)
+        frame = frames[idx]
+        if self.dash_timer > 0.0:
+            ghost = frame.copy()
+            ghost.set_alpha(150)
+            surf.blit(ghost, ghost.get_rect(center=(sx - int(self.dash_dx * 10), sy - int(self.dash_dy * 10))))
+        if self.hurt_flash > 0.0:
+            flash = frame.copy()
+            flash.fill((255, 70, 70, 140), special_flags=pygame.BLEND_RGBA_ADD)
+            frame = flash
+        surf.blit(frame, frame.get_rect(center=(sx, sy)))
+
+        # Оружие в руках с отдачей (семантика контрольного проекта)
+        wspr = weapon_sprites.get(self.current_weapon)
+        if wspr is not None:
+            deg = math.degrees(self.aim_angle)
+            if abs(deg) > 90:
+                wspr = pygame.transform.flip(wspr, False, True)
+            rot = pygame.transform.rotate(wspr, -deg)
+            dist = 14.0 - self.recoil * 0.45
+            gx = int(sx + math.cos(self.aim_angle) * dist)
+            gy = int(sy + math.sin(self.aim_angle) * dist)
+            surf.blit(rot, rot.get_rect(center=(gx, gy)))
+
+        # Вспышка на дуле
+        if self.muzzle_timer > 0.0:
+            mspr = muzzle_sprites.get(self.current_weapon) if muzzle_sprites else None
+            if mspr is not None:
+                rot = pygame.transform.rotate(mspr, -math.degrees(self.aim_angle))
+                mx = int(sx + math.cos(self.aim_angle) * 26)
+                my = int(sy + math.sin(self.aim_angle) * 26)
+                surf.blit(rot, rot.get_rect(center=(mx, my)))
+            else:
+                fx = int(sx + math.cos(self.aim_angle) * 26)
+                fy = int(sy + math.sin(self.aim_angle) * 26)
+                pygame.draw.circle(surf, (255, 240, 160), (fx, fy), 6)

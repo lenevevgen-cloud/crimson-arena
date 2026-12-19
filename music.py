@@ -1,0 +1,416 @@
+"""
+Модуль music.py — процедурный динамический саундтрек Crimson Arena.
+
+Вся музыка генерируется в рантайме через numpy (аудио-буферы, без файлов):
+секвенсор в ля-миноре, 124 BPM, единый темп и лад для всех слоёв.
+
+Слои (каждый — зацикленный буфер на своём канале микшера):
+    menu    — спокойный эмбиент-пад для меню (4 такта);
+    combat  — драйвовый ритм: бочка на четвертях, хэт на 16-х,
+              бас-линия 8 шагов, арпеджио в минорной гамме (2 такта);
+    tension — напряжённый слой для волн с танками/боссом: дрон с тритоном,
+              томы, райзер — играет ПОВЕРХ combat-слоя (2 такта);
+    sting   — финальный аккорд при победе (одноразовый).
+
+Кроссфейды: все лупы звучат постоянно с громкостью 0, set_state() задаёт
+целевые громкости, update(dt) плавно ведёт к ним громкости каналов.
+
+Музыка занимает ЗАРЕЗЕРВИРОВАННЫЕ каналы 0..3, поэтому SoundManager
+(боевые звуки) получает только незарезервированные каналы и музыка
+их не перекрывает; у музыки отдельный мастер-регулятор громкости.
+
+Интеграция в main.py:
+1) ДО pygame.init() вызвать music.pre_init();
+2) после инициализации создать MusicManager();
+3) в игровом цикле вызывать music.update(dt);
+4) set_state("menu"/"combat"/"tension") по состоянию игры,
+   play_victory() при победе.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Dict, List, Tuple
+
+import numpy as np
+import pygame
+
+try:  # sndarray доступен только при установленном numpy
+    import pygame.sndarray as _sndarray
+    _NUMPY_OK = True
+except ImportError:  # pragma: no cover
+    _sndarray = None
+    _NUMPY_OK = False
+
+# --- Единый темп и лад: ля-минор, 124 BPM ---
+SAMPLE_RATE = 44100
+BPM = 124.0
+BEAT = 60.0 / BPM    # четверть ~0.4839 с
+STEP = BEAT / 4.0    # 16-я доля
+BAR = BEAT * 4.0     # такт ~1.9355 с
+LOOP_BARS = 2        # лупы combat/tension — 2 такта
+MENU_BARS = 4        # эмбиент-луп меню — 4 такта
+
+# Частоты нот (ля-минор; Ds3 — тритон для слоя напряжения, Cs* — пикардийская
+# терция финального мажорного аккорда победы)
+N: Dict[str, float] = {
+    "A1": 55.00, "E2": 82.41, "F2": 87.31, "G2": 98.00, "A2": 110.00,
+    "B2": 123.47, "C3": 130.81, "D3": 146.83, "Ds3": 155.56, "E3": 164.81,
+    "F3": 174.61, "G3": 196.00, "A3": 220.00, "B3": 246.94, "C4": 261.63,
+    "Cs4": 277.18, "D4": 293.66, "E4": 329.63, "F4": 349.23, "G4": 392.00,
+    "A4": 440.00, "C5": 523.25, "Cs5": 554.37, "E5": 659.25, "A5": 880.00,
+}
+
+# Бас-линия: 8 шагов (8-е доли) на такт — остов боевого лупа
+BASS_LINE: List[str] = ["A2", "A2", "C3", "A2", "G2", "G2", "E2", "G2"]
+
+# Арпеджио на 16-х: такт 1 — Am, такт 2 — F (iv ступень) для движения
+ARP_BAR1: List[str] = ["A3", "C4", "E4", "G4"]
+ARP_BAR2: List[str] = ["F3", "A3", "C4", "F4"]
+
+# Пэды меню: Am(add9) -> Fmaj7, по 2 такта каждый
+MENU_PAD_AM = ["A2", "E3", "A3", "B3"]
+MENU_PAD_F = ["F2", "C3", "F3", "A3"]
+
+# Колокольчики меню: (такт 0..3, доля 0..15, нота)
+MENU_BELLS: List[Tuple[int, int, str]] = [
+    (0, 0, "E5"), (1, 8, "A4"), (2, 0, "C5"), (3, 8, "E5"),
+]
+
+# Томы слоя напряжения: (такт 0/1, доля, частота)
+TENSION_TOMS: List[Tuple[int, int, float]] = [
+    (0, 10, 98.0), (0, 14, 73.42), (1, 6, 110.0), (1, 10, 82.41), (1, 14, 73.42),
+]
+
+# Дрон напряжения: A1 + E2 + тритон Ds3 (тревога, но в рамках 124 BPM)
+TENSION_DRONE = ["A1", "E2", "Ds3"]
+
+# Финальный аккорд победы: A-мажор (пикардийская терция)
+VICTORY_ARP = ["A3", "Cs4", "E4", "A4"]
+VICTORY_CHORD = ["A2", "A3", "Cs4", "E4", "A4"]
+
+# --- Каналы микшера: музыка 0..3, боевые звуки — все остальные ---
+CH_MENU, CH_COMBAT, CH_TENSION, CH_STING = 0, 1, 2, 3
+RESERVED_CHANNELS = 4
+
+_rng = np.random.default_rng(1234)
+
+
+# ----------------------------------------------------------------------
+# Низкоуровневый DSP: осцилляторы, огибающие, ударные
+# ----------------------------------------------------------------------
+def _sr(dur: float) -> int:
+    """Длительность в секундах -> число сэмплов."""
+    return max(1, int(dur * SAMPLE_RATE))
+
+
+def _env(n: int, attack: float, release: float) -> np.ndarray:
+    """Огибающая attack/sustain/release."""
+    env = np.ones(n, dtype=np.float32)
+    a = min(n, max(1, int(attack * SAMPLE_RATE)))
+    r = min(n, max(1, int(release * SAMPLE_RATE)))
+    env[:a] = np.linspace(0.0, 1.0, a, dtype=np.float32)
+    env[-r:] *= np.linspace(1.0, 0.0, r, dtype=np.float32)
+    return env
+
+
+def _osc(freq: float, dur: float, wave: str = "sine", vol: float = 1.0,
+         detune: float = 0.0) -> np.ndarray:
+    """Осциллятор: sine / tri / saw / sq / noise."""
+    n = _sr(dur)
+    t = np.arange(n, dtype=np.float32) / SAMPLE_RATE
+    f = freq * (1.0 + detune)
+    ph = 2.0 * math.pi * f * t
+    if wave == "sine":
+        w = np.sin(ph)
+    elif wave == "tri":
+        w = (2.0 / math.pi) * np.arcsin(np.sin(ph))
+    elif wave == "saw":
+        w = 2.0 * ((f * t) % 1.0) - 1.0
+    elif wave == "sq":
+        w = np.sign(np.sin(ph)) * 0.6
+    else:  # noise
+        w = _rng.uniform(-1.0, 1.0, n).astype(np.float32)
+    return (w * vol).astype(np.float32)
+
+
+def _lowpass(x: np.ndarray, fc: float = 700.0) -> np.ndarray:
+    """Грубый lowpass скользящим средним (хватает для баса/дрона)."""
+    k = max(2, int(SAMPLE_RATE / fc))
+    kernel = np.ones(k, dtype=np.float32) / k
+    return np.convolve(x, kernel, mode="same").astype(np.float32)
+
+
+def _mix(buf: np.ndarray, offset_s: float, sample: np.ndarray, vol: float = 1.0) -> None:
+    """Подмешивает sample в buf начиная с offset_s (с обрезкой по краю)."""
+    i0 = int(offset_s * SAMPLE_RATE)
+    if i0 < 0 or i0 >= len(buf):
+        return
+    i1 = min(len(buf), i0 + len(sample))
+    buf[i0:i1] += sample[: i1 - i0] * vol
+
+
+def _kick() -> np.ndarray:
+    """Бочка: синус с падающей частотой 160->42 Гц."""
+    n = _sr(0.16)
+    t = np.arange(n, dtype=np.float32) / SAMPLE_RATE
+    freq = 160.0 * np.exp(-t * 22.0) + 42.0
+    ph = 2.0 * math.pi * np.cumsum(freq) / SAMPLE_RATE
+    return (np.sin(ph) * np.exp(-t * 16.0)).astype(np.float32)
+
+
+def _hat(open_hat: bool = False) -> np.ndarray:
+    """Хэт: дифференцированный шум (highpass) с быстрым спадом."""
+    dur = 0.09 if open_hat else 0.035
+    n = _sr(dur)
+    t = np.arange(n, dtype=np.float32) / SAMPLE_RATE
+    noise = _rng.uniform(-1.0, 1.0, n).astype(np.float32)
+    hp = np.diff(noise, prepend=0.0)
+    decay = 10.0 if open_hat else 30.0
+    return (hp * np.exp(-t * decay) * 0.5).astype(np.float32)
+
+
+def _snare() -> np.ndarray:
+    """Малый барабан: шум + тональная сердцевина 190 Гц."""
+    n = _sr(0.14)
+    t = np.arange(n, dtype=np.float32) / SAMPLE_RATE
+    noise = _rng.uniform(-1.0, 1.0, n).astype(np.float32) * np.exp(-t * 20.0) * 0.7
+    tone = np.sin(2.0 * math.pi * 190.0 * t) * np.exp(-t * 26.0) * 0.5
+    return (noise + tone).astype(np.float32)
+
+
+def _tom(freq: float) -> np.ndarray:
+    """Том: как бочка, но ниже и длиннее."""
+    n = _sr(0.30)
+    t = np.arange(n, dtype=np.float32) / SAMPLE_RATE
+    f = freq * 1.8 * np.exp(-t * 9.0) + freq
+    ph = 2.0 * math.pi * np.cumsum(f) / SAMPLE_RATE
+    return (np.sin(ph) * np.exp(-t * 8.0) * 0.9).astype(np.float32)
+
+
+def _bass_note(freq: float, dur: float) -> np.ndarray:
+    """Бас: пила через lowpass + суб-синус октавой ниже."""
+    saw = _osc(freq, dur, "saw", 0.85) + _osc(freq * 0.5, dur, "sine", 0.5)
+    lp = _lowpass(saw, 620.0)
+    return (lp * _env(len(lp), 0.004, min(0.07, dur * 0.4))).astype(np.float32)
+
+
+def _arp_note(freq: float, dur: float) -> np.ndarray:
+    """Арпеджио: щипок — треугольник + лёгкая пила, быстрый спад."""
+    w = _osc(freq, dur, "tri", 0.7) + _osc(freq, dur, "saw", 0.18, detune=0.004)
+    t = np.arange(len(w), dtype=np.float32) / SAMPLE_RATE
+    return (w * np.exp(-t * 10.0) * _env(len(w), 0.002, 0.02)).astype(np.float32)
+
+
+def _bell(freq: float, dur: float = 1.5) -> np.ndarray:
+    """Колокольчик: синус + негармонический обертон."""
+    w = _osc(freq, dur, "sine", 0.6) + _osc(freq * 2.01, dur, "sine", 0.2)
+    t = np.arange(len(w), dtype=np.float32) / SAMPLE_RATE
+    return (w * np.exp(-t * 2.4)).astype(np.float32)
+
+
+def _pad(freqs: List[float], dur: float, vol: float = 0.5) -> np.ndarray:
+    """Эмбиент-пэд: расстроенные пары синусов с медленной атакой и тремоло."""
+    n = _sr(dur)
+    t = np.arange(n, dtype=np.float32) / SAMPLE_RATE
+    out = np.zeros(n, dtype=np.float32)
+    for f in freqs:
+        out += _osc(f, dur, "sine", 0.5)
+        out += _osc(f, dur, "tri", 0.22, detune=0.003)
+    tremolo = 1.0 + 0.12 * np.sin(2.0 * math.pi * 0.45 * t)
+    return (out * vol * tremolo * _env(n, 1.1, 1.4)).astype(np.float32)
+
+
+def _drone(freqs: List[float], dur: float) -> np.ndarray:
+    """Тревожный дрон: низкие пилы через lowpass, медленная атака."""
+    n = _sr(dur)
+    out = np.zeros(n, dtype=np.float32)
+    for i, f in enumerate(freqs):
+        vol = 0.4 if i < 2 else 0.22  # тритон тише — только привкус тревоги
+        out += _osc(f, dur, "saw", vol, detune=0.006)
+        out += _osc(f, dur, "saw", vol * 0.8, detune=-0.006)
+    lp = _lowpass(out, 320.0)
+    return (lp * _env(n, 0.9, 1.0) * 0.8).astype(np.float32)
+
+
+def _riser(dur: float) -> np.ndarray:
+    """Нарастающий шумовой райзер (напряжение перед кульминацией лупа)."""
+    n = _sr(dur)
+    t = np.arange(n, dtype=np.float32) / SAMPLE_RATE
+    noise = _rng.uniform(-1.0, 1.0, n).astype(np.float32)
+    hp = np.diff(noise, prepend=0.0)
+    ramp = np.linspace(0.0, 1.0, n, dtype=np.float32) ** 2.0
+    return (hp * ramp * 0.14).astype(np.float32)
+
+
+def _to_sound(mono: np.ndarray) -> "pygame.mixer.Sound":
+    """Нормализует моно-буфер и превращает в стерео-Sound (int16)."""
+    peak = float(np.max(np.abs(mono))) if len(mono) else 1.0
+    mono = mono / max(1e-6, peak) * 0.85
+    pcm = (mono * 32767.0).astype(np.int16)
+    stereo = np.column_stack((pcm, pcm))
+    return _sndarray.make_sound(np.ascontiguousarray(stereo))
+
+
+# ----------------------------------------------------------------------
+# Сборка лупов секвенсора (ля-минор, 124 BPM — единые для всех слоёв)
+# ----------------------------------------------------------------------
+def _build_menu_mono() -> np.ndarray:
+    """Эмбиент меню: пэды Am->F по 2 такта + редкие колокольчики."""
+    dur = MENU_BARS * BAR
+    buf = np.zeros(_sr(dur), dtype=np.float32)
+    _mix(buf, 0.0, _pad([N[n] for n in MENU_PAD_AM], 2 * BAR, 0.55), 1.0)
+    _mix(buf, 2 * BAR, _pad([N[n] for n in MENU_PAD_F], 2 * BAR, 0.5), 1.0)
+    # мягкое «сердцебиение» на границах тактов
+    for bar in range(MENU_BARS):
+        _mix(buf, bar * BAR, _tom(55.0), 0.16)
+    for bar, step, note in MENU_BELLS:
+        _mix(buf, bar * BAR + step * STEP, _bell(N[note]), 0.20)
+    return buf
+
+
+def _build_combat_mono() -> np.ndarray:
+    """Боевой луп 2 такта: бочка-четверти, хэт на 16-х, бас 8 шагов, арпеджио."""
+    dur = LOOP_BARS * BAR
+    buf = np.zeros(_sr(dur), dtype=np.float32)
+    for bar in range(LOOP_BARS):
+        base = bar * BAR
+        for beat in range(4):  # бочка на каждую четверть
+            _mix(buf, base + beat * BEAT, _kick(), 1.0)
+        for s in (4, 12):  # снейр на 2-ю и 4-ю доли
+            _mix(buf, base + s * STEP, _snare(), 0.8)
+        for s in range(16):  # хэт на всех 16-х, акцент на четвертях
+            acc = 0.55 if s % 4 == 0 else 0.28
+            _mix(buf, base + s * STEP, _hat(open_hat=(s == 14)), acc)
+        for e in range(8):  # бас-линия 8 шагов (8-е доли)
+            _mix(buf, base + e * BEAT * 0.5, _bass_note(N[BASS_LINE[e]], BEAT * 0.46), 0.95)
+        arp = ARP_BAR1 if bar == 0 else ARP_BAR2
+        for s in range(16):  # арпеджио 16-ми по минорной гамме
+            _mix(buf, base + s * STEP, _arp_note(N[arp[s % 4]], STEP * 0.95), 0.5)
+    return buf
+
+
+def _build_tension_mono() -> np.ndarray:
+    """Слой напряжения: дрон с тритоном, томы, райзер. Играет поверх combat."""
+    dur = LOOP_BARS * BAR
+    buf = np.zeros(_sr(dur), dtype=np.float32)
+    _mix(buf, 0.0, _drone([N[n] for n in TENSION_DRONE], dur), 0.6)
+    for bar, step, freq in TENSION_TOMS:
+        _mix(buf, bar * BAR + step * STEP, _tom(freq), 0.75)
+    for s in range(0, LOOP_BARS * 16, 4):  # нервные открытые хэты между четвертями
+        _mix(buf, (s + 2) * STEP, _hat(open_hat=True), 0.3)
+    _mix(buf, 0.0, _riser(dur), 1.0)
+    return buf
+
+
+def _build_victory_mono() -> np.ndarray:
+    """Финальный аккорд победы: восходящее арпеджио -> A-мажорный пэд."""
+    dur = 3.6
+    buf = np.zeros(_sr(dur), dtype=np.float32)
+    _mix(buf, 0.0, _tom(55.0), 1.0)  # удар «в грудь»
+    for i, note in enumerate(VICTORY_ARP):  # восходящий мажорный ход
+        _mix(buf, 0.06 + i * 0.16, _bell(N[note], 1.2), 0.55)
+    _mix(buf, 0.70, _pad([N[n] for n in VICTORY_CHORD], 2.7, 0.6), 1.0)
+    _mix(buf, 1.05, _bell(N["E5"], 1.4), 0.3)
+    _mix(buf, 1.35, _bell(N["Cs5"], 1.4), 0.24)
+    _mix(buf, 1.65, _bell(N["A5"], 1.8), 0.18)
+    return buf
+
+
+# ----------------------------------------------------------------------
+# Менеджер музыки: кроссфейды слоёв по состоянию игры
+# ----------------------------------------------------------------------
+STATE_TARGETS: Dict[str, Dict[int, float]] = {
+    "menu": {CH_MENU: 1.00, CH_COMBAT: 0.00, CH_TENSION: 0.00},
+    "combat": {CH_MENU: 0.00, CH_COMBAT: 1.00, CH_TENSION: 0.00},
+    "tension": {CH_MENU: 0.00, CH_COMBAT: 0.80, CH_TENSION: 1.00},
+    "silence": {CH_MENU: 0.00, CH_COMBAT: 0.00, CH_TENSION: 0.00},
+}
+
+_FADE_SPEED = 2.2  # скорость кроссфейда: ~0.45 с до цели
+
+
+class MusicManager:
+    """Динамический саундтрек: 3 зацикленных слоя + финальный аккорд."""
+
+    def __init__(self, volume: float = 0.55) -> None:
+        self.master = volume
+        self.duck = 1.0
+        self.enabled = False
+        self.music_state = "menu"
+        self._cur: Dict[int, float] = {CH_MENU: 0.0, CH_COMBAT: 0.0, CH_TENSION: 0.0}
+        self._target: Dict[int, float] = dict(STATE_TARGETS["menu"])
+        self._channels: Dict[int, "pygame.mixer.Channel"] = {}
+        self._sting_ch: "pygame.mixer.Channel | None" = None
+        self._sting: "pygame.mixer.Sound | None" = None
+        mixer_ok = pygame.mixer.get_init() is not None
+        if not mixer_ok or not _NUMPY_OK or _sndarray is None:
+            return  # без звука/numpy игра работает тихо
+        try:
+            pygame.mixer.set_reserved(RESERVED_CHANNELS)
+            sounds = {
+                CH_MENU: _to_sound(_build_menu_mono()),
+                CH_COMBAT: _to_sound(_build_combat_mono()),
+                CH_TENSION: _to_sound(_build_tension_mono()),
+            }
+            for ch, snd in sounds.items():
+                channel = pygame.mixer.Channel(ch)
+                channel.set_volume(0.0)
+                channel.play(snd, loops=-1)
+                self._channels[ch] = channel
+            self._sting_ch = pygame.mixer.Channel(CH_STING)
+            self._sting_ch.set_volume(1.0)
+            self._sting = _to_sound(_build_victory_mono())
+            self.enabled = True
+            self.set_state("menu")
+        except pygame.error:
+            self.enabled = False
+
+    def set_state(self, name: str) -> None:
+        """Переключает целевые громкости слоёв (menu/combat/tension/silence)."""
+        self.music_state = name
+        targets = STATE_TARGETS.get(name, STATE_TARGETS["menu"])
+        for ch in (CH_MENU, CH_COMBAT, CH_TENSION):
+            self._target[ch] = targets.get(ch, 0.0)
+
+    def play_victory(self) -> None:
+        """Финальный аккорд: глушим слои и играем одноразовый стингер."""
+        if not self.enabled or self._sting is None or self._sting_ch is None:
+            return
+        self.set_state("silence")
+        self._sting_ch.play(self._sting)
+
+    def set_ducked(self, ducked: bool) -> None:
+        """Приглушение музыки на паузе (боевые звуки не трогаем)."""
+        self.duck = 0.35 if ducked else 1.0
+
+    def set_volume(self, volume: float) -> None:
+        """Мастер-громкость музыки (отдельно от SFX)."""
+        self.master = max(0.0, min(1.0, volume))
+
+    def update(self, dt: float) -> None:
+        """Плавный кроссфейд: ведём громкости каналов к целям."""
+        if not self.enabled:
+            return
+        k = min(1.0, dt * _FADE_SPEED)
+        for ch, channel in self._channels.items():
+            goal = self._target[ch] * self.master * self.duck
+            self._cur[ch] += (goal - self._cur[ch]) * k
+            channel.set_volume(max(0.0, min(1.0, self._cur[ch])))
+
+    def stop_all(self) -> None:
+        """Останавливает все слои (выход из игры)."""
+        if not self.enabled:
+            return
+        for channel in self._channels.values():
+            channel.stop()
+        if self._sting_ch is not None:
+            self._sting_ch.stop()
+
+
+def pre_init() -> None:
+    """Вызывать ДО pygame.init(): частота дискретизации под саундтрек."""
+    try:
+        pygame.mixer.pre_init(SAMPLE_RATE, -16, 2, 512)
+    except pygame.error:
+        pass

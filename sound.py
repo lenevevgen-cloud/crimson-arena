@@ -1,0 +1,180 @@
+"""
+Модуль sound.py — процедурная генерация боевых звуков (без внешних файлов).
+
+Все эффекты синтезируются в numpy при старте игры и кладутся в pygame.mixer.Sound.
+Каналы 0..3 зарезервированы за музыкой (music.py), поэтому SFX ищут свободный
+канал сами — музыка никогда не перебивается выстрелами.
+"""
+from __future__ import annotations
+
+import math
+import random
+from typing import Dict, Tuple
+
+import numpy as np
+import pygame
+
+SR = 22050  # частота дискретизации — общая для музыки и звуков
+
+
+# ---------------------------------------------------------------------------
+# Базовые осцилляторы и огибающие
+# ---------------------------------------------------------------------------
+def _time(n: int) -> np.ndarray:
+    return np.arange(n, dtype=np.float64) / SR
+
+
+def _env(n: int, attack: float, decay: float) -> np.ndarray:
+    """Линейная атака + экспоненциальное затухание."""
+    t = _time(n)
+    a = max(1, int(attack * SR))
+    e = np.ones(n, dtype=np.float64)
+    e[:a] = np.linspace(0.0, 1.0, a, dtype=np.float64)
+    e *= np.exp(-t / max(0.001, decay))
+    return e
+
+
+def _sine(freq, n: int, phase: float = 0.0) -> np.ndarray:
+    t = _time(n)
+    f = np.full(n, freq, dtype=np.float64) if isinstance(freq, (int, float)) else freq
+    return np.sin(2.0 * math.pi * np.cumsum(f) / SR + phase)
+
+
+def _saw(freq, n: int) -> np.ndarray:
+    t = _time(n)
+    f = np.full(n, freq, dtype=np.float64) if isinstance(freq, (int, float)) else freq
+    ph = np.cumsum(f) / SR
+    return 2.0 * (ph - np.floor(ph + 0.5))
+
+
+def _noise(n: int) -> np.ndarray:
+    return np.random.uniform(-1.0, 1.0, n)
+
+
+def _lowpass(sig: np.ndarray, cutoff: float) -> np.ndarray:
+    """Простой однополюсный фильтр — «сглаживает» шум в глухой удар."""
+    rc = 1.0 / (2.0 * math.pi * max(20.0, cutoff))
+    dt = 1.0 / SR
+    alpha = dt / (rc + dt)
+    out = np.empty_like(sig)
+    acc = 0.0
+    for i in range(sig.shape[0]):
+        acc += alpha * (sig[i] - acc)
+        out[i] = acc
+    return out
+
+
+def _to_sound(sig: np.ndarray, gain: float = 0.6) -> pygame.mixer.Sound:
+    """Нормализация и упаковка в 16-битный стерео-буфер pygame (формат микшера)."""
+    peak = float(np.max(np.abs(sig))) or 1.0
+    mono = np.clip((sig / peak) * 32767.0 * gain, -32767, 32767).astype(np.int16)
+    stereo = np.column_stack((mono, mono))  # (n, 2)
+    return pygame.sndarray.make_sound(np.ascontiguousarray(stereo))
+
+
+# ---------------------------------------------------------------------------
+# Конкретные эффекты
+# ---------------------------------------------------------------------------
+def _shot(gain: float, tone: float, noise_amt: float, decay: float, bright: float) -> np.ndarray:
+    n = int(SR * 0.28)
+    body = _sine(tone, n) * 0.7
+    body += _sine(tone * 2.02, n) * 0.25
+    nz = _lowpass(_noise(n), bright) * noise_amt
+    return (body + nz) * _env(n, 0.001, decay)
+
+
+def _explosion(deep: bool = False) -> np.ndarray:
+    n = int(SR * (1.1 if deep else 0.7))
+    t = _time(n)
+    sweep = np.linspace(160.0 if deep else 240.0, 38.0, n)
+    body = _sine(sweep, n) * 1.0
+    rumble = _lowpass(_noise(n), 700.0) * (1.4 if deep else 0.9)
+    return (body + rumble) * _env(n, 0.002, 0.32 if deep else 0.2)
+
+
+def _blip(freqs: Tuple[float, ...], step: float = 0.055, decay: float = 0.09) -> np.ndarray:
+    n = int(SR * (step * len(freqs) + 0.12))
+    out = np.zeros(n, dtype=np.float64)
+    for i, f in enumerate(freqs):
+        start = int(i * step * SR)
+        m = min(n - start, int(SR * 0.16))
+        seg = (_sine(f, m) + 0.35 * _sine(f * 2.0, m)) * _env(m, 0.002, decay)
+        out[start:start + m] += seg
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Менеджер звуков
+# ---------------------------------------------------------------------------
+class SoundManager:
+    """Хранит готовые буферы и играет их на свободном (не музыкальном) канале."""
+
+    # Параметры выстрелов: громкость, тон, шум, затухание, яркость шума
+    SHOT_PARAMS: Dict[str, Tuple[float, float, float, float, float]] = {
+        "pistol": (0.55, 320.0, 0.55, 0.075, 2600.0),
+        "shotgun": (0.85, 150.0, 1.10, 0.130, 1500.0),
+        "smg": (0.42, 420.0, 0.45, 0.055, 3400.0),
+        "laser": (0.50, 900.0, 0.18, 0.110, 5200.0),
+        "grenade": (0.90, 110.0, 0.85, 0.170, 1100.0),
+        "minigun": (0.38, 380.0, 0.62, 0.045, 3000.0),
+        "plasma": (0.62, 620.0, 0.30, 0.150, 2200.0),
+        "missile": (0.78, 190.0, 0.75, 0.190, 1800.0),
+        "cryo": (0.50, 760.0, 0.35, 0.120, 4200.0),
+    }
+
+    def __init__(self, master_volume: float = 0.8) -> None:
+        self.master_volume = master_volume
+        self.sounds: Dict[str, pygame.mixer.Sound] = {}
+        self._generate_all()
+
+    # --- генерация ---
+    def _generate_all(self) -> None:
+        for wid, (gain, tone, noise_amt, decay, bright) in self.SHOT_PARAMS.items():
+            self.sounds[f"shoot_{wid}"] = _to_sound(_shot(gain, tone, noise_amt, decay, bright), 0.55)
+
+        self.sounds["hit"] = _to_sound(
+            (_sine(180.0, int(SR * 0.06)) * _env(int(SR * 0.06), 0.001, 0.018)
+             + _lowpass(_noise(int(SR * 0.06)), 3000.0) * 0.5), 0.35
+        )
+        self.sounds["explosion"] = _to_sound(_explosion(deep=False), 0.75)
+        self.sounds["boss_roar"] = _to_sound(
+            (_saw(np.linspace(90.0, 52.0, int(SR * 1.3)), int(SR * 1.3)) * 0.8
+             + _lowpass(_noise(int(SR * 1.3)), 420.0) * 0.9)
+            * _env(int(SR * 1.3), 0.03, 0.55), 0.7
+        )
+        self.sounds["monster_die"] = _to_sound(
+            (_sine(np.linspace(300.0, 70.0, int(SR * 0.35)), int(SR * 0.35))
+             + _lowpass(_noise(int(SR * 0.35)), 1800.0) * 0.6)
+            * _env(int(SR * 0.35), 0.002, 0.12), 0.5
+        )
+        self.sounds["player_hurt"] = _to_sound(
+            (_sine(np.linspace(420.0, 160.0, int(SR * 0.22)), int(SR * 0.22))
+             + _lowpass(_noise(int(SR * 0.22)), 900.0) * 0.5)
+            * _env(int(SR * 0.22), 0.001, 0.08), 0.55
+        )
+        self.sounds["pickup"] = _to_sound(_blip((660.0, 990.0)), 0.42)
+        self.sounds["coin"] = _to_sound(_blip((920.0, 1240.0, 1560.0), 0.04, 0.07), 0.34)
+        self.sounds["level_up"] = _to_sound(_blip((523.0, 659.0, 784.0, 1046.0), 0.07, 0.16), 0.5)
+        self.sounds["dash"] = _to_sound(
+            _lowpass(_noise(int(SR * 0.3)), 1200.0) * _env(int(SR * 0.3), 0.01, 0.09), 0.4
+        )
+        self.sounds["elite_die"] = _to_sound(_blip((440.0, 587.0, 740.0, 880.0, 1174.0), 0.06, 0.14), 0.55)
+
+    # --- воспроизведение ---
+    def play(self, name: str, volume: float = 1.0) -> None:
+        """Играет эффект на свободном канале; не трогает музыкальные каналы."""
+        snd = self.sounds.get(name)
+        if snd is None:
+            return
+        try:
+            snd.set_volume(max(0.0, min(1.0, volume * self.master_volume)))
+            channel = pygame.mixer.find_channel(True)
+            if channel is not None:
+                channel.play(snd)
+            else:
+                snd.play()
+        except pygame.error:
+            pass  # звук не критичен: игра работает и без аудиоустройства
+
+    def set_master_volume(self, value: float) -> None:
+        self.master_volume = max(0.0, min(1.0, value))
