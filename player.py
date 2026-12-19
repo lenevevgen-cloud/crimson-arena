@@ -36,6 +36,9 @@ TIME_DILATION_COOLDOWN = 20.0
 SLOWMO_DURATION = 3.0
 
 
+HURT_BLINK_S = 0.06  # видимая вспышка спрайта при уроне: ~4 кадра при 60 FPS (окно «Ярости боли» не трогаем)
+
+
 class Player:
     """Игрок: позиция, здоровье, опыт, арсенал, способности Q/E."""
 
@@ -81,7 +84,8 @@ class Player:
 
         # --- урон/защита (из контрольного проекта) ---
         self.invuln_timer = 0.0    # неуязвимость (и на рывке)
-        self.hurt_flash = 0.0      # красная вспышка + окно «Ярости боли»
+        self.hurt_flash = 0.0      # окно «Ярости боли» после ранения
+        self.hurt_blink = 0.0      # видимая вспышка спрайта (короткая, ~4 кадра)
         self.kvx = 0.0             # импульс отбрасывания с затуханием
         self.kvy = 0.0
 
@@ -170,6 +174,7 @@ class Player:
         self.hp = max(0.0, self.hp - dmg)
         self.invuln_timer = 0.28
         self.hurt_flash = 0.18
+        self.hurt_blink = HURT_BLINK_S
         self.kvx += kx
         self.kvy += ky
         return True
@@ -224,6 +229,8 @@ class Player:
             self.invuln_timer = max(0.0, self.invuln_timer - dt)
         if self.hurt_flash > 0.0:
             self.hurt_flash = max(0.0, self.hurt_flash - dt)
+        if self.hurt_blink > 0.0:
+            self.hurt_blink = max(0.0, self.hurt_blink - dt)
         if self.orbital_cd > 0.0:
             self.orbital_cd = max(0.0, self.orbital_cd - dt)
         if self.slowmo_cd > 0.0:
@@ -490,6 +497,7 @@ class Player:
         self.spinup = 0.0
         self.muzzle_timer = 0.0
         self.hurt_flash = 0.0
+        self.hurt_blink = 0.0
         self.slowmo_timer = 0.0
         self.invuln_timer = 0.6
         # Небольшое восстановление при переходе на следующий уровень
@@ -521,9 +529,12 @@ class Player:
             ghost = frame.copy()
             ghost.set_alpha(150)
             surf.blit(ghost, ghost.get_rect(center=(sx - int(self.dash_dx * 10), sy - int(self.dash_dy * 10))))
-        if self.hurt_flash > 0.0:
+        if self.hurt_blink > 0.0:
+            # Красим только RGB пикселей спрайта (MULT гасит G/B, ADD поднимает R): альфа фона
+            # не меняется, поэтому квадрата нет, а синий спрайт становится красным
             flash = frame.copy()
-            flash.fill((255, 70, 70, 140), special_flags=pygame.BLEND_RGBA_ADD)
+            flash.fill((255, 70, 70), special_flags=pygame.BLEND_RGB_MULT)
+            flash.fill((140, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
             frame = flash
         surf.blit(frame, frame.get_rect(center=(sx, sy)))
 
