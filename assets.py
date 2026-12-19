@@ -87,6 +87,7 @@ WEAPON_COLORS: Dict[str, Tuple[int, int, int]] = {
     "plasma": (120, 95, 235),
     "missile": (212, 96, 72),
     "cryo": (96, 205, 235),
+    "acid": (150, 255, 80),
 }
 
 BULLET_COLORS: Dict[str, Tuple[int, int, int]] = {
@@ -98,6 +99,7 @@ BULLET_COLORS: Dict[str, Tuple[int, int, int]] = {
     "plasma": (150, 110, 255),
     "missile": (255, 120, 70),
     "cryo": (140, 225, 255),
+    "acid": (150, 255, 80),
     "enemy": (185, 255, 60),
 }
 
@@ -649,6 +651,13 @@ def _generate_weapon_sprites() -> Dict[str, pygame.Surface]:
                 pygame.draw.polygon(surf, (210, 245, 255), [(px, 10), (px + 3, 3), (px + 6, 10)])
             pygame.draw.circle(surf, (220, 250, 255), (21, 14), 3)
             pygame.draw.rect(surf, (160, 230, 255), (7, 12, 10, 3), border_radius=2)
+        elif wname == "acid":
+            # плевательный ствол: широкий раструб с каплями на конце
+            _metal_gradient_rect(surf, pygame.Rect(3, 10, 16, 7), _mix(col, (40, 70, 40), 0.3), 2)
+            pygame.draw.polygon(surf, OUTLINE_COLOR, [(17, 8), (25, 4), (25, 22), (17, 18)], 2)
+            pygame.draw.polygon(surf, _mix(col, (30, 110, 30), 0.25), [(18, 9), (24, 6), (24, 20), (18, 17)])
+            pygame.draw.circle(surf, (210, 255, 160), (22, 9), 2)
+            pygame.draw.circle(surf, (190, 255, 120), (22, 19), 2)
         result[wname] = _save_and_return(surf, f"weapon_{wname}.png")
     return result
 
@@ -704,6 +713,13 @@ def _generate_bullet_sprites() -> Dict[str, pygame.Surface]:
             pygame.draw.polygon(surf, OUTLINE_COLOR, [(2, 7), (9, 1), (17, 7), (9, 13)], 2)
             pygame.draw.polygon(surf, col, [(3, 7), (9, 2), (16, 7), (9, 12)])
             pygame.draw.line(surf, (235, 255, 255), (9, 2), (9, 12), 1)
+        elif bname == "acid":
+            # кислотный плевок: зелёная капля с бликом
+            surf = _make_surface((18, 18))
+            _glow_circle(surf, col, (9, 9), 7, 100)
+            pygame.draw.circle(surf, OUTLINE_COLOR, (9, 9), 6)
+            pygame.draw.circle(surf, col, (9, 9), 5)
+            pygame.draw.circle(surf, (230, 255, 190), (7, 7), 2)
         elif bname == "enemy":
             surf = _make_surface((18, 18))
             _glow_circle(surf, col, (9, 9), 7, 110)

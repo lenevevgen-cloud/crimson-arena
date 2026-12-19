@@ -489,7 +489,7 @@ class HUD:
             btitle = self.font_xs.render(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
             surf.blit(btitle, (bx + 4, by - 1))
 
-        # --- Нижняя панель оружия (слоты 1-9) ---
+        # --- Нижняя панель оружия (слоты 1-9, 0 — 10-й) ---
         count = len(WEAPON_ORDER)
         gap = 8
         slot_w = max(84, (self.w - 28 - gap * (count - 1)) // count)
@@ -581,7 +581,7 @@ class HUD:
 
         controls = [
             "WASD — движение   |   Мышь — прицел   |   ЛКМ — стрельба",
-            "1–9 или колесо мыши — смена оружия   |   Space — рывок (двойной)",
+            "1–9, 0 или колесо мыши — смена оружия   |   Space — рывок (двойной)",
             "Q — орбитальный удар   |   E — замедление времени   |   Esc / P — пауза",
         ]
         for i, line in enumerate(controls):

@@ -64,7 +64,17 @@ from player import DASH_CHARGES_MAX, Player
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
 from upgrades import UPGRADE_POOL, UpgradeDef, UpgradeManager
-from weapons import Bullet, circle_hit, reflect_bullet, steer_homing
+from weapons import (
+    ACID_PUDDLE_DAMAGE,
+    ACID_PUDDLE_MAX,
+    ACID_PUDDLE_R,
+    ACID_PUDDLE_S,
+    ACID_PUDDLE_TICK,
+    Bullet,
+    circle_hit,
+    reflect_bullet,
+    steer_homing,
+)
 
 SCREEN_W = 1280
 SCREEN_H = 720
@@ -520,8 +530,16 @@ class Game:
         damage: float,
         period: float,
         owner: str = "",
+        cap: int = 0,
     ) -> None:
-        """Одна лужа на движке луж: огонь/кислота, вред игроку или монстрам."""
+        """Одна лужа на движке луж: огонь/кислота, вред игроку или монстрам.
+
+        cap > 0 — не больше cap луж с этим owner: самая старая уходит первой.
+        """
+        if owner and cap > 0:
+            own = [p for p in self.puddles if p["owner"] == owner]
+            for old in own[: max(0, len(own) - cap + 1)]:
+                self.puddles.remove(old)
         self.puddles.append(
             {
                 "x": x, "y": y, "t": life, "tick": 0.0, "r": radius, "dmg": damage,
@@ -576,6 +594,13 @@ class Game:
     def _spawn_toxic_puddle(self, x: float, y: float) -> None:
         """Кислотная лужа Отравителя: вред игроку, живёт TOXIC_PUDDLE_S секунд."""
         self.add_puddle(x, y, "acid", "player", TOXIC_PUDDLE_S, TOXIC_PUDDLE_R, TOXIC_PUDDLE_DAMAGE, TOXIC_PUDDLE_TICK)
+
+    def _spawn_acid_puddle(self, x: float, y: float, owner: str) -> None:
+        """Кислотная лужа плевателя: бьёт монстров в радиусе, не больше ACID_PUDDLE_MAX от оружия."""
+        self.add_puddle(
+            x, y, "acid", "monsters", ACID_PUDDLE_S, ACID_PUDDLE_R, ACID_PUDDLE_DAMAGE, ACID_PUDDLE_TICK,
+            owner=owner, cap=ACID_PUDDLE_MAX,
+        )
 
     def _on_monster_killed(self, m: Monster) -> None:
         """Награда, дроп и вампиризм при смерти монстра."""
@@ -882,6 +907,8 @@ class Game:
                         self.music.set_ducked(True)
                     elif pygame.K_1 <= ev.key <= pygame.K_9:
                         self.player.switch_weapon_slot(ev.key - pygame.K_1 + 1)
+                    elif ev.key == pygame.K_0:
+                        self.player.switch_weapon_slot(10)  # 10-й слот: кислотный плеватель
                     elif ev.key == pygame.K_h:
                         if self.player.use_medkit():
                             self.sound.play("pickup")
@@ -1240,6 +1267,9 @@ class Game:
                             break
                 if removed:
                     break
+            if destroyed and b.acid_puddle:
+                # попадание, стена или конец полёта: лужа в точке, где снаряд пропал
+                self._spawn_acid_puddle(b.x, b.y, "acid")
             if not destroyed:
                 alive_pbullets.append(b)
         self.player_bullets = alive_pbullets
