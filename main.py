@@ -403,6 +403,11 @@ class Game:
                 self.state = STATE_PLAYING
 
     # ------------------------------------------------------------------
+    def _go_menu(self) -> None:
+        """Переход в главное меню: возвращаем музыку меню (на экранах результата она заглушена)."""
+        self.state = STATE_MENU
+        self.music.set_state("menu")
+
     def handle_events(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
         for ev in pygame.event.get():
@@ -432,15 +437,15 @@ class Game:
             elif self.state == STATE_LEVEL_SELECT:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
-                    self.state = STATE_MENU
+                    self._go_menu()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.level_back_rect.collidepoint(mouse_pos):
-                    self.state = STATE_MENU
+                    self._go_menu()
             elif self.state == STATE_SKILL_TREE:
                 # Покупка узлов выполняется внутри hud.draw_skill_tree (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
-                    self.state = STATE_MENU
+                    self._go_menu()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.skill_back_rect.collidepoint(mouse_pos):
-                    self.state = STATE_MENU
+                    self._go_menu()
             elif self.state == STATE_PLAYING and self.player is not None:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key in (pygame.K_ESCAPE, pygame.K_p):
@@ -503,7 +508,7 @@ class Game:
                 elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.gameover_menu_rect.collidepoint(mouse_pos)) or (
                     ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE
                 ):
-                    self.state = STATE_MENU
+                    self._go_menu()
                     self.records_open = False
 
     # ------------------------------------------------------------------
@@ -803,7 +808,7 @@ class Game:
             )
             self.entries = leaderboard.load_entries()
             self.state = STATE_GAME_OVER
-            self.music.set_state("menu")
+            self.music.set_state("silence")  # экран результата — без музыки
             return
 
         if level_cleared:
@@ -849,7 +854,7 @@ class Game:
             else:
                 self.shop.open_for(self.player, self.player.coins)
                 self.state = STATE_LEVEL_CLEAR
-                self.music.set_state("menu")     # магазин — спокойная музыка
+                self.music.set_state("silence")  # экран результата и магазина — без музыки
 
     # ------------------------------------------------------------------
     def draw(self) -> None:

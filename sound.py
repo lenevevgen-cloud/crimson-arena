@@ -125,7 +125,13 @@ class SoundManager:
     def __init__(self, master_volume: float = 0.8) -> None:
         self.master_volume = master_volume
         self.sounds: Dict[str, pygame.mixer.Sound] = {}
-        self._generate_all()
+        # Без аудиоустройства микшер не поднят: эффекты не создаём, play() тихо ничего не делает
+        if pygame.mixer.get_init() is None:
+            return
+        try:
+            self._generate_all()
+        except pygame.error:
+            self.sounds.clear()  # звук не критичен: игра работает и без аудиоустройства
 
     # --- генерация ---
     def _generate_all(self) -> None:
