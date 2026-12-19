@@ -676,8 +676,10 @@ class HUD:
         player: Player,
         icons: Dict[str, pygame.Surface],
         mouse_pos: Tuple[int, int],
+        rerolls_left: int = 0,
+        reroll_enabled: bool = False,
     ) -> None:
-        """Экран выбора одного из 3 улучшений при левел-апе."""
+        """Экран выбора одного из 3 улучшений при левел-апе. Клавиша R — переброс (rerolls_left, reroll_enabled)."""
         overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
         overlay.fill((10, 12, 20, 200))
         surf.blit(overlay, (0, 0))
@@ -718,6 +720,11 @@ class HUD:
 
             key_hint = self.font_xs.render(f"Клавиша [{idx + 1}]", True, (255, 210, 95))
             surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 28))
+
+        # Подсказка переброса: жёлтая, когда доступен; серая, когда потрачен или вариантов меньше трёх
+        reroll_col = (130, 230, 255) if reroll_enabled else (110, 118, 135)
+        reroll_txt = self.font_sm.render(f"[R] Переброс (осталось: {max(0, rerolls_left)})", True, reroll_col)
+        surf.blit(reroll_txt, (self.w // 2 - reroll_txt.get_width() // 2, y0 + card_h + 22))
 
     def draw_level_clear(self, surf: pygame.Surface, level_name: str, player: Player, mouse_pos: Tuple[int, int]) -> None:
         """Короткий экран результата после прохождения уровня."""

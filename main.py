@@ -34,7 +34,7 @@ import player as player_module
 from player import DASH_CHARGES_MAX, Player
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
-from upgrades import UpgradeDef, UpgradeManager
+from upgrades import UPGRADE_POOL, UpgradeDef, UpgradeManager
 from weapons import Bullet, circle_hit, reflect_bullet, steer_homing
 
 SCREEN_W = 1280
@@ -120,6 +120,9 @@ STATE_MENU = "MENU"
 STATE_PLAYING = "PLAYING"
 STATE_PAUSED = "PAUSED"
 STATE_UPGRADE = "UPGRADE"
+
+REROLLS_PER_RUN = 1   # клавиша R на экране улучшений: один переброс за забег
+UPGRADE_CHOICES = 3
 STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
 STATE_GAME_OVER = "GAME_OVER"
 STATE_VICTORY = "VICTORY"
@@ -241,6 +244,7 @@ class Game:
         self.enemy_bullets: List[Bullet] = []
         self.pickups: List[Pickup] = []
         self.upgrade_choices: List[UpgradeDef] = []
+        self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
         self.cam_x = 0.0
         self.cam_y = 0.0
         self.floor_map: List[List[int]] = []
@@ -299,6 +303,7 @@ class Game:
         self.diff_idx = self.run_diff
         # Бонусы дерева фиксируются на весь забег: дерево меняется только на своём экране
         self.tree_bonuses = skilltree.compute_bonuses(self.save)
+        self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
         start = LEVELS[self.run_level]
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
         self.player.upgrades = TreeUpgrades(self.tree_bonuses)
@@ -555,6 +560,36 @@ class Game:
             self.pickups.append(Pickup(x=m.x + 8, y=m.y, kind="medkit"))
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
+
+    def _reroll_available(self) -> List[UpgradeDef]:
+        """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
+        assert self.player is not None
+        return [u for u in UPGRADE_POOL if self.player.upgrades.get_level(u.uid) < u.max_level]
+
+    def _can_reroll(self) -> bool:
+        """Переброс доступен, если он не потрачен и вариантов хватает на три карточки."""
+        return self.rerolls_left > 0 and self.player is not None and len(self._reroll_available()) >= UPGRADE_CHOICES
+
+    def _reroll_upgrades(self) -> None:
+        """Перебрасывает три варианта. Не тратится, если доступных улучшений меньше трёх."""
+        if not self._can_reroll():
+            return
+        current = {u.uid for u in self.upgrade_choices}
+        pool = self._reroll_available()
+        fresh = [u for u in pool if u.uid not in current]
+        # предпочитаем новые варианты; если новых меньше трёх — добиваем из текущих
+        random.shuffle(fresh)
+        if len(fresh) >= UPGRADE_CHOICES:
+            self.upgrade_choices = fresh[:UPGRADE_CHOICES]
+        else:
+            rest = [u for u in pool if u.uid in current]
+            random.shuffle(rest)
+            self.upgrade_choices = (fresh + rest)[:UPGRADE_CHOICES]
+        self.rerolls_left -= 1
+        self.sound.play("pickup")
+        self.particles.spawn_damage_text(
+            self.player.x, self.player.y - 40, "ПЕРЕБРОС", color=(130, 230, 255)
+        )
 
     def _select_upgrade(self, index: int) -> None:
         assert self.player is not None
@@ -833,6 +868,8 @@ class Game:
                         self._select_upgrade(1)
                     elif ev.key == pygame.K_3:
                         self._select_upgrade(2)
+                    elif ev.key == pygame.K_r:
+                        self._reroll_upgrades()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     for idx, rect in enumerate(self.hud.upgrade_rects):
                         if rect.collidepoint(mouse_pos):
@@ -1347,7 +1384,10 @@ class Game:
         if self.state == STATE_PAUSED:
             self.hud.draw_pause(self.screen)
         elif self.state == STATE_UPGRADE:
-            self.hud.draw_upgrade_screen(self.screen, self.upgrade_choices, self.player, self.assets["icons"], mouse_pos)
+            self.hud.draw_upgrade_screen(
+                self.screen, self.upgrade_choices, self.player, self.assets["icons"], mouse_pos,
+                rerolls_left=self.rerolls_left, reroll_enabled=self._can_reroll(),
+            )
         elif self.state == STATE_LEVEL_CLEAR:
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
         elif self.state == STATE_GAME_OVER:
