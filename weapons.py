@@ -24,6 +24,8 @@ from typing import Dict, List, Sequence, Set, Tuple
 
 import pygame
 
+from damage import SOURCE_WEAPON
+
 
 # ---------------------------------------------------------------------------
 # Вспомогательная геометрия
@@ -243,6 +245,12 @@ class Bullet:
     prev_y: float = 0.0
     hit_ids: Set[int] = field(default_factory=set)
     acid_puddle: bool = False  # кислотный снаряд: лужа в точке попадания или падения
+    source: str = SOURCE_WEAPON  # источник урона для точки урона (damage.py): weapon / drone
+    secondary: bool = False      # вторичный эффект (эволюции): не критует, не лечит, не чейнит
+    evo: str = ""                # uid эволюции, которой принадлежит пуля (evolutions.py)
+    attack: "dict | None" = None  # общий контекст залпа: {'ids': set, 'blasts': int}
+    bounces_left: int = 0        # рикошетов осталось (Последнее слово)
+    base_damage: float = 0.0     # некритический урон залпа без вторичного множителя
 
     def update(self, dt: float) -> bool:
         """Двигает пулю. False — пора удалять (время жизни вышло)."""

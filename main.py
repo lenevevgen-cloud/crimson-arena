@@ -34,6 +34,45 @@ from assets import (
 )
 import hud as hud_module
 import bestiary
+from damage import (
+    KIND_BLAST,
+    KIND_ZONE,
+    OWNER_DRONE,
+    OWNER_MONSTER,
+    OWNER_PLAYER,
+    SOURCE_CHAIN,
+    SOURCE_CONTACT,
+    SOURCE_DRONE,
+    SOURCE_EXPLOSION,
+    SOURCE_ORBITAL,
+    SOURCE_PROJECTILE,
+    SOURCE_PUDDLE,
+    SOURCE_WEAPON,
+    Damage,
+    HitFx,
+)
+from evolutions import (
+    LAST_WORD_BOUNCES,
+    LAST_WORD_DAMAGE_MULT,
+    LAST_WORD_RANGE,
+    LAST_WORD_STREAK,
+    LAST_WORD_TARGETS,
+    MEAT_BLASTS_PER_SHOT,
+    MEAT_RANGE,
+    MEAT_SHRAPNEL,
+    MEAT_SHRAPNEL_DAMAGE,
+    MEAT_SHRAPNEL_RANGE,
+    MEAT_SHRAPNEL_SPEED,
+    WILDFIRE_DAMAGE,
+    WILDFIRE_INTERVAL,
+    WILDFIRE_RANGE,
+    WILDFIRE_SIDE_OFFSET,
+    EvolutionDef,
+    is_evolution,
+    nearest_targets,
+    offered_card,
+    ready_recipes,
+)
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
@@ -83,8 +122,10 @@ from weapons import (
     ACID_PUDDLE_S,
     ACID_PUDDLE_TICK,
     WEAPON_DROP_POOL,
+    WEAPONS,
     Bullet,
     circle_hit,
+    make_bullet,
     reflect_bullet,
     steer_homing,
 )
@@ -304,9 +345,11 @@ class Game:
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
         self.player_bullets: List[Bullet] = []
+        self._evo_pending: List[Bullet] = []  # пули эволюций, созданные во время цикла пуль (флашатся после него)
+        self._evo_weapon = ""                # оружие прошлого кадра: смена сбрасывает серию Последнего слова
         self.enemy_bullets: List[Bullet] = []
         self.pickups: List[Pickup] = []
-        self.upgrade_choices: List[UpgradeDef] = []
+        self.upgrade_choices: List[object] = []  # UpgradeDef или EvolutionDef (карточка эволюции)
         self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
         self.synergy_banner: Optional[Dict[str, object]] = None
         self.cam_x = 0.0
@@ -468,6 +511,124 @@ class Game:
         self._apply_difficulty(minion)
         self.monsters.append(minion)
 
+    def _hit_monster(self, m: Monster, dmg: Damage, fx: HitFx = HitFx()) -> bool:
+        """Единая точка урона по монстру (шаг 24 B). Возвращает True, если монстр погиб."""
+        d = dmg.effective(m.mtype == "boss")
+        killed = m.take_damage(d.amount, d.kx, d.ky, d.crit)
+        if fx.blood > 0:
+            bx, by = fx.blood_pos if fx.blood_pos is not None else (m.x, m.y)
+            self.particles.spawn_blood(bx, by, fx.blood_angle, fx.blood, killed)
+        if fx.number:
+            self.particles.spawn_hit_number(
+                m.x, m.y, int(m.incoming_damage(d.amount, d.kx, d.ky)), d.crit, radius=m.radius
+            )
+        if fx.text_color is not None:
+            self.particles.spawn_damage_text(m.x, m.y, str(int(d.amount)), False, fx.text_color)
+        if killed:
+            self._on_monster_killed(m, lifesteal=d.lifesteal)
+        return killed
+
+    # ------------------------------------------------------------------
+    # Эволюции оружия (шаг 24 D). Все удары — через _hit_monster / точку урона.
+    # ------------------------------------------------------------------
+    def _update_evolutions(self, dt: float, moved: bool) -> None:
+        """Смена оружия сбрасывает серию; «Беглый огонь» стреляет на ходу по ближайшему врагу."""
+        p = self.player
+        if p is None:
+            return
+        if p.current_weapon != self._evo_weapon:
+            self._evo_weapon = p.current_weapon
+            p.last_word_streak = 0
+        if p.evolved.get("smg") != "wildfire" or p.current_weapon != "smg" or not moved:
+            p.wildfire_cd = 0.0  # на месте не стреляет и не копит
+            return
+        p.wildfire_cd += dt
+        if p.wildfire_cd < WILDFIRE_INTERVAL:
+            return
+        found = nearest_targets(p.x, p.y, self.monsters, WILDFIRE_RANGE, set(), 1)
+        if not found:
+            p.wildfire_cd = WILDFIRE_INTERVAL  # готов, ждёт цель в радиусе
+            return
+        p.wildfire_cd -= WILDFIRE_INTERVAL
+        t = found[0]
+        ang = math.atan2(t.y - p.y, t.x - p.x)
+        side = p.wildfire_side
+        p.wildfire_side = -side
+        ox = -math.sin(ang) * WILDFIRE_SIDE_OFFSET * side
+        oy = math.cos(ang) * WILDFIRE_SIDE_OFFSET * side
+        spec = WEAPONS["smg"]
+        bullet = make_bullet(spec, p.x + ox, p.y + oy, ang, spec.damage * WILDFIRE_DAMAGE, spec.bullet_speed)
+        bullet.secondary = True  # без крита, вампиризма и цепей; боссам 50%
+        bullet.base_damage = spec.damage
+        self.player_bullets.append(bullet)
+        self.sound.play("shoot_smg", 0.5)
+
+    def _evo_on_hit(self, b: Bullet, m: Monster, killed: bool) -> None:
+        """Эффекты эволюций на попадании: серия и рикошет «Последнего слова», осколки «Мясорубки»."""
+        if self.player is None or not b.evo:
+            return
+        if b.evo == "last_word":
+            if not b.secondary:
+                self.player.last_word_streak += 1
+                if self.player.last_word_streak >= LAST_WORD_STREAK:
+                    self.player.last_word_streak = 0
+                    self.player.last_word_guaranteed = True
+                    self.particles.spawn_damage_text(
+                        self.player.x, self.player.y - 46, "КРИТ ГАРАНТИРОВАН", color=(255, 226, 110)
+                    )
+                if b.is_crit and b.attack is not None:
+                    for t in nearest_targets(m.x, m.y, self.monsters, LAST_WORD_RANGE, b.attack["ids"], LAST_WORD_TARGETS):
+                        self._evo_pending.append(self._evo_bullet(m.x, m.y, t, b, LAST_WORD_BOUNCES))
+            elif b.bounces_left > 0 and b.attack is not None:
+                for t in nearest_targets(m.x, m.y, self.monsters, LAST_WORD_RANGE, b.attack["ids"], 1):
+                    self._evo_pending.append(self._evo_bullet(m.x, m.y, t, b, b.bounces_left - 1))
+        elif b.evo == "meat_grinder" and not b.secondary and killed:
+            self._meat_grinder_burst(m, b)
+
+    def _evo_bullet(self, x: float, y: float, target: Monster, src: Bullet, bounces: int) -> Bullet:
+        """Вторичная пуль «Последнего слова»: 60% некритического урона, летит в цель."""
+        speed = math.hypot(src.vx, src.vy) or 780.0
+        ang = math.atan2(target.y - y, target.x - x)
+        return Bullet(
+            x=x, y=y, vx=math.cos(ang) * speed, vy=math.sin(ang) * speed, angle=ang,
+            radius=src.radius, damage=LAST_WORD_DAMAGE_MULT * src.base_damage,
+            pierce_left=0, explosion_radius=0.0, knockback=0.0,
+            sprite_key=src.sprite_key, color=src.color, is_crit=False,
+            secondary=True, evo=src.evo, attack=src.attack, bounces_left=bounces,
+            base_damage=src.base_damage, source=src.source,
+        )
+
+    def _meat_grinder_burst(self, m: Monster, b: Bullet) -> None:
+        """«Мясорубка»: дробь убила вплотную — 8 осколков по кругу. До 3 взрывов за выстрел."""
+        p = self.player
+        if p is None or b.attack is None or b.attack["blasts"] >= MEAT_BLASTS_PER_SHOT:
+            return
+        if math.hypot(m.x - p.x, m.y - p.y) > MEAT_RANGE:
+            return
+        b.attack["blasts"] += 1
+        life = MEAT_SHRAPNEL_RANGE / MEAT_SHRAPNEL_SPEED
+        for i in range(MEAT_SHRAPNEL):
+            ang = 2.0 * math.pi * i / MEAT_SHRAPNEL
+            self._evo_pending.append(Bullet(
+                x=m.x, y=m.y, vx=math.cos(ang) * MEAT_SHRAPNEL_SPEED, vy=math.sin(ang) * MEAT_SHRAPNEL_SPEED,
+                angle=ang, radius=3.0, damage=MEAT_SHRAPNEL_DAMAGE * b.base_damage,
+                pierce_left=0, explosion_radius=0.0, knockback=0.0,
+                sprite_key=b.sprite_key, color=b.color, is_crit=False, life=life,
+                secondary=True, evo="", attack=b.attack, base_damage=b.base_damage, source=b.source,
+            ))
+        self.particles.spawn_explosion(m.x, m.y, 36.0)
+        self.sound.play("explosion", 0.5)
+
+    def _hit_player(self, dmg: Damage, shake: Tuple[float, float]) -> bool:
+        """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл."""
+        if self.player is None:
+            return False
+        if self.player.take_damage(dmg.amount, dmg.kx, dmg.ky):
+            self.sound.play("player_hurt")
+            self.particles.add_shake(shake[0], shake[1])
+            return True
+        return False
+
     def _handle_explosion(
         self, x: float, y: float, radius: float, damage: float, hurt_player: bool, hurt_monsters: bool
     ) -> None:
@@ -483,23 +644,22 @@ class Game:
                     dy = m.y - y
                     d = math.hypot(dx, dy) or 1.0
                     falloff = max(0.35, 1.0 - (d / (radius + m.radius)) * 0.65)
-                    kx = (dx / d) * 340.0
-                    ky = (dy / d) * 340.0
-                    killed = m.take_damage(damage * falloff, kx, ky)
-                    self.particles.spawn_blood(m.x, m.y, math.atan2(dy, dx), 7, killed)
-                    self.particles.spawn_hit_number(
-                        m.x, m.y, int(m.incoming_damage(damage * falloff, kx, ky)), radius=m.radius
+                    self._hit_monster(
+                        m,
+                        Damage(damage * falloff, source=SOURCE_EXPLOSION, kind=KIND_BLAST,
+                               kx=(dx / d) * 340.0, ky=(dy / d) * 340.0),
+                        HitFx(blood=7, blood_angle=math.atan2(dy, dx), number=True),
                     )
-                    if killed:
-                        self._on_monster_killed(m)
         if hurt_player and self.player is not None:
             if circle_hit(x, y, radius, self.player.x, self.player.y, self.player.radius):
                 dx = self.player.x - x
                 dy = self.player.y - y
                 d = math.hypot(dx, dy) or 1.0
-                if self.player.take_damage(BOMBER_BLAST_DAMAGE, (dx / d) * 360.0, (dy / d) * 360.0):
-                    self.sound.play("player_hurt")
-                    self.particles.add_shake(12.0, 0.25)
+                self._hit_player(
+                    Damage(BOMBER_BLAST_DAMAGE, owner=OWNER_MONSTER, source=SOURCE_EXPLOSION, kind=KIND_BLAST,
+                           kx=(dx / d) * 360.0, ky=(dy / d) * 360.0),
+                    shake=(12.0, 0.25),
+                )
 
     def _cast_orbital(self) -> None:
         """Орбитальный удар: небесный луч в точку прицела."""
@@ -520,12 +680,12 @@ class Game:
                 dx = m.x - wx
                 dy = m.y - wy
                 dd = d or 1.0
-                killed = m.take_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)
-                self.particles.spawn_hit_number(
-                    m.x, m.y, int(m.incoming_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)), radius=m.radius
+                self._hit_monster(
+                    m,
+                    Damage(damage, source=SOURCE_ORBITAL, kind=KIND_ZONE,
+                           kx=(dx / dd) * 340.0, ky=(dy / dd) * 340.0),
+                    HitFx(number=True),
                 )
-                if killed:
-                    self._on_monster_killed(m)
         # Визуал активации: кольцо в цвете луча, пакет частиц, лёгкая вспышка, сильная тряска
         self.particles.spawn_explosion(wx, wy, radius, SUPER_ORBITAL_COLOR)
         self.particles.spawn_super_burst(wx, wy, SUPER_ORBITAL_COLOR, 44)
@@ -593,17 +753,17 @@ class Game:
                 if self.player is not None and pud["tick"] <= 0.0:
                     if math.hypot(self.player.x - pud["x"], self.player.y - pud["y"]) < r + self.player.radius:
                         pud["tick"] = float(pud["period"])
-                        if self.player.take_damage(dmg):
-                            self.sound.play("player_hurt")
-                            self.particles.add_shake(4.0, 0.12)
+                        self._hit_player(
+                            Damage(dmg, owner=OWNER_MONSTER, source=SOURCE_PUDDLE, kind=KIND_ZONE),
+                            shake=(4.0, 0.12),
+                        )
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
                 for m in self.monsters:
                     if m.dead:
                         continue
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
-                        if m.take_damage(dmg):
-                            self._on_monster_killed(m)
+                        self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
             alive.append(pud)
         self.puddles = alive
 
@@ -640,8 +800,8 @@ class Game:
             owner=owner, cap=ACID_PUDDLE_MAX,
         )
 
-    def _on_monster_killed(self, m: Monster) -> None:
-        """Награда, дроп и вампиризм при смерти монстра."""
+    def _on_monster_killed(self, m: Monster, lifesteal: bool = True) -> None:
+        """Награда, дроп и вампиризм при смерти монстра. lifesteal=False — без лечения."""
         assert self.player is not None
         if m.elite and m.affix == "fire":
             self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
@@ -669,23 +829,24 @@ class Game:
             self.sound.play("elite_die")
             self.particles.add_shake(6.0, 0.22)
 
-        hp_ratio = self.player.hp / max(1.0, self.player.max_hp)
-        vamp = self.player.upgrades.vampirism_chance(hp_ratio)
-        if vamp > 0.0 and random.random() < vamp:
-            self.player.heal(2.0)
-            self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
+        if lifesteal:  # вторичное убийство (шаг 24 D) лечения не даёт
+            hp_ratio = self.player.hp / max(1.0, self.player.max_hp)
+            vamp = self.player.upgrades.vampirism_chance(hp_ratio)
+            if vamp > 0.0 and random.random() < vamp:
+                self.player.heal(2.0)
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
 
-        # Берсерк: убийство на близкой дистанции даёт +HP; стакается с вампиризмом (оба срабатывают)
-        if self.player.char_class == "berserker":
-            dist = math.hypot(m.x - self.player.x, m.y - self.player.y)
-            if dist < BERSERK_KILL_RANGE:
-                self.player.heal(BERSERK_KILL_HEAL)
-                self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(255, 120, 90))
+            # Берсерк: убийство на близкой дистанции даёт +HP; стакается с вампиризмом (оба срабатывают)
+            if self.player.char_class == "berserker":
+                dist = math.hypot(m.x - self.player.x, m.y - self.player.y)
+                if dist < BERSERK_KILL_RANGE:
+                    self.player.heal(BERSERK_KILL_HEAL)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(255, 120, 90))
 
-        harvest = self.player.shop_rank("blood_harvest") * 4.0
-        if harvest > 0.0:
-            self.player.heal(harvest)
-            self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{int(harvest)} HP", color=(110, 245, 130))
+            harvest = self.player.shop_rank("blood_harvest") * 4.0
+            if harvest > 0.0:
+                self.player.heal(harvest)
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{int(harvest)} HP", color=(110, 245, 130))
 
         self.pickups.append(
             Pickup(
@@ -751,6 +912,30 @@ class Game:
         """Оружие, которое может выпасть: только открытое в прогрессе (или всё, если переключатель включён)."""
         return [wid for wid in WEAPON_DROP_POOL if self.save.weapon_open(wid)]
 
+    def _ready_evolutions(self) -> List[EvolutionDef]:
+        """Рецепты эволюций, чьи условия выполнены сейчас (оружие в забеге, предмет на ранге, лимит 1)."""
+        assert self.player is not None
+        return ready_recipes(
+            self.player.upgrades.levels, self.player.owned_weapons,
+            self.player.upgrades.banished, bool(self.player.evolved),
+        )
+
+    def _build_choices(self) -> List[object]:
+        """Три карточки экрана повышения. Если рецепт готов, одна из них — карточка эволюции.
+
+        Карточка занимает место случайной из трёх. Реролл заменяет её обычными улучшениями
+        на этом экране; следующий экран повышения предлагает её снова.
+        """
+        assert self.player is not None
+        choices: List[object] = list(self.player.upgrades.get_choices(3))
+        card = offered_card(self._ready_evolutions())
+        if card is not None:
+            if len(choices) >= 3:
+                choices[random.randrange(3)] = card
+            else:
+                choices.insert(random.randrange(len(choices) + 1), card)
+        return choices
+
     def _reroll_available(self) -> List[UpgradeDef]:
         """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
         assert self.player is not None
@@ -775,7 +960,7 @@ class Game:
             rest = [u for u in pool if u.uid in current]
             random.shuffle(rest)
             self.upgrade_choices = (fresh + rest)[:UPGRADE_CHOICES]
-        self.rerolls_left -= 1
+        self.rerolls_left -= 1  # карточка эволюции на этом экране пропадает, на следующем вернётся
         self._mark_upgrades_seen()
         self.sound.play("pickup")
         self.particles.spawn_damage_text(
@@ -793,7 +978,7 @@ class Game:
 
     def _mark_upgrades_seen(self) -> None:
         """Кодекс (C): карточки, которые выпали в этом забеге, — «встречено»."""
-        self.run_seen_upgrades.update(u.uid for u in self.upgrade_choices)
+        self.run_seen_upgrades.update(u.uid for u in self.upgrade_choices if not is_evolution(u))
 
     def _select_upgrade(self, index: int) -> None:
         assert self.player is not None
@@ -801,9 +986,16 @@ class Game:
             chosen = self.upgrade_choices[index]
             if self.player.upgrades.is_banished(chosen.uid):
                 return  # исключённая карточка перечёркнута и не выбирается
-            self.player.apply_upgrade(chosen.uid)
-            self.save.record_upgrade_taken(chosen.uid)  # накопитель Кодекса (C)
-            self._announce_synergies()
+            if is_evolution(chosen):
+                self.player.evolve(chosen.uid)  # эволюции в Кодекс не пишутся (шаг 24)
+                self.particles.spawn_damage_text(
+                    self.player.x, self.player.y - 40, f"ЭВОЛЮЦИЯ: {chosen.name}", color=(255, 226, 110)
+                )
+                self.sound.play("combo_milestone")
+            else:
+                self.player.apply_upgrade(chosen.uid)
+                self.save.record_upgrade_taken(chosen.uid)  # накопитель Кодекса (C)
+                self._announce_synergies()
             self._finish_choice()
 
     def _announce_synergies(self) -> None:
@@ -822,8 +1014,15 @@ class Game:
         if idx is None or idx >= len(self.upgrade_choices):
             self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "Наведите на карточку", color=(200, 200, 210))
             return
-        uid = self.upgrade_choices[idx].uid
+        card = self.upgrade_choices[idx]
+        uid = card.uid
         if self.player.upgrades.is_banished(uid):
+            return
+        if is_evolution(card):
+            # X на эволюции отключает рецепт до конца забега; токен исключения не тратится
+            self.player.upgrades.ban_recipe(uid)
+            self.sound.play("pickup")
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "РЕЦЕПТ ОТКЛЮЧЁН", color=(230, 110, 110))
             return
         if self.player.upgrades.banish(uid):
             self.sound.play("pickup")
@@ -836,7 +1035,7 @@ class Game:
         assert self.player is not None
         self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
         if self.player.pending_level_ups > 0:
-            self.upgrade_choices = self.player.upgrades.get_choices(3)
+            self.upgrade_choices = self._build_choices()
             self._mark_upgrades_seen()
             if not self.upgrade_choices:
                 self.player.pending_level_ups = 0
@@ -1229,7 +1428,9 @@ class Game:
         obstacles = self.level_rt.obstacle_rects
 
         px0, py0 = self.player.x, self.player.y
+        px_before, py_before = self.player.x, self.player.y
         is_dashing, _, _ = self.player.update(dt, keys, mouse_world, aw, ah, obstacles)
+        self._update_evolutions(dt, math.hypot(self.player.x - px_before, self.player.y - py_before) > 0.05)
         if self.ice_slow_timer > 0.0:
             self.player.x = px0 + (self.player.x - px0) * ICE_SLOW_FACTOR
             self.player.y = py0 + (self.player.y - py0) * ICE_SLOW_FACTOR
@@ -1344,6 +1545,7 @@ class Game:
                             damage=drone_damage(rank),
                             pierce_left=1, explosion_radius=0.0, knockback=60.0,
                             sprite_key="smg", color=(110, 235, 255),
+                            source=SOURCE_DRONE,
                         )
                     )
                     self.sound.play("shoot_smg")
@@ -1368,11 +1570,14 @@ class Game:
                 dy = self.player.y - m.y
                 d = math.hypot(dx, dy) or 1.0
                 nx, ny = dx / d, dy / d
-                if self.player.take_damage(
-                    m.spec.contact_damage * dmg_scale * m.dmg_mult(), nx * m.spec.push_force, ny * m.spec.push_force
+                if self._hit_player(
+                    Damage(
+                        m.spec.contact_damage * dmg_scale * m.dmg_mult(),
+                        owner=OWNER_MONSTER, source=SOURCE_CONTACT,
+                        kx=nx * m.spec.push_force, ky=ny * m.spec.push_force,
+                    ),
+                    shake=(6.0, 0.16),
                 ):
-                    self.sound.play("player_hurt")
-                    self.particles.add_shake(6.0, 0.16)
                     if m.elite and m.affix == "ice":
                         if self.ice_slow_timer <= 0.0:
                             self.particles.spawn_damage_text(self.player.x, self.player.y - 30, "ЗАМЕДЛЕНИЕ", color=ELITE_AFFIX_COLORS["ice"])
@@ -1427,6 +1632,8 @@ class Game:
                 for m in self.monsters:
                     if m.dead or id(m) in b.hit_ids:
                         continue
+                    if b.secondary and b.attack is not None and id(m) in b.attack["ids"]:
+                        continue  # вторичный удар: одна цель один раз за атаку
                     if circle_hit(b.x, b.y, b.radius, m.x, m.y, m.radius):
                         b.hit_ids.add(id(m))
                         if b.explosion_radius > 0:
@@ -1437,19 +1644,24 @@ class Game:
                         ln = math.hypot(b.vx, b.vy) or 1.0
                         kx = (b.vx / ln) * b.knockback
                         ky = (b.vy / ln) * b.knockback
-                        killed = m.take_damage(b.damage, kx, ky, b.is_crit)
+                        self.sound.play("hit")
+                        killed = self._hit_monster(
+                            m,
+                            Damage(
+                                b.damage,
+                                owner=OWNER_DRONE if b.source == SOURCE_DRONE else OWNER_PLAYER,
+                                source=b.source, crit=b.is_crit, secondary=b.secondary, kx=kx, ky=ky,
+                            ),
+                            HitFx(blood=6, blood_angle=b.angle, blood_pos=(b.x, b.y), number=True),
+                        )
                         if b.slow_factor > 0.0:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
-                        self.sound.play("hit")
-                        self.particles.spawn_blood(b.x, b.y, b.angle, 6, killed)
-                        self.particles.spawn_hit_number(
-                            m.x, m.y, int(m.incoming_damage(b.damage, kx, ky)), b.is_crit, radius=m.radius
-                        )
-                        if killed:
-                            self._on_monster_killed(m)
-                        # «Цепная молния»: дуга на 2 ближайших монстра
+                        if b.attack is not None:
+                            b.attack["ids"].add(id(m))
+                        self._evo_on_hit(b, m, killed)
+                        # «Цепная молния»: дуга на 2 ближайших монстра (вторичный удар цепей не запускает)
                         chain_rank = self.player.shop_rank("chain_lightning")
-                        if chain_rank > 0 and not destroyed:
+                        if chain_rank > 0 and not destroyed and not b.secondary:
                             chain_dmg = b.damage * 0.35
                             targets = sorted(
                                 (mm for mm in self.monsters
@@ -1458,12 +1670,11 @@ class Game:
                                 key=lambda mm: math.hypot(mm.x - m.x, mm.y - m.y),
                             )[:2]
                             for target in targets:
-                                ckill = target.take_damage(chain_dmg, 0.0, 0.0)
-                                self.particles.spawn_damage_text(
-                                    target.x, target.y, str(int(chain_dmg)), False, (140, 200, 255)
+                                self._hit_monster(
+                                    target,
+                                    Damage(chain_dmg, source=SOURCE_CHAIN),
+                                    HitFx(text_color=(140, 200, 255)),
                                 )
-                                if ckill:
-                                    self._on_monster_killed(target)
                         b.pierce_left -= 1
                         if b.pierce_left <= 0:
                             destroyed = True
@@ -1471,12 +1682,15 @@ class Game:
                             break
                 if removed:
                     break
+            if destroyed and b.evo == "last_word" and not b.secondary and not b.hit_ids:
+                self.player.last_word_streak = 0  # промах сбрасывает серию «Последнего слова»
             if destroyed and b.acid_puddle:
                 # попадание, стена или конец полёта: лужа в точке, где снаряд пропал
                 self._spawn_acid_puddle(b.x, b.y, "acid")
             if not destroyed:
                 alive_pbullets.append(b)
-        self.player_bullets = alive_pbullets
+        self.player_bullets = alive_pbullets + self._evo_pending  # пули эволюций — со следующего кадра
+        self._evo_pending = []
 
         # Пули монстров
         alive_ebullets: List[Bullet] = []
@@ -1491,9 +1705,11 @@ class Game:
                 continue
             if circle_hit(b.x, b.y, b.radius, self.player.x, self.player.y, self.player.radius):
                 ln = math.hypot(b.vx, b.vy) or 1.0
-                if self.player.take_damage(b.damage, (b.vx / ln) * b.knockback, (b.vy / ln) * b.knockback):
-                    self.sound.play("player_hurt")
-                    self.particles.add_shake(5.0, 0.14)
+                self._hit_player(
+                    Damage(b.damage, owner=OWNER_MONSTER, source=SOURCE_PROJECTILE,
+                           kx=(b.vx / ln) * b.knockback, ky=(b.vy / ln) * b.knockback),
+                    shake=(5.0, 0.14),
+                )
                 if b.acid_puddle:
                     self._spawn_toxic_puddle(b.x, b.y)
                 continue
@@ -1566,7 +1782,7 @@ class Game:
                 self.particles.spawn_damage_text(self.player.x, self.player.y - 40, f"+{collected_coins} монет", color=(255, 210, 80))
 
         if self.player.pending_level_ups > 0:
-            self.upgrade_choices = self.player.upgrades.get_choices(3)
+            self.upgrade_choices = self._build_choices()
             self._mark_upgrades_seen()
             if self.upgrade_choices:
                 self.sound.play("level_up")

@@ -128,6 +128,10 @@ class UpgradeManager:
         self.banish_left -= 1
         return True
 
+    def ban_recipe(self, uid: str) -> None:
+        """X на карточке эволюции: рецепт отключён до конца забега. Токен исключения не тратится."""
+        self.banished.add(uid)
+
     def available(self) -> List[UpgradeDef]:
         """Улучшения, которые можно предложить: ниже максимума и не исключены."""
         return [u for u in UPGRADE_POOL if self.get_level(u.uid) < u.max_level and u.uid not in self.banished]
