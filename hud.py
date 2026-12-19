@@ -106,6 +106,18 @@ def _format_bonus(stat: str, value: float) -> str:
     return f"{value:+g}"
 
 
+def _weapons_word(n: int) -> str:
+    """Падеж слова «оружие»: 1 оружие, 2–4 оружия, 5+ оружий."""
+    if 11 <= n % 100 <= 14:
+        return "оружий"
+    r = n % 10
+    if r == 1:
+        return "оружие"
+    if 2 <= r <= 4:
+        return "оружия"
+    return "оружий"
+
+
 def _draw_star(surf: pygame.Surface, cx: int, cy: int, r: int, filled: bool) -> None:
     """Звезда из полигона (без зависимости от шрифта с глифом ★)."""
     pts = []
@@ -1550,7 +1562,7 @@ class HUD:
         hovered_card = self._level_card_at(mouse)
 
         for idx, lvl in enumerate(LEVELS):
-            self._draw_level_card(surf, save, idx, lvl, highlight, hovered_card, mouse)
+            self._draw_level_card(surf, save, idx, lvl, highlight, hovered_card, mouse, run_class)
 
         self.level_back_rect.center = (self.w // 2, self.h - 40)
         self._draw_button(surf, self.level_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78))
@@ -1565,6 +1577,7 @@ class HUD:
         highlight: Optional[Tuple[int, int]],
         hovered_card: Optional[int],
         mouse: Tuple[int, int],
+        run_class: str = "rifleman",
     ) -> None:
         card = self.level_card_rects[idx]
         n_diff = len(DIFFICULTIES)
@@ -1597,12 +1610,25 @@ class HUD:
         self._draw_wrapped_text(
             surf, lvl.subtitle, x, card.y + 72, w,
             (170, 180, 200) if unlocked else (90, 94, 106),
-            font=self.font_xs, line_h=15, max_lines=3,
+            font=self.font_xs, line_h=15, max_lines=2,
         )
+
+        # Оружие класса (выбранного на экране) и, у открытого уровня, число открытого оружия (шаг 22 E)
+        cls_weapon = WEAPONS[CHARACTER_CLASSES[run_class].weapon].name if run_class in CHARACTER_CLASSES else ""
+        surf.blit(
+            self.font_xs.render(f"Оружие: {cls_weapon}", True, (235, 200, 120) if unlocked else (100, 96, 84)),
+            (x, card.y + 104),
+        )
+        if unlocked:
+            n_open = sum(1 for wid in WEAPON_ORDER if save.weapon_open(wid))
+            surf.blit(
+                self.font_xs.render(f"{n_open} {_weapons_word(n_open)} открыто", True, (150, 200, 230)),
+                (x, card.y + 118),
+            )
 
         stars = save.stars(idx)
         for s in range(3):
-            _draw_star(surf, card.centerx - 36 + s * 36, card.y + 136, 11, s < stars)
+            _draw_star(surf, card.centerx - 36 + s * 36, card.y + 146, 11, s < stars)
 
         if not unlocked:
             status, status_col = "ЗАКРЫТ", (120, 124, 136)
@@ -1611,7 +1637,7 @@ class HUD:
         else:
             status, status_col = "ДОСТУПЕН", (110, 200, 255)
         st = self.font_xs.render(status, True, status_col)
-        surf.blit(st, (card.centerx - st.get_width() // 2, card.y + 156))
+        surf.blit(st, (card.centerx - st.get_width() // 2, card.y + 160))
 
         if not unlocked:
             self._draw_wrapped_text(
