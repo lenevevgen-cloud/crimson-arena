@@ -10,12 +10,15 @@
   глаза, анимация конечностей, пульсирующая аура фазы у босса;
 - оружие: детальные иконки 28x28 с металлическими градиентами, стволом и
   рукоятью + вспышки выстрела для каждого ствола;
-- пули: вытянутый след (капсула-трейсер).
+- пули: вытянутый след (капсула-трейсер);
+- темы арен уровней 6-10 (лаборатория, док, пустошь, криптохрам, тронный зал):
+  свои полы и препятствия, выбор через level_tileset(assets, номер_уровня).
 """
 from __future__ import annotations
 
 import math
 import os
+import random
 from typing import Dict, List, Tuple
 
 import pygame
@@ -606,6 +609,280 @@ def _generate_tiles_and_obstacles() -> Dict[str, pygame.Surface]:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Темы арен уровней 6-10. Уровни 1-5 используют базовый набор (default),
+# который генерируется _generate_tiles_and_obstacles() без изменений.
+# Размеры совпадают с базовым набором: полы 64x64, ящик 48x48, колонна 64x64
+# (levels.py задаёт размеры препятствий, поэтому их менять нельзя).
+# ---------------------------------------------------------------------------
+DEFAULT_THEME = "default"
+
+# Номер уровня (1..10, как в названии уровня) -> id темы арены
+LEVEL_THEMES: Dict[int, str] = {
+    1: DEFAULT_THEME,
+    2: DEFAULT_THEME,
+    3: DEFAULT_THEME,
+    4: DEFAULT_THEME,
+    5: DEFAULT_THEME,
+    6: "lab",        # Уровень 6: Лаборатория
+    7: "dock",       # Уровень 7: Затопленный док
+    8: "wasteland",  # Уровень 8: Пустошь
+    9: "crypt",      # Уровень 9: Криптохрам
+    10: "throne",    # Уровень 10: Тронный зал Владыки
+}
+
+THEME_IDS: Tuple[str, ...] = ("lab", "dock", "wasteland", "crypt", "throne")
+
+
+def _theme_rng(theme: str, salt: int) -> random.Random:
+    """Отдельный генератор со стабильным зерном: тайлы не меняются от запуска к запуску."""
+    return random.Random(f"{theme}-{salt}")
+
+
+def _draw_rune(surf: pygame.Surface, cx: int, cy: int, color: Tuple[int, int, int], s: int) -> None:
+    """Холодная руна: короткие штрихи со свечением."""
+    _glow_circle(surf, color, (cx, cy), s + 2, 60)
+    pygame.draw.line(surf, color, (cx - s, cy - s), (cx + s, cy - s), 1)
+    pygame.draw.line(surf, color, (cx, cy - s), (cx, cy + s), 1)
+    pygame.draw.line(surf, color, (cx - s, cy + s // 2), (cx + s, cy - s // 2), 1)
+    pygame.draw.line(surf, color, (cx - s // 2, cy + s), (cx + s // 2, cy), 1)
+
+
+def _tile_lab_floor(idx: int) -> pygame.Surface:
+    """Лаборатория: стерильные металлические панели с швами и заклёпками."""
+    surf = pygame.Surface((64, 64))
+    surf.fill((92, 104, 120))
+    for px in (0, 32):
+        for py in (0, 32):
+            pygame.draw.rect(surf, (116, 130, 146), (px + 2, py + 2, 28, 28))
+            pygame.draw.rect(surf, (140, 154, 170), (px + 2, py + 2, 28, 2))   # блик сверху
+            pygame.draw.rect(surf, (70, 80, 94), (px, py, 32, 32), 1)           # шов
+            for rx, ry in ((px + 4, py + 4), (px + 27, py + 4), (px + 4, py + 27), (px + 27, py + 27)):
+                pygame.draw.circle(surf, (58, 66, 80), (rx, ry), 1)
+    if idx == 1:
+        _glow_circle(surf, (70, 225, 240), (32, 32), 5, 80)
+        pygame.draw.circle(surf, (70, 225, 240), (32, 32), 2)
+    return surf
+
+
+def _tile_dock_floor(idx: int) -> pygame.Surface:
+    """Затопленный док: тёмная ржавая палуба, бирюзовые блики воды."""
+    rng = _theme_rng("dock", idx)
+    surf = pygame.Surface((64, 64))
+    surf.fill((50, 42, 36))
+    for y in range(0, 64, 16):                                   # доски
+        pygame.draw.line(surf, (34, 28, 24), (0, y), (63, y))
+        pygame.draw.line(surf, (62, 52, 46), (0, y + 1), (63, y + 1))
+        x0 = (y // 16) * 21 % 32
+        pygame.draw.line(surf, (34, 28, 24), (x0, y), (x0, y + 15))
+        pygame.draw.line(surf, (34, 28, 24), (x0 + 32, y), (x0 + 32, y + 15))
+    for _ in range(6):                                           # ржавые пятна
+        cx, cy = rng.randint(6, 58), rng.randint(6, 58)
+        r = rng.randint(2, 4)
+        pygame.draw.circle(surf, (118, 60, 34), (cx, cy), r)
+        pygame.draw.circle(surf, (92, 46, 28), (cx, cy), max(1, r - 2))
+    for _ in range(4):                                           # заклёпки
+        pygame.draw.circle(surf, (28, 30, 34), (rng.randint(4, 60), rng.randint(4, 60)), 1)
+    if idx == 1:                                                 # бирюзовые отсветы воды
+        for _ in range(3):
+            x, y = rng.randint(4, 56), rng.randint(4, 56)
+            pygame.draw.line(surf, (56, 170, 170), (x, y), (x + rng.randint(4, 7), y), 2)
+    return surf
+
+
+def _tile_wasteland_floor(idx: int) -> pygame.Surface:
+    """Пустошь: выжженный песок, мелкая галька, трещины."""
+    rng = _theme_rng("wasteland", idx)
+    surf = pygame.Surface((64, 64))
+    surf.fill((150, 124, 84))
+    for _ in range(70):
+        pygame.draw.circle(surf, rng.choice(((126, 102, 66), (172, 146, 104))),
+                           (rng.randint(0, 63), rng.randint(0, 63)), 1)
+    for _ in range(3):
+        pygame.draw.ellipse(surf, (164, 138, 96), (rng.randint(0, 54), rng.randint(0, 58), 10, 4))
+    if idx == 1:                                                 # трещины: случайный ход
+        for _ in range(3):
+            x, y = float(rng.randint(4, 60)), float(rng.randint(0, 20))
+            for _step in range(6):
+                nx = max(0.0, min(63.0, x + rng.uniform(-6, 6)))
+                ny = min(63.0, y + rng.uniform(4, 9))
+                pygame.draw.line(surf, (86, 64, 42), (int(x), int(y)), (int(nx), int(ny)), 1)
+                x, y = nx, ny
+                if y >= 63:
+                    break
+    return surf
+
+
+def _tile_crypt_floor(idx: int) -> pygame.Surface:
+    """Криптохрам: тёмные каменные блоки, на втором варианте — холодные руны."""
+    surf = pygame.Surface((64, 64))
+    surf.fill((56, 54, 64))
+    for px in (0, 32):
+        for py in (0, 32):
+            pygame.draw.rect(surf, (34, 33, 40), (px, py, 32, 32), 1)
+            pygame.draw.line(surf, (68, 66, 78), (px + 2, py + 2), (px + 29, py + 2), 1)
+    if idx == 1:
+        _draw_rune(surf, 16, 16, (120, 200, 255), 4)
+        _draw_rune(surf, 48, 48, (120, 200, 255), 4)
+    return surf
+
+
+def _tile_throne_floor(idx: int) -> pygame.Surface:
+    """Тронный зал: багровый камень с золотой окантовкой, на втором варианте — золотой ромб."""
+    surf = pygame.Surface((64, 64))
+    surf.fill((104, 34, 40))
+    for px in (0, 32):
+        for py in (0, 32):
+            pygame.draw.rect(surf, (150, 110, 48), (px, py, 32, 32), 1)     # золотая окантовка
+            pygame.draw.line(surf, (130, 46, 52), (px + 2, py + 2), (px + 29, py + 2), 1)
+    for cx, cy in ((4, 4), (60, 4), (4, 60), (60, 60)):
+        pygame.draw.circle(surf, (196, 156, 64), (cx, cy), 1)
+    if idx == 1:
+        pygame.draw.polygon(surf, (206, 164, 72), [(32, 18), (46, 32), (32, 46), (18, 32)], 1)
+        pygame.draw.polygon(surf, (126, 40, 46), [(32, 22), (42, 32), (32, 42), (22, 32)])
+    return surf
+
+
+def _obstacle_lab_crate() -> pygame.Surface:
+    crate = _make_surface((48, 48))
+    _draw_outlined_rect(crate, (176, 188, 200), pygame.Rect(3, 3, 42, 42), 2, 4)
+    pygame.draw.rect(crate, (132, 146, 160), (9, 9, 30, 30), 2)
+    pygame.draw.rect(crate, (60, 180, 220), (9, 21, 30, 6))
+    for pt in ((7, 7), (41, 7), (7, 41), (41, 41)):
+        pygame.draw.circle(crate, (96, 110, 124), pt, 1)
+    return crate
+
+
+def _obstacle_lab_pillar() -> pygame.Surface:
+    pillar = _make_surface((64, 64))
+    _draw_outlined_rect(pillar, (214, 222, 230), pygame.Rect(4, 4, 56, 56), 3, 6)
+    pygame.draw.rect(pillar, (186, 196, 208), (10, 10, 44, 44), border_radius=4)
+    pygame.draw.rect(pillar, (60, 180, 220), (28, 12, 8, 40), border_radius=3)
+    pygame.draw.rect(pillar, (244, 248, 252), (14, 14, 6, 36), border_radius=2)
+    return pillar
+
+
+def _obstacle_dock_crate() -> pygame.Surface:
+    crate = _make_surface((48, 48))
+    _draw_outlined_rect(crate, (136, 70, 40), pygame.Rect(3, 3, 42, 42), 2, 4)
+    for y in (11, 19, 27, 35):
+        pygame.draw.line(crate, (92, 46, 26), (7, y), (41, y), 2)
+    for pt in ((7, 7), (41, 7), (7, 41), (41, 41)):
+        pygame.draw.circle(crate, (60, 64, 70), pt, 2)
+    pygame.draw.rect(crate, (60, 200, 190), (21, 21, 6, 6))
+    return crate
+
+
+def _obstacle_dock_pillar() -> pygame.Surface:
+    """Причальная тумба: ржавое железо и бирюзовый фонарь."""
+    pillar = _make_surface((64, 64))
+    _glow_circle(pillar, (60, 200, 190), (32, 32), 26, 70)
+    _draw_outlined_circle(pillar, (70, 76, 84), (32, 32), 24, 3)
+    _draw_outlined_circle(pillar, (96, 70, 50), (32, 32), 16, 2)
+    pygame.draw.circle(pillar, (60, 200, 190), (32, 32), 6)
+    pygame.draw.circle(pillar, (200, 250, 245), (30, 30), 2)
+    return pillar
+
+
+def _obstacle_wasteland_crate() -> pygame.Surface:
+    crate = _make_surface((48, 48))
+    _draw_outlined_rect(crate, (104, 74, 46), pygame.Rect(3, 3, 42, 42), 2, 3)
+    for y in (9, 19, 29, 39):
+        pygame.draw.line(crate, (70, 50, 30), (6, y), (42, y), 2)
+    pygame.draw.rect(crate, (46, 34, 24), (3, 3, 42, 42), 3, border_radius=3)   # обгоревший край
+    pygame.draw.line(crate, (62, 44, 28), (9, 9), (39, 39), 3)
+    return crate
+
+
+def _obstacle_wasteland_pillar() -> pygame.Surface:
+    """Разрушенная колонна: потрескавшийся камень и осыпь."""
+    pillar = _make_surface((64, 64))
+    _draw_outlined_rect(pillar, (160, 148, 128), pygame.Rect(6, 8, 52, 52), 3, 5)
+    pygame.draw.lines(pillar, (100, 88, 72), False, [(20, 20), (30, 36), (26, 50)], 1)
+    pygame.draw.lines(pillar, (100, 88, 72), False, [(44, 14), (38, 28)], 1)
+    for pt in ((14, 58), (50, 58), (56, 50)):
+        pygame.draw.circle(pillar, (140, 128, 108), pt, 2)
+    return pillar
+
+
+def _obstacle_crypt_crate() -> pygame.Surface:
+    crate = _make_surface((48, 48))
+    _draw_outlined_rect(crate, (74, 60, 72), pygame.Rect(3, 3, 42, 42), 2, 3)
+    pygame.draw.rect(crate, (120, 116, 130), (3, 12, 42, 3))
+    pygame.draw.rect(crate, (120, 116, 130), (3, 33, 42, 3))
+    _draw_rune(crate, 24, 24, (120, 200, 255), 6)
+    return crate
+
+
+def _obstacle_crypt_pillar() -> pygame.Surface:
+    pillar = _make_surface((64, 64))
+    _draw_outlined_rect(pillar, (78, 76, 90), pygame.Rect(4, 4, 56, 56), 3, 6)
+    pygame.draw.rect(pillar, (62, 60, 72), (12, 12, 40, 40), border_radius=4)
+    _draw_rune(pillar, 32, 32, (120, 200, 255), 7)
+    return pillar
+
+
+def _obstacle_throne_crate() -> pygame.Surface:
+    crate = _make_surface((48, 48))
+    _draw_outlined_rect(crate, (100, 56, 48), pygame.Rect(3, 3, 42, 42), 2, 3)
+    pygame.draw.rect(crate, (206, 164, 72), (3, 9, 42, 3))
+    pygame.draw.rect(crate, (206, 164, 72), (3, 36, 42, 3))
+    for pt in ((3, 3), (39, 3), (3, 39), (39, 39)):
+        pygame.draw.rect(crate, (206, 164, 72), (pt[0], pt[1], 6, 6), border_radius=1)
+    return crate
+
+
+def _obstacle_throne_pillar() -> pygame.Surface:
+    """Багровая мраморная колонна с золотым капителем и основанием."""
+    pillar = _make_surface((64, 64))
+    _draw_outlined_rect(pillar, (160, 44, 56), pygame.Rect(6, 4, 52, 56), 3, 8)
+    pygame.draw.rect(pillar, (196, 70, 80), (14, 14, 8, 36), border_radius=3)
+    pygame.draw.rect(pillar, (206, 164, 72), (4, 4, 56, 8), border_radius=2)
+    pygame.draw.rect(pillar, (206, 164, 72), (4, 52, 56, 8), border_radius=2)
+    return pillar
+
+
+def _generate_theme_tiles() -> Dict[str, Dict[str, pygame.Surface]]:
+    """
+    Темы уровней 6-10: {theme_id: {"floor_0", "floor_1", "crate", "pillar"}}.
+    Файлы: tile_floor_<theme>_<0|1>.png, obstacle_<theme>_crate.png, obstacle_<theme>_pillar.png.
+    """
+    builders = {
+        "lab": (_tile_lab_floor, _obstacle_lab_crate, _obstacle_lab_pillar),
+        "dock": (_tile_dock_floor, _obstacle_dock_crate, _obstacle_dock_pillar),
+        "wasteland": (_tile_wasteland_floor, _obstacle_wasteland_crate, _obstacle_wasteland_pillar),
+        "crypt": (_tile_crypt_floor, _obstacle_crypt_crate, _obstacle_crypt_pillar),
+        "throne": (_tile_throne_floor, _obstacle_throne_crate, _obstacle_throne_pillar),
+    }
+    result: Dict[str, Dict[str, pygame.Surface]] = {}
+    for theme, (floor_fn, crate_fn, pillar_fn) in builders.items():
+        result[theme] = {
+            "floor_0": _save_and_return(floor_fn(0), f"tile_floor_{theme}_0.png"),
+            "floor_1": _save_and_return(floor_fn(1), f"tile_floor_{theme}_1.png"),
+            "crate": _save_and_return(crate_fn(), f"obstacle_{theme}_crate.png"),
+            "pillar": _save_and_return(pillar_fn(), f"obstacle_{theme}_pillar.png"),
+        }
+    return result
+
+
+def theme_for_level(level_number: int) -> str:
+    """Id темы по номеру уровня (1..10). Неизвестный номер -> базовая тема."""
+    return LEVEL_THEMES.get(level_number, DEFAULT_THEME)
+
+
+def level_tileset(assets: Dict[str, object], level_number: int) -> Dict[str, pygame.Surface]:
+    """
+    Набор тайлов для уровня: ключи floor_0, floor_1, crate, pillar — те же, что у assets["tiles"].
+    Вызов: level_tileset(self.assets, self.level_idx + 1) — level_idx в main 0-based.
+    Если в assets нет theme_tiles (старый словарь), возвращается assets["tiles"].
+    """
+    theme = theme_for_level(level_number)
+    themed = assets.get("theme_tiles")
+    if isinstance(themed, dict) and theme in themed:
+        return themed[theme]  # type: ignore[return-value]
+    return assets["tiles"]  # type: ignore[return-value]
+
+
 def _generate_pickups() -> Dict[str, pygame.Surface]:
     result: Dict[str, pygame.Surface] = {}
     med = _make_surface((26, 26))
@@ -708,13 +985,17 @@ def _generate_upgrade_icons() -> Dict[str, pygame.Surface]:
 def generate_all_assets() -> Dict[str, object]:
     """Генерирует все спрайты, сохраняет их в assets/ и возвращает словарь."""
     os.makedirs(ASSETS_DIR, exist_ok=True)
+    default_tiles = _generate_tiles_and_obstacles()
+    theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}
+    theme_tiles.update(_generate_theme_tiles())
     return {
         "player": _generate_player_sprites(),
         "monsters": _generate_monster_sprites(),
         "weapons": _generate_weapon_sprites(),
         "muzzle": _generate_muzzle_flashes(),
         "bullets": _generate_bullet_sprites(),
-        "tiles": _generate_tiles_and_obstacles(),
+        "tiles": default_tiles,
+        "theme_tiles": theme_tiles,
         "pickups": _generate_pickups(),
         "icons": _generate_upgrade_icons(),
     }
