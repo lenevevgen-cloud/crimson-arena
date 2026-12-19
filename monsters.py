@@ -25,6 +25,8 @@ import pygame
 
 from weapons import Bullet
 
+BOSS_TELEGRAPH_S = 1.0  # предупреждение перед особой атакой босса (рывок, нова, призыв)
+
 # --- Константы элиты (сборка арены) ---
 ELITE_CHANCE = 0.12          # 12% монстров становятся элитными
 ELITE_HP_MULT = 2.2          # x2.2 здоровья
@@ -408,6 +410,9 @@ class Monster:
         self.charge_timer = 0.0
         self.charge_dir = (0.0, 0.0)
         self.nova_cd = self.profile.nova_cd_start if self.profile is not None else 3.2
+        # Телеграфы особых атак: вид -> секунд до срабатывания (только те, что в окне BOSS_TELEGRAPH_S)
+        self.tg_left: Dict[str, float] = {}
+        self.tg_dir = (0.0, 0.0)
 
         self.dead = False
         self.exploded = False
@@ -438,6 +443,20 @@ class Monster:
             self.dead = True
             return True
         return False
+
+    def _boss_telegraph(self, p: "BossProfile", dist: float, nx: float, ny: float, can_summon: bool) -> None:
+        """Каждая особая атака, до которой осталось не больше BOSS_TELEGRAPH_S, получает свой телеграф."""
+        pending: Dict[str, float] = {}
+        if p.charge_phase and self.phase >= p.charge_phase and self.charge_timer <= 0.0 and dist < 500:
+            if 0.0 < self.charge_cd <= BOSS_TELEGRAPH_S:
+                pending["charge"] = self.charge_cd
+        if p.nova_count and self.phase >= p.nova_phase:
+            if 0.0 < self.nova_cd <= BOSS_TELEGRAPH_S:
+                pending["nova"] = self.nova_cd
+        if can_summon and 0.0 < self.summon_cd <= BOSS_TELEGRAPH_S:
+            pending["summon"] = self.summon_cd
+        self.tg_left = pending
+        self.tg_dir = (nx, ny)
 
     def update(
         self,
@@ -630,6 +649,8 @@ class Monster:
                     sy = max(40, min(arena_h - 40, self.y + math.sin(ang) * 90))
                     spawn_minion_cb(random.choice(pool), sx, sy)
 
+            self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
+
         # Замедление применяется к итоговому движению
         move_x *= speed_mult
         move_y *= speed_mult
@@ -667,6 +688,33 @@ class Monster:
                 self.x += (ox / d) * push
                 self.y += (oy / d) * push
 
+    def _draw_telegraph(self, surf: pygame.Surface, sx: int, sy: int) -> None:
+        """Знаки особых атак: progress 0→1 за последнюю секунду до срабатывания каждой атаки."""
+        r = int(self.radius)
+        for kind, left in self.tg_left.items():
+            progress = 1.0 - max(0.0, min(1.0, left / BOSS_TELEGRAPH_S))
+            if kind == "nova":
+                color = (255, 80, 120)
+                ring = int(r + 70 * (1.0 - progress) + 6)  # кольцо сжимается к боссу
+                pygame.draw.circle(surf, color, (sx, sy), max(r + 2, ring), 3)
+            elif kind == "charge":
+                color = (255, 70, 60)
+                dx, dy = self.tg_dir
+                length = r + 24 + int(progress * 150)  # стрелка растёт к игроку
+                ex, ey = sx + dx * length, sy + dy * length
+                pygame.draw.line(surf, color, (sx + dx * r, sy + dy * r), (ex, ey), 5)
+                pygame.draw.circle(surf, color, (int(ex), int(ey)), 6)
+            else:  # summon
+                color = (190, 120, 255)
+                pygame.draw.circle(surf, color, (sx, sy), 90, 2)  # зона, где появятся миньоны
+        # один маркер «!» над боссом; цвет — у атаки, которая сработает первой
+        first = min(self.tg_left, key=self.tg_left.get)
+        color = {"nova": (255, 80, 120), "charge": (255, 70, 60)}.get(first, (190, 120, 255))
+        top = sy - r - 26
+        pygame.draw.polygon(surf, color, [(sx, top - 12), (sx - 12, top + 8), (sx + 12, top + 8)])
+        pygame.draw.rect(surf, (25, 20, 30), (sx - 2, top - 6, 4, 10))
+        pygame.draw.rect(surf, (25, 20, 30), (sx - 2, top + 6, 4, 3))
+
     def draw(self, surf: pygame.Surface, cam_x: float, cam_y: float, monster_sprites: Dict[str, List[pygame.Surface]]) -> None:
         sx = int(self.x - cam_x)
         sy = int(self.y - cam_y)
@@ -683,6 +731,10 @@ class Monster:
         elif self.mtype == "bomber" and self.fuse_armed:
             if int(self.fuse_timer * 18) % 2 == 0:
                 pygame.draw.circle(surf, (255, 240, 140), (sx, sy), int(self.radius + 8), 3)
+
+        # Телеграф особой атаки босса: кольцо / стрелка / кольцо призыва и маркер «!»
+        if self.mtype == "boss" and self.tg_left:
+            self._draw_telegraph(surf, sx, sy)
 
         # Спрайт: поддерживаем оба формата хранилища —
         #   плоский: sprites["zombie_down"] = [кадры]  (контрольный проект)
