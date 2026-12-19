@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import os
 import random
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
 
@@ -669,19 +669,6 @@ def _tile_default_floor(idx: int) -> pygame.Surface:
             for _ in range(10):                              # пыль и зернистость
                 x, y = px + rng.randint(2, 29), py + rng.randint(2, 29)
                 surf.set_at((x, y), rng.choice(((38, 40, 46), (60, 63, 70))))
-    if idx == 1:
-        for _ in range(2):                                   # трещины: случайный ход
-            x, y = float(rng.randint(8, 56)), float(rng.randint(6, 20))
-            for _step in range(5):
-                nx = max(4.0, min(59.0, x + rng.uniform(-5, 5)))
-                ny = min(59.0, y + rng.uniform(5, 9))
-                pygame.draw.line(surf, (20, 21, 25), (int(x), int(y)), (int(nx), int(ny)), 1)
-                x, y = nx, ny
-        for _ in range(3):                                   # мох в швах и на плитах
-            pygame.draw.ellipse(surf, (40, 58, 44), (rng.randint(4, 52), rng.randint(4, 52), 7, 4))
-        pygame.draw.ellipse(surf, (66, 24, 28), (rng.randint(8, 48), rng.randint(8, 48), 6, 4))  # пятно
-        for _ in range(4):                                   # камешки
-            pygame.draw.circle(surf, (68, 71, 78), (rng.randint(4, 59), rng.randint(4, 59)), 1)
     return surf
 
 
@@ -734,33 +721,33 @@ DECOR_THEMES: Tuple[str, ...] = ("default", "lab", "dock", "wasteland", "crypt",
 
 DECOR_PALETTE: Dict[str, Dict[str, Tuple[int, int, int]]] = {
     "default": {"crack": (18, 19, 23), "stain": (24, 25, 30), "grate": (30, 32, 38),
-                "grate_bar": (92, 96, 106), "rune": (92, 108, 128), "blood": (78, 20, 24)},
+                "grate_bar": (52, 56, 62), "rune": (46, 72, 88), "blood": (78, 20, 24)},
     "lab": {"crack": (52, 60, 72), "stain": (44, 52, 64), "grate": (60, 68, 82),
             "grate_bar": (128, 140, 154), "rune": (64, 120, 132), "blood": (104, 28, 32)},
-    "dock": {"crack": (26, 20, 16), "stain": (96, 50, 28), "grate": (34, 30, 28),
-             "grate_bar": (84, 78, 72), "rune": (60, 120, 116), "blood": (80, 20, 20)},
-    "wasteland": {"crack": (88, 64, 42), "stain": (104, 82, 52), "grate": (84, 80, 76),
-                  "grate_bar": (56, 52, 50), "rune": (120, 96, 60), "blood": (108, 26, 22)},
-    "crypt": {"crack": (22, 20, 28), "stain": (36, 34, 44), "grate": (32, 32, 40),
-              "grate_bar": (82, 80, 94), "rune": (74, 112, 140), "blood": (70, 18, 26)},
-    "throne": {"crack": (60, 20, 24), "stain": (68, 22, 28), "grate": (128, 92, 40),
-               "grate_bar": (176, 134, 64), "rune": (150, 110, 48), "blood": (52, 8, 14)},
+    "dock": {"crack": (26, 20, 16), "stain": (22, 24, 26), "grate": (120, 128, 134),
+             "grate_bar": (40, 44, 48), "rune": (60, 120, 116), "blood": (80, 20, 20)},
+    "wasteland": {"crack": (30, 28, 26), "stain": (176, 160, 128), "grate": (70, 84, 104),
+                  "grate_bar": (46, 56, 70), "rune": (120, 96, 60), "blood": (108, 26, 22)},
+    "crypt": {"crack": (22, 20, 28), "stain": (36, 34, 44), "grate": (150, 156, 168),
+              "grate_bar": (110, 116, 128), "rune": (74, 112, 140), "blood": (70, 18, 26)},
+    "throne": {"crack": (60, 20, 24), "stain": (68, 22, 28), "grate": (40, 36, 40),
+               "grate_bar": (70, 66, 70), "rune": (64, 60, 72), "blood": (52, 8, 14)},
 }
 
 # Мелкий реквизит по темам: имя -> (основной, светлый, тёмный) цвет
 PROP_PALETTE: Dict[str, Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int], Tuple[int, int, int]]]] = {
-    "default": {"rubble": ((96, 100, 110), (128, 132, 142), (58, 60, 68)),
-                "bone": ((176, 170, 156), (206, 200, 186), (120, 114, 104))},
+    "default": {"rubble": ((58, 60, 66), (78, 80, 88), (38, 40, 46)),
+                "bone": ((200, 178, 136), (224, 206, 168), (130, 110, 78))},
     "lab": {"cable": ((50, 54, 62), (84, 90, 102), (26, 28, 32)),
             "gear": ((120, 128, 140), (156, 164, 176), (70, 76, 86))},
-    "dock": {"rope": ((150, 116, 72), (186, 152, 102), (98, 72, 42)),
-             "shard": ((124, 70, 44), (164, 102, 68), (76, 40, 24))},
-    "wasteland": {"rock": ((126, 112, 92), (160, 146, 120), (82, 72, 58)),
-                  "bottle": ((100, 74, 44), (142, 112, 72), (58, 40, 24))},
+    "dock": {"rope": ((168, 164, 150), (196, 192, 180), (112, 108, 98)),
+             "shard": ((52, 128, 132), (92, 170, 172), (30, 80, 84))},
+    "wasteland": {"rock": ((96, 112, 132), (124, 140, 160), (60, 72, 88)),
+                  "bottle": ((88, 150, 110), (130, 190, 150), (48, 90, 62))},
     "crypt": {"skull": ((190, 184, 170), (224, 218, 204), (118, 112, 102)),
               "bone": ((170, 164, 150), (200, 194, 180), (106, 100, 92))},
-    "throne": {"urn": ((150, 110, 60), (190, 150, 90), (96, 66, 34)),
-               "shard": ((150, 30, 40), (190, 70, 78), (90, 14, 22))},
+    "throne": {"urn": ((118, 116, 122), (146, 144, 150), (76, 74, 80)),
+               "shard": ((58, 58, 66), (86, 86, 96), (34, 34, 40))},
 }
 
 
@@ -953,20 +940,53 @@ def _random_flip(spr: pygame.Surface, rng: random.Random) -> pygame.Surface:
     return out
 
 
+# Варианты пола: 0..2 — чистые (фактура + лёгкий тон), 3..7 — ровно один элемент декора.
+FLOOR_VARIANTS = 8
+FLOOR_CLEAN_VARIANTS = 3
+# Декор по вариантам: каждый декоративный вариант получает свой вид (не одна и та же руна везде)
+FLOOR_DECOR_KINDS: Tuple[str, ...] = ("crack", "stain", "grate", "rune", "prop")
+
+
+def _floor_tone(tile: pygame.Surface, theme: str, idx: int) -> pygame.Surface:
+    """Лёгкая вариация тона чистого тайла. Тайл остаётся бесшовным: сдвиг общий, точки редкие."""
+    if idx == 1:
+        tile.fill((5, 5, 5), special_flags=pygame.BLEND_RGB_ADD)
+    elif idx == 2:
+        tile.fill((5, 5, 5), special_flags=pygame.BLEND_RGB_SUB)
+        rng = _theme_rng(theme, 450 + idx)
+        for _ in range(10):
+            tile.set_at((rng.randint(0, 63), rng.randint(0, 63)), (rng.randint(20, 40),) * 3)
+    return tile
+
+
 def _bake_floor_decor(
     tile: pygame.Surface, theme: str, idx: int, decor: Dict[str, Dict[str, pygame.Surface]]
 ) -> pygame.Surface:
-    """Запекает декали в тайл пола. Вариант 0 — один декал; вариант 1 — два декала и реквизит.
-    Всё внутри края тайла (отступ 4 px), поэтому стыки тайлов не ломаются."""
+    """Один элемент декора на тайл (idx 3..7). Элемент меньше 1/4 площади тайла, внутри края (отступ 4 px)."""
+    if idx < FLOOR_CLEAN_VARIANTS:
+        return tile
+    kind = FLOOR_DECOR_KINDS[idx - FLOOR_CLEAN_VARIANTS]
     rng = _theme_rng(theme, 400 + idx)
-    kinds = list(DECAL_BUILDERS.keys())
-    for kind in rng.sample(kinds, 1 if idx == 0 else 2):
+    if kind == "prop":
+        name = rng.choice(list(PROP_PALETTE[theme].keys()))
+        tile.blit(decor[theme][f"prop_{name}"], (rng.randint(4, 36), rng.randint(4, 36)))
+    else:
         spr = _random_flip(decor[theme][f"decal_{kind}"], rng)
         tile.blit(spr, (rng.randint(4, 36), rng.randint(4, 36)))
-    if idx == 1:
-        name = rng.choice(list(PROP_PALETTE[theme].keys()))
-        tile.blit(decor[theme][f"prop_{name}"], (rng.randint(6, 44), rng.randint(6, 44)))
     return tile
+
+
+def _make_floor_variant(
+    plate_fn: Callable[[int], pygame.Surface],
+    theme: str,
+    idx: int,
+    decor: Dict[str, Dict[str, pygame.Surface]],
+) -> pygame.Surface:
+    """Один вариант пола: чистая плита + тон (idx 0..2) или плита + один декор (idx 3..7)."""
+    base = plate_fn(idx % FLOOR_CLEAN_VARIANTS)
+    if idx < FLOOR_CLEAN_VARIANTS:
+        return _floor_tone(base, theme, idx)
+    return _bake_floor_decor(base, theme, idx, decor)
 
 
 def _generate_tiles_and_obstacles(
@@ -980,8 +1000,8 @@ def _generate_tiles_and_obstacles(
     if decor is None:
         decor = _generate_decor()
     result: Dict[str, pygame.Surface] = {}
-    for idx in range(2):
-        floor = _bake_floor_decor(_tile_default_floor(idx), DEFAULT_THEME, idx, decor)
+    for idx in range(FLOOR_VARIANTS):
+        floor = _make_floor_variant(_tile_default_floor, DEFAULT_THEME, idx, decor)
         result[f"floor_{idx}"] = _save_and_return(floor, f"tile_floor_default_{idx}.png")
     result["crate"] = _save_and_return(_obstacle_default_crate(), "obstacle_default_crate.png")
     result["pillar"] = _save_and_return(_obstacle_default_pillar(), "obstacle_default_pillar.png")
@@ -1029,18 +1049,17 @@ def _draw_rune(surf: pygame.Surface, cx: int, cy: int, color: Tuple[int, int, in
 
 def _tile_lab_floor(idx: int) -> pygame.Surface:
     """Лаборатория: стерильные металлические панели с швами и заклёпками."""
+    rng = _theme_rng("lab", idx)
     surf = pygame.Surface((64, 64))
-    surf.fill((92, 104, 120))
+    surf.fill((96, 108, 124))
     for px in (0, 32):
         for py in (0, 32):
-            pygame.draw.rect(surf, (116, 130, 146), (px + 2, py + 2, 28, 28))
-            pygame.draw.rect(surf, (140, 154, 170), (px + 2, py + 2, 28, 2))   # блик сверху
-            pygame.draw.rect(surf, (70, 80, 94), (px, py, 32, 32), 1)           # шов
-            for rx, ry in ((px + 4, py + 4), (px + 27, py + 4), (px + 4, py + 27), (px + 27, py + 27)):
-                pygame.draw.circle(surf, (58, 66, 80), (rx, ry), 1)
-    if idx == 1:
-        _glow_circle(surf, (70, 225, 240), (32, 32), 5, 80)
-        pygame.draw.circle(surf, (70, 225, 240), (32, 32), 2)
+            shade = rng.randint(-3, 3)
+            pygame.draw.rect(surf, (112 + shade, 126 + shade, 142 + shade), (px + 2, py + 2, 28, 28))
+            pygame.draw.rect(surf, (128, 142, 158), (px + 2, py + 2, 28, 1))    # слабый блик сверху
+            pygame.draw.rect(surf, (90, 101, 116), (px, py, 32, 32), 1)         # мягкий шов
+            for rx, ry in ((px + 4, py + 4), (px + 27, py + 27)):
+                pygame.draw.circle(surf, (84, 94, 108), (rx, ry), 1)
     return surf
 
 
@@ -1055,17 +1074,13 @@ def _tile_dock_floor(idx: int) -> pygame.Surface:
         x0 = (y // 16) * 21 % 32
         pygame.draw.line(surf, (34, 28, 24), (x0, y), (x0, y + 15))
         pygame.draw.line(surf, (34, 28, 24), (x0 + 32, y), (x0 + 32, y + 15))
-    for _ in range(6):                                           # ржавые пятна
-        cx, cy = rng.randint(6, 58), rng.randint(6, 58)
-        r = rng.randint(2, 4)
-        pygame.draw.circle(surf, (118, 60, 34), (cx, cy), r)
-        pygame.draw.circle(surf, (92, 46, 28), (cx, cy), max(1, r - 2))
-    for _ in range(4):                                           # заклёпки
-        pygame.draw.circle(surf, (28, 30, 34), (rng.randint(4, 60), rng.randint(4, 60)), 1)
-    if idx == 1:                                                 # бирюзовые отсветы воды
-        for _ in range(3):
-            x, y = rng.randint(4, 56), rng.randint(4, 56)
-            pygame.draw.line(surf, (56, 170, 170), (x, y), (x + rng.randint(4, 7), y), 2)
+    for _ in range(2):                                           # редкие ржавые пятна
+        cx, cy = rng.randint(8, 56), rng.randint(8, 56)
+        r = rng.randint(2, 3)
+        pygame.draw.circle(surf, (84, 52, 34), (cx, cy), r)
+        pygame.draw.circle(surf, (70, 42, 28), (cx, cy), max(1, r - 1))
+    for _ in range(2):                                           # заклёпки
+        pygame.draw.circle(surf, (40, 42, 46), (rng.randint(6, 58), rng.randint(6, 58)), 1)
     return surf
 
 
@@ -1079,16 +1094,6 @@ def _tile_wasteland_floor(idx: int) -> pygame.Surface:
                            (rng.randint(0, 63), rng.randint(0, 63)), 1)
     for _ in range(3):
         pygame.draw.ellipse(surf, (164, 138, 96), (rng.randint(0, 54), rng.randint(0, 58), 10, 4))
-    if idx == 1:                                                 # трещины: случайный ход
-        for _ in range(3):
-            x, y = float(rng.randint(4, 60)), float(rng.randint(0, 20))
-            for _step in range(6):
-                nx = max(0.0, min(63.0, x + rng.uniform(-6, 6)))
-                ny = min(63.0, y + rng.uniform(4, 9))
-                pygame.draw.line(surf, (86, 64, 42), (int(x), int(y)), (int(nx), int(ny)), 1)
-                x, y = nx, ny
-                if y >= 63:
-                    break
     return surf
 
 
@@ -1100,9 +1105,6 @@ def _tile_crypt_floor(idx: int) -> pygame.Surface:
         for py in (0, 32):
             pygame.draw.rect(surf, (34, 33, 40), (px, py, 32, 32), 1)
             pygame.draw.line(surf, (68, 66, 78), (px + 2, py + 2), (px + 29, py + 2), 1)
-    if idx == 1:
-        _draw_rune(surf, 16, 16, (120, 200, 255), 4)
-        _draw_rune(surf, 48, 48, (120, 200, 255), 4)
     return surf
 
 
@@ -1112,13 +1114,8 @@ def _tile_throne_floor(idx: int) -> pygame.Surface:
     surf.fill((104, 34, 40))
     for px in (0, 32):
         for py in (0, 32):
-            pygame.draw.rect(surf, (150, 110, 48), (px, py, 32, 32), 1)     # золотая окантовка
+            pygame.draw.rect(surf, (112, 86, 46), (px, py, 32, 32), 1)     # приглушённая окантовка
             pygame.draw.line(surf, (130, 46, 52), (px + 2, py + 2), (px + 29, py + 2), 1)
-    for cx, cy in ((4, 4), (60, 4), (4, 60), (60, 60)):
-        pygame.draw.circle(surf, (196, 156, 64), (cx, cy), 1)
-    if idx == 1:
-        pygame.draw.polygon(surf, (206, 164, 72), [(32, 18), (46, 32), (32, 46), (18, 32)], 1)
-        pygame.draw.polygon(surf, (126, 40, 46), [(32, 22), (42, 32), (32, 42), (22, 32)])
     return surf
 
 
@@ -1239,9 +1236,14 @@ def _generate_theme_tiles(
         decor = _generate_decor()
     result: Dict[str, Dict[str, pygame.Surface]] = {}
     for theme, (floor_fn, crate_fn, pillar_fn) in builders.items():
+        floors = {
+            f"floor_{idx}": _save_and_return(
+                _make_floor_variant(floor_fn, theme, idx, decor), f"tile_floor_{theme}_{idx}.png"
+            )
+            for idx in range(FLOOR_VARIANTS)
+        }
         result[theme] = {
-            "floor_0": _save_and_return(_bake_floor_decor(floor_fn(0), theme, 0, decor), f"tile_floor_{theme}_0.png"),
-            "floor_1": _save_and_return(_bake_floor_decor(floor_fn(1), theme, 1, decor), f"tile_floor_{theme}_1.png"),
+            **floors,
             "crate": _save_and_return(crate_fn(), f"obstacle_{theme}_crate.png"),
             "pillar": _save_and_return(pillar_fn(), f"obstacle_{theme}_pillar.png"),
         }
