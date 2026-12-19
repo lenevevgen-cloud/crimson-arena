@@ -906,7 +906,7 @@ class HUD:
             surf.blit(self.font_sm.render(str(price), True, price_col), (rect.x + pad + 18, bottom - 2))
 
         if not locked:
-            rank_t = self.font_xs.render(f"ранг {rank}/{item.max_rank}", True, (170, 180, 200))
+            rank_t = self.font_sm.render(f"ранг {rank}/{item.max_rank}", True, (170, 180, 200))  # sm: в 13 px слеш пропадает на тусклом фоне
             surf.blit(rank_t, (rect.right - pad - rank_t.get_width(), bottom + 2))
 
     def _draw_owned_badge(self, surf, center: Tuple[int, int]) -> None:
@@ -1135,7 +1135,7 @@ class HUD:
             font=self.font_xs, line_h=14, max_lines=2,
         )
         rank_col = branch_col if status is not skilltree.NodeStatus.LOCKED else (90, 95, 108)
-        rank_txt = self.font_xs.render(f"{rank}/{node.max_rank}", True, rank_col)
+        rank_txt = self.font_sm.render(f"{rank}/{node.max_rank}", True, rank_col)  # sm: в 13 px слеш пропадает на тусклом фоне
         surf.blit(rank_txt, (rect.right - rank_txt.get_width() - 6, rect.bottom - rank_txt.get_height() - 4))
 
     def _draw_skill_details(self, surf: pygame.Surface, save: "SaveManager", uid: str) -> None:
