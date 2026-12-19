@@ -123,13 +123,13 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="atk_rapid", name="Быстрый курок", branch="attack",
         description="+5% скорострельности за ранг.",
-        max_rank=3, parent_uid="atk_caliber", x=-1, y=-2,
+        max_rank=2, parent_uid="atk_caliber", x=-1, y=-2,
         effects=(SkillEffect("fire_rate_mult", 0.05),),
     ),
     SkillNode(
         uid="atk_precision", name="Точный прицел", branch="attack",
         description="+3% шанса крита за ранг.",
-        max_rank=3, parent_uid="atk_caliber", x=1, y=-2,
+        max_rank=2, parent_uid="atk_caliber", x=1, y=-2,
         effects=(SkillEffect("crit_chance_add", 0.03),),
     ),
     SkillNode(
@@ -155,13 +155,13 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="sur_regen", name="Регенерация", branch="survival",
         description="+0.5 HP в секунду за ранг.",
-        max_rank=3, parent_uid="sur_fortress", x=-2, y=-1,
+        max_rank=2, parent_uid="sur_fortress", x=-2, y=-1,
         effects=(SkillEffect("regen_add", 0.5),),
     ),
     SkillNode(
         uid="sur_armor", name="Броня", branch="survival",
         description="-5% входящего урона за ранг.",
-        max_rank=3, parent_uid="sur_fortress", x=-2, y=1,
+        max_rank=2, parent_uid="sur_fortress", x=-2, y=1,
         effects=(SkillEffect("damage_taken_mult", -0.05),),
     ),
     SkillNode(
@@ -187,7 +187,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="mob_reactive", name="Реактивный рывок", branch="mobility",
         description="-10% перезарядки рывка за ранг.",
-        max_rank=3, parent_uid="mob_stride", x=-1, y=2,
+        max_rank=2, parent_uid="mob_stride", x=-1, y=2,
         effects=(SkillEffect("dash_cd_mult", -0.10),),
     ),
     SkillNode(
@@ -219,13 +219,13 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="loot_luck", name="Чутьё добычи", branch="loot",
         description="+10% шанса выпадения дропа за ранг.",
-        max_rank=3, parent_uid="loot_hunter", x=2, y=-1,
+        max_rank=2, parent_uid="loot_hunter", x=2, y=-1,
         effects=(SkillEffect("drop_luck_mult", 0.10),),
     ),
     SkillNode(
         uid="loot_stash", name="Запасливость", branch="loot",
         description="+10% патронов из ящиков за ранг.",
-        max_rank=3, parent_uid="loot_hunter", x=2, y=1,
+        max_rank=2, parent_uid="loot_hunter", x=2, y=1,
         effects=(SkillEffect("ammo_mult", 0.10),),
     ),
     SkillNode(
