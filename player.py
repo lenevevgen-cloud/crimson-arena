@@ -25,6 +25,7 @@ DASH_SPEED = 720.0
 DASH_TIME = 0.16
 DASH_COOLDOWN = 1.65
 PLAYER_RADIUS = 15.0
+MINIGUN_SPIN_DOWN_S = 0.35  # спад разгона минигана, как в weapons.update_minigun (dt / 0.35)
 
 # --- Магазин и активные способности (Q/E) ---
 TITAN_REDUCTION = [1.0, 0.75, 0.60, 0.50]   # входящий урон по рангу «Титановой кожи»
@@ -63,6 +64,7 @@ class Player:
         }
         self.fire_timer = 0.0
         self.spinup = 0.0          # разгон минигана (0..1)
+        self._since_shot = 0.0     # секунды с последнего выстрела (для спада разгона)
         self.muzzle_timer = 0.0
         self.aim_angle = 0.0
         self.recoil = 0.0          # реальная семантика: спек-отдача, спад 45/с
@@ -207,6 +209,11 @@ class Player:
         # Таймеры
         if self.fire_timer > 0.0:
             self.fire_timer = max(0.0, self.fire_timer - dt)
+        # Разгон минигана спадает, пока ствол не стреляет (больше двух интервалов между выстрелами)
+        self._since_shot += dt
+        spin_spec = WEAPONS[self.current_weapon]
+        if spin_spec.spinup_time > 0.0 and self._since_shot > 2.0 * spin_spec.fire_interval:
+            self.spinup = max(0.0, self.spinup - dt / MINIGUN_SPIN_DOWN_S)
         if self.recoil > 0.0:
             self.recoil = max(0.0, self.recoil - dt * 45.0)
         if self.muzzle_timer > 0.0:
@@ -367,6 +374,7 @@ class Player:
 
         fire_mult = self.upgrades.fire_rate_mult() * self.shop_fire_rate_mult()
         self.fire_timer = max(0.03, spec.fire_interval / fire_mult)
+        self._since_shot = 0.0
 
         hp_ratio = self.hp / max(1.0, self.max_hp)
         dmg_mult = self.upgrades.damage_mult(hp_ratio)  # включает Берсерк
