@@ -806,7 +806,7 @@ class Game:
                         ln = math.hypot(b.vx, b.vy) or 1.0
                         kx = (b.vx / ln) * b.knockback
                         ky = (b.vy / ln) * b.knockback
-                        killed = m.take_damage(b.damage, kx, ky)
+                        killed = m.take_damage(b.damage, kx, ky, b.is_crit)
                         if b.slow_factor > 0.0:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         self.sound.play("hit")
