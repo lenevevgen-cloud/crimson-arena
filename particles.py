@@ -24,6 +24,10 @@ HIT_CRIT_COLOR = (255, 64, 56)
 SHAKE_PX_PER_UNIT = 0.4
 SHAKE_MAX_PX = 6.0
 
+# Цвета активации суперов (только визуал, урон и баланс не меняются)
+SUPER_ORBITAL_COLOR = (255, 226, 130)
+SUPER_SLOWMO_COLOR = (150, 220, 255)
+
 
 @dataclass
 class Particle:
@@ -133,6 +137,22 @@ class ParticleSystem:
                     x=x, y=y, vx=math.cos(a) * spd, vy=math.sin(a) * spd,
                     radius=random.uniform(2.5, 4.0), color=color,
                     life=life, max_life=life, drag=4.5, kind="circle",
+                )
+            )
+        if len(self.particles) > MAX_PARTICLES:
+            self.particles = self.particles[-MAX_PARTICLES:]
+
+    def spawn_super_burst(self, x: float, y: float, color: Tuple[int, int, int], count: int = 36) -> None:
+        """Пакет частиц в цвете супера при активации: быстро разлетаются и гаснут."""
+        for _ in range(count):
+            a = random.uniform(0, math.tau)
+            spd = random.uniform(120.0, 340.0)
+            life = random.uniform(0.35, 0.6)
+            self.particles.append(
+                Particle(
+                    x=x, y=y, vx=math.cos(a) * spd, vy=math.sin(a) * spd,
+                    radius=random.uniform(2.0, 4.0), color=color,
+                    life=life, max_life=life, drag=3.5, kind="circle",
                 )
             )
         if len(self.particles) > MAX_PARTICLES:
