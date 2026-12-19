@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pygame
 
@@ -18,6 +18,10 @@ SPAWN_CLEAR_RADIUS = 48.0
 SPAWN_ATTEMPTS = 14
 WAVE_PAUSE_FIRST = 1.2
 WAVE_PAUSE_NEXT = 1.4
+WAVE_INTERVAL_MIN = 20.0   # интервал выпуска таймерных волн, с
+WAVE_INTERVAL_MAX = 35.0
+MAX_ACTIVE_WAVES = 3      # одновременно активных волн
+MAX_ALIVE_MONSTERS = 40   # кап живых монстров на поле (лишние спавны ждут)
 
 
 @dataclass(frozen=True)
@@ -288,20 +292,29 @@ LEVELS: List[LevelDef] = [
 
 
 class LevelRuntime:
-    """Управляет спавном волн и препятствиями текущего уровня."""
+    """
+    Управляет спавном волн и препятствиями текущего уровня.
+
+    Волны 1..N-1 выходят по таймеру: интервал между выпусками 20–35 с (WAVE_INTERVAL_MIN/MAX),
+    одновременно активно не больше MAX_ACTIVE_WAVES волн, общее число живых монстров не больше
+    MAX_ALIVE_MONSTERS (лишние спавны ждут в очереди). Финальная волна «дожидаемая»: выходит,
+    когда поле пусто, через WAVE_PAUSE_NEXT. Босс — в финальной волне (как и раньше).
+    """
 
     def __init__(self, level_idx: int) -> None:
         self.level_def = LEVELS[level_idx]
-        self.wave_idx = 0
-        self.spawn_queue: List[str] = []
-        self.spawn_timer = 0.0
-        self.wave_pause_timer = WAVE_PAUSE_FIRST
+        n = len(self.level_def.waves)
+        self.wave_idx = 0          # последняя выпущенная волна (для HUD: wave_idx + 1)
+        self.released = 0          # сколько волн уже выпущено
+        self.wave_queues: List[List[str]] = [[] for _ in range(n)]
+        self.wave_spawn_timers: List[float] = [0.0] * n
+        self.release_timer = WAVE_PAUSE_FIRST   # до выпуска первой волны, потом — интервал 20–35 с
+        self.final_timer: Optional[float] = None  # пауза перед финальной волной, когда поле зачищено
         self.boss_spawned = False
         self.obstacles: List[Tuple[pygame.Rect, str]] = []
         for ob in self.level_def.obstacles:
             size = 48 if ob.kind == "crate" else 64
             self.obstacles.append((pygame.Rect(ob.x, ob.y, size, size), ob.kind))
-        self._prepare_wave()
 
     @property
     def obstacle_rects(self) -> List[pygame.Rect]:
@@ -311,15 +324,38 @@ class LevelRuntime:
     def total_waves(self) -> int:
         return len(self.level_def.waves)
 
-    def _prepare_wave(self) -> None:
-        w = self.level_def.waves[self.wave_idx]
+    @property
+    def spawn_queue(self) -> List[str]:
+        """Все ещё не заспавненные монстры выпущенных волн (совместимость с main.py: непусто = идёт спавн)."""
+        pending: List[str] = []
+        for q in self.wave_queues:
+            pending.extend(q)
+        return pending
+
+    @property
+    def next_wave_in(self) -> Optional[float]:
+        """Секунды до следующей таймерной волны (0 — ждёт места среди активных). None — дальше только финальная."""
+        if self.released < self.total_waves - 1:
+            return max(0.0, self.release_timer)
+        return None
+
+    @property
+    def final_pending(self) -> bool:
+        return self.released == self.total_waves - 1
+
+    def _fill_queue(self, k: int) -> None:
+        w = self.level_def.waves[k]
         queue: List[str] = []
         for mtype, cnt in w.counts.items():
             queue.extend([mtype] * cnt)
         random.shuffle(queue)
-        self.spawn_queue = queue
-        self.spawn_timer = 0.2
-        self.boss_spawned = False
+        self.wave_queues[k] = queue
+        self.wave_spawn_timers[k] = 0.2
+
+    def _release(self, k: int) -> None:
+        self.released = k + 1
+        self.wave_idx = k
+        self._fill_queue(k)
 
     def _pick_edge_spawn(
         self, cam_x: float, cam_y: float, screen_w: int, screen_h: int, player_x: float, player_y: float
@@ -355,6 +391,16 @@ class LevelRuntime:
                 return pt
         return fallback
 
+    def _active_waves(self, monsters: List[Monster]) -> int:
+        """Сколько таймерных волн ещё активны: есть монстры в очереди или живые из этой волны."""
+        timed = min(self.released, self.total_waves - 1)
+        alive = [0] * self.total_waves
+        for m in monsters:
+            k = getattr(m, "wave_id", -1)
+            if 0 <= k < self.total_waves and not m.dead:
+                alive[k] += 1
+        return sum(1 for k in range(timed) if self.wave_queues[k] or alive[k] > 0)
+
     def update(
         self,
         dt: float,
@@ -365,37 +411,65 @@ class LevelRuntime:
         screen_h: int,
         player_x: float,
         player_y: float,
+        wave_dt: Optional[float] = None,
     ) -> Tuple[bool, bool]:
-        """Обновляет спавн волн. Возвращает (level_cleared, boss_just_spawned)."""
+        """
+        Обновляет выпуск волн и спавн. dt — для спавна (с множителем сложности),
+        wave_dt — для таймеров выпуска волн (по умолчанию dt; сложность их не сжимает).
+        Возвращает (level_cleared, boss_just_spawned).
+        """
+        wdt = dt if wave_dt is None else wave_dt
+        n = self.total_waves
         boss_just_spawned = False
-        cur_wave = self.level_def.waves[self.wave_idx]
 
-        if cur_wave.has_boss and not self.boss_spawned:
+        # --- выпуск волн ---
+        if self.released < n - 1:
+            self.release_timer -= wdt
+            if self.release_timer <= 0.0 and self._active_waves(monsters) < MAX_ACTIVE_WAVES:
+                self._release(self.released)
+                self.release_timer = random.uniform(WAVE_INTERVAL_MIN, WAVE_INTERVAL_MAX)
+        elif self.released == n - 1:
+            # финальная волна дожидается зачистки поля
+            field_clear = not any(self.wave_queues[k] for k in range(n - 1)) and not monsters
+            if field_clear:
+                if self.final_timer is None:
+                    self.final_timer = WAVE_PAUSE_NEXT
+                self.final_timer -= wdt
+                if self.final_timer <= 0.0:
+                    self._release(n - 1)
+                    self.final_timer = None
+            else:
+                self.final_timer = None
+
+        cur_wave = self.level_def.waves[self.wave_idx] if self.released > 0 else None
+        if cur_wave is not None and cur_wave.has_boss and not self.boss_spawned:
             self.boss_spawned = True
             bx, by = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
-            monsters.append(Monster("boss", bx, by, hp_scale=1.0, speed_scale=1.0))
+            boss = Monster("boss", bx, by, hp_scale=1.0, speed_scale=1.0)
+            boss.wave_id = self.wave_idx
+            monsters.append(boss)
             boss_just_spawned = True
 
-        if self.spawn_queue:
-            self.spawn_timer -= dt
-            if self.spawn_timer <= 0.0:
-                self.spawn_timer = cur_wave.spawn_interval
-                mtype = self.spawn_queue.pop()
-                sx, sy = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
-                monsters.append(
-                    Monster(mtype, sx, sy, hp_scale=self.level_def.hp_scale, speed_scale=self.level_def.speed_scale)
-                )
-            return False, boss_just_spawned
+        # --- спавн из очередей выпущенных волн, с общим капом живых монстров ---
+        for k in range(self.released):
+            if not self.wave_queues[k]:
+                continue
+            self.wave_spawn_timers[k] -= dt
+            if self.wave_spawn_timers[k] > 0.0:
+                continue
+            alive_total = sum(1 for m in monsters if not m.dead)
+            if alive_total >= MAX_ALIVE_MONSTERS:
+                break
+            self.wave_spawn_timers[k] = self.level_def.waves[k].spawn_interval
+            mtype = self.wave_queues[k].pop()
+            sx, sy = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
+            mon = Monster(mtype, sx, sy, hp_scale=self.level_def.hp_scale, speed_scale=self.level_def.speed_scale)
+            mon.wave_id = k
+            monsters.append(mon)
 
-        if len(monsters) == 0:
-            if self.wave_idx + 1 < len(self.level_def.waves):
-                self.wave_pause_timer -= dt
-                if self.wave_pause_timer <= 0.0:
-                    self.wave_idx += 1
-                    self.wave_pause_timer = WAVE_PAUSE_NEXT
-                    self._prepare_wave()
-            else:
-                return True, boss_just_spawned
+        # --- уровень пройден: финальная волна выпущена, очереди пусты, поле чисто ---
+        if self.released == n and not any(self.wave_queues) and not monsters:
+            return True, boss_just_spawned
         return False, boss_just_spawned
 
 

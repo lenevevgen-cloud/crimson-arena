@@ -339,8 +339,9 @@ class HUD:
         total_waves: int,
         weapon_sprites: Dict[str, pygame.Surface],
         boss: Optional[Monster] = None,
+        next_wave_in: Optional[float] = None,
     ) -> None:
-        """Рисует боевой HUD поверх экрана."""
+        """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная)."""
         # --- Левый верхний угол: HP, XP, Рывок ---
         panel = pygame.Surface((290, 108), pygame.SRCALPHA)
         panel.fill((14, 16, 22, 185))
@@ -375,7 +376,13 @@ class HUD:
         surf.blit(rpanel, (rx, 14))
         pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, 104), 2, border_radius=6)
         surf.blit(self.font_sm.render(level_name, True, (255, 215, 110)), (rx + 12, 22))
-        surf.blit(self.font_sm.render(f"Волна: {wave_num} / {total_waves}", True, (215, 225, 240)), (rx + 12, 46))
+        surf.blit(self.font_sm.render(f"Волна {wave_num}", True, (215, 225, 240)), (rx + 12, 46))
+        if next_wave_in is not None:
+            nxt = self.font_xs.render(f"след. через {int(math.ceil(next_wave_in))}с", True, (150, 205, 255))
+            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
+        elif wave_num < total_waves:
+            nxt = self.font_xs.render("финальная: зачистите поле", True, (255, 150, 110))
+            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
         surf.blit(self.font_sm.render(f"Счёт: {player.score}", True, (130, 245, 175)), (rx + 12, 70))
         surf.blit(self.font_xs.render(f"Монеты: {player.coins}", True, (255, 210, 80)), (rx + 12, 94))
 
