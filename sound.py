@@ -112,6 +112,16 @@ def _blip(freqs: Tuple[float, ...], step: float = 0.055, decay: float = 0.09) ->
     return out
 
 
+def _siren(length: float = 1.1) -> np.ndarray:
+    """Тревожная сирена для появления босса: тон качается 340–700 Гц, 2.5 качания в секунду."""
+    n = int(SR * length)
+    t = _time(n)
+    freq = 520.0 + 180.0 * np.sin(2.0 * math.pi * 2.5 * t)
+    phase = np.cumsum(freq) / SR * 2.0 * math.pi
+    tone = np.sin(phase) + 0.3 * np.sin(2.0 * phase)
+    return tone * _env(n, 0.02, length * 0.6)
+
+
 # ---------------------------------------------------------------------------
 # Менеджер звуков
 # ---------------------------------------------------------------------------
@@ -175,6 +185,10 @@ class SoundManager:
             _lowpass(_noise(int(SR * 0.3)), 1200.0) * _env(int(SR * 0.3), 0.01, 0.09), 0.4
         )
         self.sounds["elite_die"] = _to_sound(_blip((440.0, 587.0, 740.0, 880.0, 1174.0), 0.06, 0.14), 0.55)
+        # Стингеры: короткие, играют только на эффектных каналах (play → _sfx_channel)
+        self.sounds["wave_start"] = _to_sound(_blip((392.0, 523.0), 0.06, 0.12), 0.3)
+        self.sounds["boss_alarm"] = _to_sound(_siren(), 0.6)
+        self.sounds["combo_milestone"] = _to_sound(_blip((880.0, 1320.0), 0.05, 0.12), 0.4)
 
     # --- воспроизведение ---
     def _sfx_channel(self) -> "pygame.mixer.Channel | None":

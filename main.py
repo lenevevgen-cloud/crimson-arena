@@ -258,6 +258,7 @@ class Game:
         self.combo = ComboMeter()        # комбо-множитель очков (сбрасывается при старте уровня и забега)
         self.fire_puddles: List[Dict[str, float]] = []  # огненные лужи Пылающих элит: x, y, t, tick
         self.ice_slow_timer = 0.0        # секунд замедления от Ледяной элиты
+        self._last_released = 0          # для стингера старта волны
         self.super_flash_timer = 0.0     # лёгкая вспышка экрана при активации супера
         self.super_flash_dur = 0.25
         self.super_flash_color = (255, 255, 255)
@@ -515,6 +516,7 @@ class Game:
             self.particles.spawn_damage_text(
                 m.x, m.y - 34, f"КОМБО x{milestone:.1f}!", color=(255, 210, 80)
             )
+            self.sound.play("combo_milestone")
             self.particles.add_shake(4.0, 0.15)
         self.hitstop_frames = max(self.hitstop_frames, HITSTOP_KILL_FRAMES)
         self.particles.spawn_death_burst(m.x, m.y, burst_color(m.mtype))
@@ -962,7 +964,16 @@ class Game:
             self._apply_difficulty(new_m)
         if boss_spawned:
             self.sound.play("boss_roar")
+            self.sound.play("boss_alarm")  # стингер появления босса
             self.particles.add_shake(10.0, 0.45)
+        # Стингер старта волны: только таймерная волна (на волне с боссом звучит сирена босса)
+        rel = self.level_rt.released
+        if rel < self._last_released:
+            self._last_released = rel  # начался новый уровень
+        if rel > self._last_released:
+            self._last_released = rel
+            if not self.level_rt.level_def.waves[rel - 1].has_boss:
+                self.sound.play("wave_start")
 
         # --- Динамическая музыка: напряжённый слой на волнах с танками/боссом ---
         wave = self.level_rt.level_def.waves[self.level_rt.wave_idx]
