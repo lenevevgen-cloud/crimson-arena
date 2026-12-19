@@ -581,31 +581,89 @@ def _generate_bullet_sprites() -> Dict[str, pygame.Surface]:
 # ---------------------------------------------------------------------------
 # Тайлы, препятствия, пикапы, иконки улучшений — без изменений по контракту
 # ---------------------------------------------------------------------------
+def _tile_default_floor(idx: int) -> pygame.Surface:
+    """
+    Уровни 1-5: бетонные плиты заставы. Швы по краям тайла (тайлируется),
+    оттенки плит и пыль; вариант 1 — трещины, мох и пятна.
+    """
+    rng = _theme_rng("default", idx)
+    surf = pygame.Surface((64, 64))
+    surf.fill((28, 30, 35))                                  # цвет швов
+    for px in (0, 32):
+        for py in (0, 32):
+            shade = rng.randint(-4, 4)
+            pygame.draw.rect(surf, (46 + shade, 48 + shade, 56 + shade), (px + 1, py + 1, 30, 30))
+            pygame.draw.line(surf, (62 + shade, 65 + shade, 73 + shade), (px + 1, py + 1), (px + 30, py + 1))
+            pygame.draw.line(surf, (34, 36, 42), (px + 1, py + 30), (px + 30, py + 30))
+            for _ in range(10):                              # пыль и зернистость
+                x, y = px + rng.randint(2, 29), py + rng.randint(2, 29)
+                surf.set_at((x, y), rng.choice(((38, 40, 46), (60, 63, 70))))
+    if idx == 1:
+        for _ in range(2):                                   # трещины: случайный ход
+            x, y = float(rng.randint(8, 56)), float(rng.randint(6, 20))
+            for _step in range(5):
+                nx = max(4.0, min(59.0, x + rng.uniform(-5, 5)))
+                ny = min(59.0, y + rng.uniform(5, 9))
+                pygame.draw.line(surf, (20, 21, 25), (int(x), int(y)), (int(nx), int(ny)), 1)
+                x, y = nx, ny
+        for _ in range(3):                                   # мох в швах и на плитах
+            pygame.draw.ellipse(surf, (40, 58, 44), (rng.randint(4, 52), rng.randint(4, 52), 7, 4))
+        pygame.draw.ellipse(surf, (66, 24, 28), (rng.randint(8, 48), rng.randint(8, 48), 6, 4))  # пятно
+        for _ in range(4):                                   # камешки
+            pygame.draw.circle(surf, (68, 71, 78), (rng.randint(4, 59), rng.randint(4, 59)), 1)
+    return surf
+
+
+def _obstacle_default_crate() -> pygame.Surface:
+    """Деревянный ящик заставы: три доски, крест-накрест, гвозди и тень под ящиком."""
+    crate = _make_surface((48, 48))
+    shadow = _make_surface((48, 48))
+    pygame.draw.rect(shadow, (0, 0, 0, 110), (6, 7, 40, 40), border_radius=4)
+    crate.blit(shadow, (0, 0))
+    _draw_outlined_rect(crate, (120, 88, 56), pygame.Rect(3, 3, 42, 42), 2, 4)
+    for i, y in enumerate((6, 18, 30)):                      # доски: светлая кромка, тёмный шов
+        tone = _mix((136, 100, 66), (104, 74, 48), i * 0.25)
+        pygame.draw.rect(crate, tone, (6, y, 36, 10))
+        pygame.draw.line(crate, _mix(tone, (255, 255, 255), 0.25), (6, y), (41, y))
+        pygame.draw.line(crate, (70, 48, 30), (6, y + 9), (41, y + 9))
+    pygame.draw.line(crate, (70, 48, 30), (7, 7), (40, 40), 4)     # крест-накрест
+    pygame.draw.line(crate, (160, 124, 84), (7, 7), (40, 40), 1)
+    pygame.draw.line(crate, (70, 48, 30), (40, 7), (7, 40), 4)
+    pygame.draw.line(crate, (160, 124, 84), (40, 7), (7, 40), 1)
+    for pt in ((8, 8), (39, 8), (8, 39), (39, 39)):              # гвозди
+        pygame.draw.circle(crate, (60, 62, 68), pt, 2)
+        crate.set_at((pt[0] - 1, pt[1] - 1), (190, 196, 204))
+    return crate
+
+
+def _obstacle_default_pillar() -> pygame.Surface:
+    """Каменная колонна заставы: капитель, ствол с объёмом (свет слева), трещины, основание."""
+    pillar = _make_surface((64, 64))
+    _draw_outlined_rect(pillar, (96, 102, 114), pygame.Rect(5, 5, 54, 54), 3, 6)
+    pygame.draw.rect(pillar, (124, 130, 142), (9, 9, 46, 10), border_radius=2)     # капитель
+    pygame.draw.line(pillar, (158, 164, 176), (11, 10), (53, 10))
+    pygame.draw.rect(pillar, (84, 90, 100), (9, 45, 46, 10), border_radius=2)      # основание
+    pygame.draw.line(pillar, (60, 64, 72), (11, 54), (53, 54))
+    pygame.draw.rect(pillar, (110, 116, 128), (16, 21, 32, 24))                    # ствол
+    pygame.draw.rect(pillar, (140, 146, 158), (16, 21, 5, 24))
+    pygame.draw.rect(pillar, (72, 78, 88), (43, 21, 5, 24))
+    pygame.draw.lines(pillar, (60, 64, 72), False, [(24, 24), (29, 31), (26, 38), (31, 43)], 1)
+    pygame.draw.lines(pillar, (60, 64, 72), False, [(40, 26), (37, 33)], 1)
+    pygame.draw.circle(pillar, (74, 79, 88), (36, 39), 2)
+    return pillar
+
+
 def _generate_tiles_and_obstacles() -> Dict[str, pygame.Surface]:
+    """
+    Базовая тема (уровни 1-5). Ключи словаря прежние: floor_0, floor_1, crate, pillar.
+    Файлы — по схеме тем: tile_floor_default_<0|1>.png, obstacle_default_crate.png,
+    obstacle_default_pillar.png. Размеры: пол 64x64, ящик 48x48, колонна 64x64.
+    """
     result: Dict[str, pygame.Surface] = {}
     for idx in range(2):
-        tile = pygame.Surface((64, 64))
-        base = (38, 42, 50) if idx == 0 else (42, 46, 55)
-        tile.fill(base)
-        pygame.draw.rect(tile, (30, 33, 40), (0, 0, 64, 64), 1)
-        pygame.draw.line(tile, (48, 53, 63), (2, 2), (61, 2), 1)
-        if idx == 1:
-            pygame.draw.circle(tile, (32, 35, 43), (20, 44), 4)
-            pygame.draw.circle(tile, (48, 52, 62), (46, 18), 2)
-        result[f"floor_{idx}"] = _save_and_return(tile, f"tile_floor_{idx}.png")
-
-    crate = _make_surface((48, 48))
-    _draw_outlined_rect(crate, (125, 92, 60), pygame.Rect(3, 3, 42, 42), 2, 4)
-    pygame.draw.rect(crate, (95, 68, 44), (9, 9, 30, 30), 2)
-    pygame.draw.line(crate, (150, 114, 78), (9, 9), (39, 39), 3)
-    pygame.draw.line(crate, (150, 114, 78), (39, 9), (9, 39), 3)
-    result["crate"] = _save_and_return(crate, "obstacle_crate.png")
-
-    pillar = _make_surface((64, 64))
-    _draw_outlined_rect(pillar, (88, 96, 112), pygame.Rect(4, 4, 56, 56), 3, 6)
-    pygame.draw.rect(pillar, (112, 122, 140), (10, 10, 44, 44), border_radius=4)
-    pygame.draw.rect(pillar, (65, 72, 84), (18, 18, 28, 28), 2, border_radius=3)
-    result["pillar"] = _save_and_return(pillar, "obstacle_pillar.png")
+        result[f"floor_{idx}"] = _save_and_return(_tile_default_floor(idx), f"tile_floor_default_{idx}.png")
+    result["crate"] = _save_and_return(_obstacle_default_crate(), "obstacle_default_crate.png")
+    result["pillar"] = _save_and_return(_obstacle_default_pillar(), "obstacle_default_pillar.png")
     return result
 
 
@@ -982,6 +1040,139 @@ def _generate_upgrade_icons() -> Dict[str, pygame.Surface]:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Фон главного меню 1280x720: багровое зарево за силуэтом разрушенной арены,
+# редкие искры, виньетка. Детерминировано: фиксированное зерно, только pygame.
+# Градиенты считаются в 320x180 и растягиваются (плавно и быстро).
+# ---------------------------------------------------------------------------
+MENU_BG_SIZE = (1280, 720)
+
+
+def _jagged_top_shape(surf: pygame.Surface, color: Tuple[int, int, int], x: int, w: int, top: int, rng: random.Random) -> None:
+    """Силуэт руины: прямоугольник с зазубренной верхней кромкой."""
+    h_bottom = surf.get_height()
+    steps = max(2, w // 12)
+    pts = [(x, h_bottom)]
+    for i in range(steps + 1):
+        px = x + int(i * w / steps)
+        py = top + rng.randint(-12, 12)
+        pts.append((px, py))
+    pts.append((x + w, h_bottom))
+    pygame.draw.polygon(surf, color, pts)
+
+
+def _generate_menu_background() -> pygame.Surface:
+    rng = random.Random("menu-background")
+    W, H = MENU_BG_SIZE
+    horizon = int(H * 0.62)
+
+    # 1. Небо и зарево: малое разрешение -> smoothscale
+    lw, lh = 320, 180
+    low = pygame.Surface((lw, lh))
+    gx = lw * 0.5
+    gy = horizon * lh / H
+    for y in range(lh):
+        ty = y / (lh - 1)
+        sky_base = _mix((10, 9, 15), (46, 14, 20), min(1.0, ty * 1.25) ** 1.8)
+        for x in range(lw):
+            dx = (x - gx) / (lw * 0.55)
+            dy = (y - gy) / (lh * 0.42)
+            d = math.sqrt(dx * dx + dy * dy)
+            glow = max(0.0, 1.0 - d) ** 2 * 0.6
+            low.set_at((x, y), _mix(sky_base, (200, 36, 44), glow))
+    bg = pygame.transform.smoothscale(low, (W, H))
+
+    # 2. Дымка у горизонта (полупрозрачные полосы)
+    haze = _make_surface((W, H))
+    for band_y, band_h, alpha in ((horizon - 70, 46, 26), (horizon - 22, 40, 34)):
+        pygame.draw.rect(haze, (70, 22, 28, alpha), (0, band_y, W, band_h))
+    bg.blit(haze, (0, 0))
+
+    # 3. Силуэты: земля, кольцо арены с проломами, руины по бокам
+    sil = (7, 6, 9)
+    pygame.draw.rect(bg, sil, (0, horizon, W, H - horizon))
+    ring = pygame.Rect(W // 2 - 430, horizon - 150, 860, 300)
+    pygame.draw.ellipse(bg, sil, ring, 16)                   # стена арены (нижняя половина под землёй)
+    for _ in range(4):                                       # проломы: короткие вставки неба-зарева
+        ang = rng.uniform(math.radians(200), math.radians(340)) if rng.random() < 0.5 else rng.uniform(math.radians(20), math.radians(160))
+        px = int(ring.centerx + math.cos(ang) * ring.width / 2)
+        py = int(ring.centery - math.sin(ang) * ring.height / 2)
+        if py < horizon:
+            pygame.draw.circle(bg, (60, 18, 24), (px, py), 9)
+    for x, w, top in ((-20, 150, horizon - 240), (110, 70, horizon - 150), (210, 110, horizon - 90),
+                      (1040, 120, horizon - 110), (1170, 70, horizon - 200), (1240, 80, horizon - 260)):
+        _jagged_top_shape(bg, sil, x, w, top, rng)
+    for x in (300, 960):                                     # обломки колонн у арены
+        _jagged_top_shape(bg, sil, x, 26, horizon - 120, rng)
+
+    # 4. Искры над полем
+    embers = _make_surface((W, H))
+    for _ in range(70):
+        x = rng.randint(0, W - 1)
+        y = rng.randint(60, horizon + 40)
+        col = rng.choice(((255, 120, 60), (255, 170, 80), (200, 50, 50)))
+        pygame.draw.circle(embers, (*col, rng.randint(90, 200)), (x, y), rng.choice((1, 1, 1, 2)))
+    bg.blit(embers, (0, 0))
+
+    # 5. Виньетка: затемнение к краям (малое разрешение -> smoothscale с альфой)
+    vlow = _make_surface((lw, lh))
+    for y in range(lh):
+        ny = (y / (lh - 1)) * 2 - 1
+        for x in range(lw):
+            nx = (x / (lw - 1)) * 2 - 1
+            r = math.sqrt(nx * nx * 0.8 + ny * ny * 1.1)
+            a = int(min(1.0, max(0.0, (r - 0.55) / 0.6)) ** 1.6 * 220)
+            vlow.set_at((x, y), (0, 0, 0, a))
+    bg.blit(pygame.transform.smoothscale(vlow, (W, H)), (0, 0))
+    return _save_and_return(bg, "menu_background.png")
+
+
+# ---------------------------------------------------------------------------
+# Оформление магазина. hud.draw_shop_screen пока рисует прямоугольниками;
+# эти спрайты нужны для оформления на шаге «магазин» (см. отчёт).
+# ---------------------------------------------------------------------------
+SHOP_FRAME_BORDER = 12  # ширина рамки для 9-slice (углы и края), px
+
+
+def _generate_shop_panel() -> pygame.Surface:
+    """Фон окна магазина: тайлируемая металлическая панель 256x256 (пластины 64x64, заклёпки)."""
+    rng = random.Random("shop-panel")
+    surf = pygame.Surface((256, 256))
+    surf.fill((22, 25, 34))
+    for cx in range(0, 256, 64):
+        for cy in range(0, 256, 64):
+            pygame.draw.rect(surf, (28, 32, 42), (cx + 2, cy + 2, 60, 60))
+            pygame.draw.line(surf, (42, 47, 60), (cx + 2, cy + 2), (cx + 61, cy + 2))     # фаска сверху
+            pygame.draw.line(surf, (42, 47, 60), (cx + 2, cy + 2), (cx + 2, cy + 61))     # фаска слева
+            pygame.draw.line(surf, (16, 18, 24), (cx + 2, cy + 61), (cx + 61, cy + 61))   # тень снизу
+            pygame.draw.line(surf, (16, 18, 24), (cx + 61, cy + 2), (cx + 61, cy + 61))   # тень справа
+            for rx, ry in ((cx + 7, cy + 7), (cx + 56, cy + 7), (cx + 7, cy + 56), (cx + 56, cy + 56)):
+                pygame.draw.circle(surf, (56, 62, 78), (rx, ry), 2)
+                surf.set_at((rx - 1, ry - 1), (96, 104, 122))
+    for _ in range(260):                                     # зернистость
+        surf.set_at((rng.randint(0, 255), rng.randint(0, 255)), rng.choice(((18, 20, 27), (36, 41, 54))))
+    return _save_and_return(surf, "shop_panel.png")
+
+
+def _generate_shop_frame() -> pygame.Surface:
+    """
+    Рамка карточки магазина 96x96 для 9-slice: рамка шириной SHOP_FRAME_BORDER (12 px),
+    центр прозрачный. Металлическая фаска, золотая внутренняя линия.
+    """
+    size = 96
+    b = SHOP_FRAME_BORDER
+    surf = _make_surface((size, size))
+    pygame.draw.rect(surf, OUTLINE_COLOR, (0, 0, size, size), border_radius=6)
+    pygame.draw.rect(surf, (74, 82, 100), (2, 2, size - 4, size - 4), border_radius=5)
+    pygame.draw.line(surf, (128, 138, 158), (4, 3), (size - 5, 3))                    # свет сверху
+    pygame.draw.line(surf, (128, 138, 158), (3, 4), (3, size - 5))                    # свет слева
+    pygame.draw.line(surf, (40, 46, 60), (4, size - 4), (size - 5, size - 4))         # тень снизу
+    pygame.draw.line(surf, (40, 46, 60), (size - 4, 4), (size - 4, size - 5))         # тень справа
+    pygame.draw.rect(surf, (206, 164, 72), (b - 4, b - 4, size - 2 * (b - 4), size - 2 * (b - 4)), 1, border_radius=2)
+    surf.fill((0, 0, 0, 0), (b, b, size - 2 * b, size - 2 * b))                       # прозрачный центр
+    return _save_and_return(surf, "shop_frame.png")
+
+
 def generate_all_assets() -> Dict[str, object]:
     """Генерирует все спрайты, сохраняет их в assets/ и возвращает словарь."""
     os.makedirs(ASSETS_DIR, exist_ok=True)
@@ -998,4 +1189,7 @@ def generate_all_assets() -> Dict[str, object]:
         "theme_tiles": theme_tiles,
         "pickups": _generate_pickups(),
         "icons": _generate_upgrade_icons(),
+        "menu_background": _generate_menu_background(),   # 1280x720
+        "shop_panel": _generate_shop_panel(),             # 256x256, тайлируется
+        "shop_frame": _generate_shop_frame(),             # 96x96, 9-slice, border=SHOP_FRAME_BORDER
     }
