@@ -34,6 +34,23 @@ from assets import (
 )
 import hud as hud_module
 import bestiary
+from damage import (
+    KIND_BLAST,
+    KIND_ZONE,
+    OWNER_DRONE,
+    OWNER_MONSTER,
+    OWNER_PLAYER,
+    SOURCE_CHAIN,
+    SOURCE_CONTACT,
+    SOURCE_DRONE,
+    SOURCE_EXPLOSION,
+    SOURCE_ORBITAL,
+    SOURCE_PROJECTILE,
+    SOURCE_PUDDLE,
+    SOURCE_WEAPON,
+    Damage,
+    HitFx,
+)
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
@@ -468,6 +485,33 @@ class Game:
         self._apply_difficulty(minion)
         self.monsters.append(minion)
 
+    def _hit_monster(self, m: Monster, dmg: Damage, fx: HitFx = HitFx()) -> bool:
+        """Единая точка урона по монстру (шаг 24 B). Возвращает True, если монстр погиб."""
+        d = dmg.effective(m.mtype == "boss")
+        killed = m.take_damage(d.amount, d.kx, d.ky, d.crit)
+        if fx.blood > 0:
+            bx, by = fx.blood_pos if fx.blood_pos is not None else (m.x, m.y)
+            self.particles.spawn_blood(bx, by, fx.blood_angle, fx.blood, killed)
+        if fx.number:
+            self.particles.spawn_hit_number(
+                m.x, m.y, int(m.incoming_damage(d.amount, d.kx, d.ky)), d.crit, radius=m.radius
+            )
+        if fx.text_color is not None:
+            self.particles.spawn_damage_text(m.x, m.y, str(int(d.amount)), False, fx.text_color)
+        if killed:
+            self._on_monster_killed(m, lifesteal=d.lifesteal)
+        return killed
+
+    def _hit_player(self, dmg: Damage, shake: Tuple[float, float]) -> bool:
+        """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл."""
+        if self.player is None:
+            return False
+        if self.player.take_damage(dmg.amount, dmg.kx, dmg.ky):
+            self.sound.play("player_hurt")
+            self.particles.add_shake(shake[0], shake[1])
+            return True
+        return False
+
     def _handle_explosion(
         self, x: float, y: float, radius: float, damage: float, hurt_player: bool, hurt_monsters: bool
     ) -> None:
@@ -483,23 +527,22 @@ class Game:
                     dy = m.y - y
                     d = math.hypot(dx, dy) or 1.0
                     falloff = max(0.35, 1.0 - (d / (radius + m.radius)) * 0.65)
-                    kx = (dx / d) * 340.0
-                    ky = (dy / d) * 340.0
-                    killed = m.take_damage(damage * falloff, kx, ky)
-                    self.particles.spawn_blood(m.x, m.y, math.atan2(dy, dx), 7, killed)
-                    self.particles.spawn_hit_number(
-                        m.x, m.y, int(m.incoming_damage(damage * falloff, kx, ky)), radius=m.radius
+                    self._hit_monster(
+                        m,
+                        Damage(damage * falloff, source=SOURCE_EXPLOSION, kind=KIND_BLAST,
+                               kx=(dx / d) * 340.0, ky=(dy / d) * 340.0),
+                        HitFx(blood=7, blood_angle=math.atan2(dy, dx), number=True),
                     )
-                    if killed:
-                        self._on_monster_killed(m)
         if hurt_player and self.player is not None:
             if circle_hit(x, y, radius, self.player.x, self.player.y, self.player.radius):
                 dx = self.player.x - x
                 dy = self.player.y - y
                 d = math.hypot(dx, dy) or 1.0
-                if self.player.take_damage(BOMBER_BLAST_DAMAGE, (dx / d) * 360.0, (dy / d) * 360.0):
-                    self.sound.play("player_hurt")
-                    self.particles.add_shake(12.0, 0.25)
+                self._hit_player(
+                    Damage(BOMBER_BLAST_DAMAGE, owner=OWNER_MONSTER, source=SOURCE_EXPLOSION, kind=KIND_BLAST,
+                           kx=(dx / d) * 360.0, ky=(dy / d) * 360.0),
+                    shake=(12.0, 0.25),
+                )
 
     def _cast_orbital(self) -> None:
         """Орбитальный удар: небесный луч в точку прицела."""
@@ -520,12 +563,12 @@ class Game:
                 dx = m.x - wx
                 dy = m.y - wy
                 dd = d or 1.0
-                killed = m.take_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)
-                self.particles.spawn_hit_number(
-                    m.x, m.y, int(m.incoming_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)), radius=m.radius
+                self._hit_monster(
+                    m,
+                    Damage(damage, source=SOURCE_ORBITAL, kind=KIND_ZONE,
+                           kx=(dx / dd) * 340.0, ky=(dy / dd) * 340.0),
+                    HitFx(number=True),
                 )
-                if killed:
-                    self._on_monster_killed(m)
         # Визуал активации: кольцо в цвете луча, пакет частиц, лёгкая вспышка, сильная тряска
         self.particles.spawn_explosion(wx, wy, radius, SUPER_ORBITAL_COLOR)
         self.particles.spawn_super_burst(wx, wy, SUPER_ORBITAL_COLOR, 44)
@@ -593,17 +636,17 @@ class Game:
                 if self.player is not None and pud["tick"] <= 0.0:
                     if math.hypot(self.player.x - pud["x"], self.player.y - pud["y"]) < r + self.player.radius:
                         pud["tick"] = float(pud["period"])
-                        if self.player.take_damage(dmg):
-                            self.sound.play("player_hurt")
-                            self.particles.add_shake(4.0, 0.12)
+                        self._hit_player(
+                            Damage(dmg, owner=OWNER_MONSTER, source=SOURCE_PUDDLE, kind=KIND_ZONE),
+                            shake=(4.0, 0.12),
+                        )
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
                 for m in self.monsters:
                     if m.dead:
                         continue
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
-                        if m.take_damage(dmg):
-                            self._on_monster_killed(m)
+                        self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
             alive.append(pud)
         self.puddles = alive
 
@@ -640,8 +683,8 @@ class Game:
             owner=owner, cap=ACID_PUDDLE_MAX,
         )
 
-    def _on_monster_killed(self, m: Monster) -> None:
-        """Награда, дроп и вампиризм при смерти монстра."""
+    def _on_monster_killed(self, m: Monster, lifesteal: bool = True) -> None:
+        """Награда, дроп и вампиризм при смерти монстра. lifesteal=False — без лечения."""
         assert self.player is not None
         if m.elite and m.affix == "fire":
             self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
@@ -669,23 +712,24 @@ class Game:
             self.sound.play("elite_die")
             self.particles.add_shake(6.0, 0.22)
 
-        hp_ratio = self.player.hp / max(1.0, self.player.max_hp)
-        vamp = self.player.upgrades.vampirism_chance(hp_ratio)
-        if vamp > 0.0 and random.random() < vamp:
-            self.player.heal(2.0)
-            self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
+        if lifesteal:  # вторичное убийство (шаг 24 D) лечения не даёт
+            hp_ratio = self.player.hp / max(1.0, self.player.max_hp)
+            vamp = self.player.upgrades.vampirism_chance(hp_ratio)
+            if vamp > 0.0 and random.random() < vamp:
+                self.player.heal(2.0)
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
 
-        # Берсерк: убийство на близкой дистанции даёт +HP; стакается с вампиризмом (оба срабатывают)
-        if self.player.char_class == "berserker":
-            dist = math.hypot(m.x - self.player.x, m.y - self.player.y)
-            if dist < BERSERK_KILL_RANGE:
-                self.player.heal(BERSERK_KILL_HEAL)
-                self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(255, 120, 90))
+            # Берсерк: убийство на близкой дистанции даёт +HP; стакается с вампиризмом (оба срабатывают)
+            if self.player.char_class == "berserker":
+                dist = math.hypot(m.x - self.player.x, m.y - self.player.y)
+                if dist < BERSERK_KILL_RANGE:
+                    self.player.heal(BERSERK_KILL_HEAL)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(255, 120, 90))
 
-        harvest = self.player.shop_rank("blood_harvest") * 4.0
-        if harvest > 0.0:
-            self.player.heal(harvest)
-            self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{int(harvest)} HP", color=(110, 245, 130))
+            harvest = self.player.shop_rank("blood_harvest") * 4.0
+            if harvest > 0.0:
+                self.player.heal(harvest)
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{int(harvest)} HP", color=(110, 245, 130))
 
         self.pickups.append(
             Pickup(
@@ -1344,6 +1388,7 @@ class Game:
                             damage=drone_damage(rank),
                             pierce_left=1, explosion_radius=0.0, knockback=60.0,
                             sprite_key="smg", color=(110, 235, 255),
+                            source=SOURCE_DRONE,
                         )
                     )
                     self.sound.play("shoot_smg")
@@ -1368,11 +1413,14 @@ class Game:
                 dy = self.player.y - m.y
                 d = math.hypot(dx, dy) or 1.0
                 nx, ny = dx / d, dy / d
-                if self.player.take_damage(
-                    m.spec.contact_damage * dmg_scale * m.dmg_mult(), nx * m.spec.push_force, ny * m.spec.push_force
+                if self._hit_player(
+                    Damage(
+                        m.spec.contact_damage * dmg_scale * m.dmg_mult(),
+                        owner=OWNER_MONSTER, source=SOURCE_CONTACT,
+                        kx=nx * m.spec.push_force, ky=ny * m.spec.push_force,
+                    ),
+                    shake=(6.0, 0.16),
                 ):
-                    self.sound.play("player_hurt")
-                    self.particles.add_shake(6.0, 0.16)
                     if m.elite and m.affix == "ice":
                         if self.ice_slow_timer <= 0.0:
                             self.particles.spawn_damage_text(self.player.x, self.player.y - 30, "ЗАМЕДЛЕНИЕ", color=ELITE_AFFIX_COLORS["ice"])
@@ -1437,19 +1485,21 @@ class Game:
                         ln = math.hypot(b.vx, b.vy) or 1.0
                         kx = (b.vx / ln) * b.knockback
                         ky = (b.vy / ln) * b.knockback
-                        killed = m.take_damage(b.damage, kx, ky, b.is_crit)
+                        self.sound.play("hit")
+                        self._hit_monster(
+                            m,
+                            Damage(
+                                b.damage,
+                                owner=OWNER_DRONE if b.source == SOURCE_DRONE else OWNER_PLAYER,
+                                source=b.source, crit=b.is_crit, secondary=b.secondary, kx=kx, ky=ky,
+                            ),
+                            HitFx(blood=6, blood_angle=b.angle, blood_pos=(b.x, b.y), number=True),
+                        )
                         if b.slow_factor > 0.0:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
-                        self.sound.play("hit")
-                        self.particles.spawn_blood(b.x, b.y, b.angle, 6, killed)
-                        self.particles.spawn_hit_number(
-                            m.x, m.y, int(m.incoming_damage(b.damage, kx, ky)), b.is_crit, radius=m.radius
-                        )
-                        if killed:
-                            self._on_monster_killed(m)
-                        # «Цепная молния»: дуга на 2 ближайших монстра
+                        # «Цепная молния»: дуга на 2 ближайших монстра (вторичный удар цепей не запускает)
                         chain_rank = self.player.shop_rank("chain_lightning")
-                        if chain_rank > 0 and not destroyed:
+                        if chain_rank > 0 and not destroyed and not b.secondary:
                             chain_dmg = b.damage * 0.35
                             targets = sorted(
                                 (mm for mm in self.monsters
@@ -1458,12 +1508,11 @@ class Game:
                                 key=lambda mm: math.hypot(mm.x - m.x, mm.y - m.y),
                             )[:2]
                             for target in targets:
-                                ckill = target.take_damage(chain_dmg, 0.0, 0.0)
-                                self.particles.spawn_damage_text(
-                                    target.x, target.y, str(int(chain_dmg)), False, (140, 200, 255)
+                                self._hit_monster(
+                                    target,
+                                    Damage(chain_dmg, source=SOURCE_CHAIN),
+                                    HitFx(text_color=(140, 200, 255)),
                                 )
-                                if ckill:
-                                    self._on_monster_killed(target)
                         b.pierce_left -= 1
                         if b.pierce_left <= 0:
                             destroyed = True
@@ -1491,9 +1540,11 @@ class Game:
                 continue
             if circle_hit(b.x, b.y, b.radius, self.player.x, self.player.y, self.player.radius):
                 ln = math.hypot(b.vx, b.vy) or 1.0
-                if self.player.take_damage(b.damage, (b.vx / ln) * b.knockback, (b.vy / ln) * b.knockback):
-                    self.sound.play("player_hurt")
-                    self.particles.add_shake(5.0, 0.14)
+                self._hit_player(
+                    Damage(b.damage, owner=OWNER_MONSTER, source=SOURCE_PROJECTILE,
+                           kx=(b.vx / ln) * b.knockback, ky=(b.vy / ln) * b.knockback),
+                    shake=(5.0, 0.14),
+                )
                 if b.acid_puddle:
                     self._spawn_toxic_puddle(b.x, b.y)
                 continue
