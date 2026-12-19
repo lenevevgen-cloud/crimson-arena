@@ -705,14 +705,26 @@ class Game:
         if 0 <= index < len(self.upgrade_choices):
             chosen = self.upgrade_choices[index]
             self.player.apply_upgrade(chosen.uid)
-            self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
-            if self.player.pending_level_ups > 0:
-                self.upgrade_choices = self.player.upgrades.get_choices(3)
-                if not self.upgrade_choices:
-                    self.player.pending_level_ups = 0
-                    self.state = STATE_PLAYING
-            else:
+            self._finish_choice()
+
+    def _finish_choice(self) -> None:
+        """После выбора или пропуска: следующий уровень из очереди или возврат в бой."""
+        assert self.player is not None
+        self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
+        if self.player.pending_level_ups > 0:
+            self.upgrade_choices = self.player.upgrades.get_choices(3)
+            if not self.upgrade_choices:
+                self.player.pending_level_ups = 0
                 self.state = STATE_PLAYING
+        else:
+            self.state = STATE_PLAYING
+
+    def _skip_upgrades(self) -> None:
+        """Tab: отклонить все три варианта. Уровень уже засчитан, улучшение не выдаётся."""
+        if self.player is None or self.state != STATE_UPGRADE:
+            return
+        self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "ПРОПУСК", color=(180, 190, 210))
+        self._finish_choice()
 
     # ------------------------------------------------------------------
     def toggle_fullscreen(self) -> None:
@@ -985,6 +997,8 @@ class Game:
                         self._select_upgrade(2)
                     elif ev.key == pygame.K_r:
                         self._reroll_upgrades()
+                    elif ev.key == pygame.K_TAB:
+                        self._skip_upgrades()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     for idx, rect in enumerate(self.hud.upgrade_rects):
                         if rect.collidepoint(mouse_pos):

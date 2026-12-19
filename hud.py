@@ -783,10 +783,26 @@ class HUD:
             key_hint = self.font_xs.render(f"Клавиша [{idx + 1}]", True, (255, 210, 95))
             surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 22))
 
-        # Подсказка переброса: жёлтая, когда доступен; серая, когда потрачен или вариантов меньше трёх
+        # Ряд подсказок клавиш: R — переброс, Tab — пропуск (всегда доступен)
         reroll_col = (130, 230, 255) if reroll_enabled else (110, 118, 135)
-        reroll_txt = self.font_sm.render(f"[R] Переброс (осталось: {max(0, rerolls_left)})", True, reroll_col)
-        surf.blit(reroll_txt, (self.w // 2 - reroll_txt.get_width() // 2, y0 + card_h + 22))
+        self._draw_key_row(
+            surf,
+            y0 + card_h + 22,
+            [
+                (f"[R] Переброс (осталось: {max(0, rerolls_left)})", reroll_col),
+                ("[Tab] Пропустить", (255, 210, 95)),
+            ],
+        )
+
+    def _draw_key_row(self, surf: pygame.Surface, y: int, segments: List[Tuple[str, Tuple[int, int, int]]]) -> None:
+        """Подсказки клавиш в одну строку по центру экрана, каждая своим цветом."""
+        rendered = [self.font_sm.render(text, True, col) for text, col in segments]
+        gap = 56
+        total = sum(s.get_width() for s in rendered) + gap * max(0, len(rendered) - 1)
+        x = self.w // 2 - total // 2
+        for s in rendered:
+            surf.blit(s, (x, y))
+            x += s.get_width() + gap
 
     def draw_level_clear(self, surf: pygame.Surface, level_name: str, player: Player, mouse_pos: Tuple[int, int]) -> None:
         """Короткий экран результата после прохождения уровня."""
