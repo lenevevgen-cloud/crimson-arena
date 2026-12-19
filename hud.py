@@ -27,6 +27,7 @@ from codex import (
     count_open,
     upgrade_tab_sections,
 )
+from evolutions import EvolutionDef, is_evolution
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster, _hue_shifted
 from player import CHARACTER_CLASSES, CLASS_ORDER, Player
@@ -828,10 +829,30 @@ class HUD:
         )
 
 
+    def _paint_evolution_card(self, surf, rect: pygame.Rect, evo: EvolutionDef, hovered: bool) -> None:
+        """Карточка эволюции: золотая рамка, название, формула рецепта и что меняет."""
+        bg = (66, 52, 22) if hovered else (44, 35, 16)
+        border = (255, 226, 110) if hovered else (226, 186, 80)
+        pygame.draw.rect(surf, bg, rect, border_radius=10)
+        pygame.draw.rect(surf, border, rect, 3, border_radius=10)
+        tag = self.font_xs.render("ЭВОЛЮЦИЯ", True, (255, 226, 110))
+        surf.blit(tag, (rect.centerx - tag.get_width() // 2, rect.y + 14))
+        name = self.font_md.render(evo.name, True, (255, 246, 214))
+        surf.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 40))
+        self._draw_wrapped_text(
+            surf, "Рецепт: " + evo.formula, rect.x + 16, rect.y + 84, rect.w - 32,
+            (236, 214, 150), font=self.font_xs, line_h=15, max_lines=2,
+        )
+        pygame.draw.line(surf, (110, 90, 46), (rect.x + 16, rect.y + 130), (rect.right - 16, rect.y + 130))
+        self._draw_wrapped_text(
+            surf, evo.effect, rect.x + 16, rect.y + 140, rect.w - 32, (240, 232, 210),
+            font=self.font_xs, line_h=16, max_lines=6,
+        )
+
     def draw_upgrade_screen(
         self,
         surf: pygame.Surface,
-        choices: List[UpgradeDef],
+        choices: List[object],
         player: Player,
         icons: Dict[str, pygame.Surface],
         mouse_pos: Tuple[int, int],
@@ -871,7 +892,10 @@ class HUD:
             layer = _UI_CACHE.get(key)
             if layer is None:
                 layer = pygame.Surface((card_w, card_h), pygame.SRCALPHA)
-                self._paint_upgrade_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, cur_lvl, hovered, icons.get(upg.uid), syn_active)
+                if is_evolution(upg):
+                    self._paint_evolution_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, hovered)
+                else:
+                    self._paint_upgrade_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, cur_lvl, hovered, icons.get(upg.uid), syn_active)
                 if banished:
                     self._paint_banished(layer, pygame.Rect(0, 0, card_w, card_h))
                 if len(_UI_CACHE) > 400:

@@ -19,6 +19,7 @@ import pygame
 from dataclasses import dataclass
 
 from upgrades import UpgradeState
+from evolutions import EVOLUTION_MAP
 from weapons import WEAPONS, WEAPON_ORDER, Bullet, make_bullet, spread_angle
 
 # --- Числа контрольного проекта (истина по балансу) ---
@@ -135,6 +136,7 @@ class Player:
         # --- арсенал (имя поля арены: owned_weapons, список) ---
         self.current_weapon = "pistol"
         self.owned_weapons: List[str] = ["pistol"]
+        self.evolved: Dict[str, str] = {}  # базовое оружие -> uid эволюции (лимит 1 за забег)
         self.ammo: Dict[str, int] = {
             wid: spec.start_ammo for wid, spec in WEAPONS.items()
         }
@@ -231,6 +233,11 @@ class Player:
         if self.shop_rank("pain_fury") > 0 and self.pain_timer > 0.0:
             return 1.6
         return 1.0
+
+    def evolve(self, uid: str) -> None:
+        """Эволюция оружия: слот, патроны и бонусы сохраняются, меняется поведение (evolutions.py)."""
+        recipe = EVOLUTION_MAP[uid]
+        self.evolved[recipe.weapon] = recipe.uid
 
     def apply_upgrade(self, uid: str) -> None:
         """Применяет выбранное улучшение дерева левел-апов."""

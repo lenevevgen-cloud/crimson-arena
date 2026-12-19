@@ -51,6 +51,7 @@ from damage import (
     Damage,
     HitFx,
 )
+from evolutions import EvolutionDef, is_evolution, offered_card, ready_recipes
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
@@ -323,7 +324,7 @@ class Game:
         self.player_bullets: List[Bullet] = []
         self.enemy_bullets: List[Bullet] = []
         self.pickups: List[Pickup] = []
-        self.upgrade_choices: List[UpgradeDef] = []
+        self.upgrade_choices: List[object] = []  # UpgradeDef или EvolutionDef (карточка эволюции)
         self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
         self.synergy_banner: Optional[Dict[str, object]] = None
         self.cam_x = 0.0
@@ -795,6 +796,30 @@ class Game:
         """Оружие, которое может выпасть: только открытое в прогрессе (или всё, если переключатель включён)."""
         return [wid for wid in WEAPON_DROP_POOL if self.save.weapon_open(wid)]
 
+    def _ready_evolutions(self) -> List[EvolutionDef]:
+        """Рецепты эволюций, чьи условия выполнены сейчас (оружие в забеге, предмет на ранге, лимит 1)."""
+        assert self.player is not None
+        return ready_recipes(
+            self.player.upgrades.levels, self.player.owned_weapons,
+            self.player.upgrades.banished, bool(self.player.evolved),
+        )
+
+    def _build_choices(self) -> List[object]:
+        """Три карточки экрана повышения. Если рецепт готов, одна из них — карточка эволюции.
+
+        Карточка занимает место случайной из трёх. Реролл заменяет её обычными улучшениями
+        на этом экране; следующий экран повышения предлагает её снова.
+        """
+        assert self.player is not None
+        choices: List[object] = list(self.player.upgrades.get_choices(3))
+        card = offered_card(self._ready_evolutions())
+        if card is not None:
+            if len(choices) >= 3:
+                choices[random.randrange(3)] = card
+            else:
+                choices.insert(random.randrange(len(choices) + 1), card)
+        return choices
+
     def _reroll_available(self) -> List[UpgradeDef]:
         """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
         assert self.player is not None
@@ -819,7 +844,7 @@ class Game:
             rest = [u for u in pool if u.uid in current]
             random.shuffle(rest)
             self.upgrade_choices = (fresh + rest)[:UPGRADE_CHOICES]
-        self.rerolls_left -= 1
+        self.rerolls_left -= 1  # карточка эволюции на этом экране пропадает, на следующем вернётся
         self._mark_upgrades_seen()
         self.sound.play("pickup")
         self.particles.spawn_damage_text(
@@ -837,7 +862,7 @@ class Game:
 
     def _mark_upgrades_seen(self) -> None:
         """Кодекс (C): карточки, которые выпали в этом забеге, — «встречено»."""
-        self.run_seen_upgrades.update(u.uid for u in self.upgrade_choices)
+        self.run_seen_upgrades.update(u.uid for u in self.upgrade_choices if not is_evolution(u))
 
     def _select_upgrade(self, index: int) -> None:
         assert self.player is not None
@@ -845,9 +870,16 @@ class Game:
             chosen = self.upgrade_choices[index]
             if self.player.upgrades.is_banished(chosen.uid):
                 return  # исключённая карточка перечёркнута и не выбирается
-            self.player.apply_upgrade(chosen.uid)
-            self.save.record_upgrade_taken(chosen.uid)  # накопитель Кодекса (C)
-            self._announce_synergies()
+            if is_evolution(chosen):
+                self.player.evolve(chosen.uid)  # эволюции в Кодекс не пишутся (шаг 24)
+                self.particles.spawn_damage_text(
+                    self.player.x, self.player.y - 40, f"ЭВОЛЮЦИЯ: {chosen.name}", color=(255, 226, 110)
+                )
+                self.sound.play("combo_milestone")
+            else:
+                self.player.apply_upgrade(chosen.uid)
+                self.save.record_upgrade_taken(chosen.uid)  # накопитель Кодекса (C)
+                self._announce_synergies()
             self._finish_choice()
 
     def _announce_synergies(self) -> None:
@@ -866,8 +898,15 @@ class Game:
         if idx is None or idx >= len(self.upgrade_choices):
             self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "Наведите на карточку", color=(200, 200, 210))
             return
-        uid = self.upgrade_choices[idx].uid
+        card = self.upgrade_choices[idx]
+        uid = card.uid
         if self.player.upgrades.is_banished(uid):
+            return
+        if is_evolution(card):
+            # X на эволюции отключает рецепт до конца забега; токен исключения не тратится
+            self.player.upgrades.ban_recipe(uid)
+            self.sound.play("pickup")
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "РЕЦЕПТ ОТКЛЮЧЁН", color=(230, 110, 110))
             return
         if self.player.upgrades.banish(uid):
             self.sound.play("pickup")
@@ -880,7 +919,7 @@ class Game:
         assert self.player is not None
         self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
         if self.player.pending_level_ups > 0:
-            self.upgrade_choices = self.player.upgrades.get_choices(3)
+            self.upgrade_choices = self._build_choices()
             self._mark_upgrades_seen()
             if not self.upgrade_choices:
                 self.player.pending_level_ups = 0
@@ -1617,7 +1656,7 @@ class Game:
                 self.particles.spawn_damage_text(self.player.x, self.player.y - 40, f"+{collected_coins} монет", color=(255, 210, 80))
 
         if self.player.pending_level_ups > 0:
-            self.upgrade_choices = self.player.upgrades.get_choices(3)
+            self.upgrade_choices = self._build_choices()
             self._mark_upgrades_seen()
             if self.upgrade_choices:
                 self.sound.play("level_up")
