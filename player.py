@@ -30,6 +30,7 @@ MINIGUN_SPIN_DOWN_S = 0.35  # спад разгона минигана, как �
 # --- Магазин и активные способности (Q/E) ---
 TITAN_REDUCTION = [1.0, 0.75, 0.60, 0.50]   # входящий урон по рангу «Титановой кожи»
 TITAN_HP_PER_RANK = 50.0
+MEDKIT_HEAL_FRAC = 0.40                          # «Аптечка» из магазина: доля макс. HP
 HURT_FLASH_S = 0.18                               # окно «Ярости боли» после ранения (код: hurt_flash)
 DASH_CHARGES_MAX = 2
 ORBITAL_COOLDOWN = 30.0
@@ -97,6 +98,8 @@ class Player:
         self.dash_charges = 1
         self.max_dash_charges = 1
         self.dash_cd_timer = 0.0
+        self.medkits = 0           # аптечки из магазина (клавиша H), на весь забег
+        self.shield_charges = 0    # заряды «Щита» из магазина, на весь забег
 
         # --- урон/защита (из контрольного проекта) ---
         self.invuln_timer = 0.0    # неуязвимость (и на рывке)
@@ -150,6 +153,19 @@ class Player:
         elif uid == "double_dash":
             self.max_dash_charges = DASH_CHARGES_MAX
             self.dash_charges = min(self.max_dash_charges, self.dash_charges + 1)
+        elif uid == "medkit_pack":
+            self.medkits += 1
+        elif uid == "shield_pack":
+            self.shield_charges += 1
+        # reroll_pack учитывает Game (бюджет переброса вариантов на экране улучшений)
+
+    def use_medkit(self) -> bool:
+        """Клавиша H: аптечка из магазина, 40% макс. HP. Возвращает True, если аптечка потрачена."""
+        if self.medkits <= 0 or self.hp <= 0.0 or self.hp >= self.max_hp:
+            return False
+        self.medkits -= 1
+        self.heal(self.max_hp * MEDKIT_HEAL_FRAC)
+        return True
 
     def shop_damage_taken_mult(self) -> float:
         return TITAN_REDUCTION[min(3, self.shop_rank("titanium_skin"))]
@@ -185,6 +201,10 @@ class Player:
     def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0) -> bool:
         """Наносит урон игроку. Возвращает True, если урон прошёл."""
         if self.invuln_timer > 0.0:
+            return False
+        if self.shield_charges > 0 and amount > 0.0:
+            self.shield_charges -= 1          # «Щит»: один удар поглощён полностью
+            self.hurt_flash = HURT_FLASH_S
             return False
         dmg = amount * self.upgrades.damage_taken_mult() * self.shop_damage_taken_mult()
         self.hp = max(0.0, self.hp - dmg)

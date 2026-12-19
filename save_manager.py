@@ -31,8 +31,8 @@ TOTAL_LEVELS = 10          # число уровней в LEVELS
 MAX_DIFFICULTIES = 5       # верхняя граница расширяемого списка DIFFICULTIES
 STARS_SHOWN = 3            # сколько звёзд рисуется на карточке
 
-POINTS_PER_CLEAR = 2       # очки мастерства за прохождение уровня
-POINTS_PER_EXTRA_DIFF = 2  # +2 за каждую сложность выше I
+POINTS_PER_CLEAR = 6       # очки мастерства за прохождение уровня (Рядовой)
+POINTS_PER_EXTRA_DIFF = 3  # +3 за каждую сложность выше I
 DEFAULT_PLAYER_NAME = "Без имени"  # имя записи, если ввод пропущен (Esc)
 MAX_NAME_LEN = 12                   # максимум символов в имени игрока
 DEFAULT_MUSIC_VOLUME = 1.0         # громкость музыки по умолчанию (0..1): как до настроек
@@ -227,7 +227,7 @@ class SaveManager:
         return min(STARS_SHOWN, self.max_cleared_difficulty(level_idx))
 
     def points_for_clear(self, diff_idx: int) -> int:
-        """2 очка за уровень + 2 за каждую сложность выше I."""
+        """6 очков за уровень + 3 за каждую сложность выше I (Рядовой: 60 за кампанию)."""
         return POINTS_PER_CLEAR + POINTS_PER_EXTRA_DIFF * max(0, diff_idx)
 
     def register_clear(self, level_idx: int, diff_idx: int, score: int = 0) -> Tuple[int, bool, bool]:

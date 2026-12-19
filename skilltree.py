@@ -38,6 +38,8 @@ if TYPE_CHECKING:  # только для подсказок типов, без �
 
 ROOT_UID = "core"          # uid корневого узла-ядра
 MAX_RANK = 3               # верхняя граница рангов у любого узла
+# Цена следующего ранга по номеру ранга: ранг 1 — 1 очко, ранг 2 — 3, ранг 3 — 6 (нелинейно)
+RANK_COSTS = (1, 3, 6)
 PARENT_MIN_RANK = 1        # родитель должен быть куплен хотя бы на столько рангов
 
 BRANCH_ORDER: Tuple[str, ...] = ("attack", "survival", "mobility", "loot")
@@ -296,12 +298,12 @@ def status_text(save: "SaveManager", uid: str) -> str:
 
 
 def next_rank_cost(save: "SaveManager", uid: str) -> Optional[int]:
-    """Цена следующего ранга (1, 2, 3 очка). None, если узел уже куплен полностью."""
+    """Цена следующего ранга (RANK_COSTS). None, если узел уже куплен полностью."""
     node = _node(uid)
     rank = rank_of(save, uid)
     if rank >= node.max_rank:
         return None
-    return rank + 1
+    return RANK_COSTS[rank]
 
 
 def can_buy(save: "SaveManager", uid: str) -> bool:

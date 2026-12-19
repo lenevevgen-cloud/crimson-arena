@@ -29,6 +29,7 @@ from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import ELITE_AFFIX_COLORS, ELITE_AFFIX_XP_MULT, Monster, Pickup, burst_color, separate_monsters, roll_drops
 from shop import (
     GRENADE_BELT_RADIUS,
+    SHOP_POOL,
     ShopState,
     belt_damage,
     drone_damage,
@@ -817,6 +818,10 @@ class Game:
                         self.music.set_ducked(True)
                     elif pygame.K_1 <= ev.key <= pygame.K_9:
                         self.player.switch_weapon_slot(ev.key - pygame.K_1 + 1)
+                    elif ev.key == pygame.K_h:
+                        if self.player.use_medkit():
+                            self.sound.play("pickup")
+                            self.particles.spawn_damage_text(self.player.x, self.player.y, "+40% HP", color=(120, 250, 140))
                     elif ev.key == pygame.K_q:
                         self._cast_orbital()
                     elif ev.key == pygame.K_e:
@@ -895,7 +900,10 @@ class Game:
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     for idx, rect in enumerate(self.hud.shop_rects):
                         if rect.collidepoint(mouse_pos):
+                            bought_uid = SHOP_POOL[idx].uid
                             if self.shop.buy_index(idx) is not None:
+                                if bought_uid == "reroll_pack":
+                                    self.rerolls_left += 1
                                 self.sound.play("coin")
                                 self.particles.spawn_damage_text(self.player.x, self.player.y, "Куплено", color=(255, 210, 80))
                             break

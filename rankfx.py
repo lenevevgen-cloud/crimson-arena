@@ -193,8 +193,17 @@ SHOP_EFFECTS: dict = {
 }
 
 
+CONSUMABLE_TEXT = {
+    "reroll_pack": "+1 переброс улучшений (R)",
+    "medkit_pack": "аптечка: +40% HP (клавиша H)",
+    "shield_pack": "щит: поглотит 1 удар",
+}
+
+
 def shop_next_rank(uid: str, rank: int, max_rank: int) -> str:
     """Строка для карточки магазина: что даёт следующая покупка."""
+    if shop.SHOP_MAP[uid].consumable:
+        return f"Купить: {CONSUMABLE_TEXT[uid]}; куплено в забеге: {rank}"
     if rank >= max_rank:
         return "Ранг полностью куплен"
     parts = []

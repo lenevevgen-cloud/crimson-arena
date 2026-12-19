@@ -43,7 +43,7 @@ ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
 # Магазин: сетка 4 x 3, карточка 210 x 132 (как раньше), окно и нижняя полоса
 SHOP_CARD_W = 210
 SHOP_CARD_H = 132
-SHOP_COLS = 4
+SHOP_COLS = 5
 SHOP_GAP_X = 24
 SHOP_GAP_Y = 14
 SHOP_WIN_PAD_X = 24
@@ -457,6 +457,9 @@ class HUD:
         charges = f" x{player.dash_charges}" if player.max_dash_charges > 1 else ""
         dash_label = f"РЫВОК [Space]: ГОТОВ{charges}" if dash_ready else f"РЫВОК: {max(0.0, player.dash_cd_timer):.1f}с"
         surf.blit(self.font_xs.render(dash_label, True, dash_col), (26, 84))
+        if player.medkits > 0 or player.shield_charges > 0:
+            cons = f"[H] аптечка: {player.medkits}    щит: {player.shield_charges}"
+            surf.blit(self.font_xs.render(cons, True, (150, 235, 170)), (26, 102))
 
         # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
         if combo_count >= COMBO_HUD_MIN_KILLS:
@@ -936,7 +939,7 @@ class HUD:
         name_room = rect.w - 2 * pad - (26 if rank > 0 else 0)
         name_font = self.font_sm if self.font_sm.size(item.name)[0] <= name_room else self.font_xs
         surf.blit(name_font.render(item.name, True, name_col), (rect.x + pad, rect.y + 9))
-        if rank > 0:
+        if rank > 0 and not item.consumable:
             self._draw_owned_badge(surf, (rect.right - 18, rect.y + 18))
         pygame.draw.line(
             surf, (50, 52, 60) if locked else (74, 84, 106),
@@ -953,7 +956,7 @@ class HUD:
         if locked:
             req_name = SHOP_MAP[item.requires].name
             self._draw_wrapped_text(
-                surf, f"Требуется: {req_name}", rect.x + pad, rect.bottom - 30, rect.w - 2 * pad,
+                surf, f"Требуется: {req_name}", rect.x + pad, rect.bottom - 38, rect.w - 2 * pad,
                 (235, 130, 90), font=self.font_xs, line_h=13, max_lines=2,
             )
         elif maxed:
@@ -965,7 +968,8 @@ class HUD:
             surf.blit(self.font_sm.render(str(price), True, price_col), (rect.x + pad + 18, bottom - 2))
 
         if not locked:
-            rank_t = self.font_sm.render(f"ранг {rank}/{item.max_rank}", True, (170, 180, 200))  # sm: в 13 px слеш пропадает на тусклом фоне
+            label = f"куплено {rank}" if item.consumable else f"ранг {rank}/{item.max_rank}"
+            rank_t = self.font_sm.render(label, True, (170, 180, 200))  # sm: в 13 px слеш пропадает на тусклом фоне
             surf.blit(rank_t, (rect.right - pad - rank_t.get_width(), bottom + 2))
 
     def _draw_owned_badge(self, surf, center: Tuple[int, int]) -> None:
