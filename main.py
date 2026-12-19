@@ -31,6 +31,7 @@ from assets import (
     generate_all_assets,
     level_tileset,
 )
+import hud as hud_module
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
@@ -255,6 +256,7 @@ class Game:
         self.fullscreen = False  # Alt+Enter переключает режим
         self.clock = pygame.time.Clock()
         self.assets = generate_all_assets()
+        hud_module.preload_ui_sprites(self.assets)  # не генерировать набор заново в первом кадре магазина
         self.sound = SoundManager()
         self.music = music.MusicManager()
         self.particles = ParticleSystem()
