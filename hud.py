@@ -247,6 +247,7 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
 
 PANEL_INNER_W = 236  # внутренняя ширина правой панели HUD (260 минус отступы)
 PANEL_ROW_H = 24     # шаг строк правой панели (y = 22, 46, 70, 94)
+COMBO_HUD_MIN_KILLS = 3  # строка комбо показывается, начиная с трёх убийств подряд
 WAVE_COLOR = (150, 205, 255)
 FINAL_COLOR = (255, 150, 110)
 
@@ -349,6 +350,21 @@ class HUD:
         self._click_state: Dict[str, Tuple[bool, int]] = {}
         self._release_state: Dict[str, Tuple[bool, bool, int]] = {}  # (нажата, армирован, время)
 
+    def _draw_combo(self, surf: pygame.Surface, mult: float, decay: float, flash: float) -> None:
+        """Строка «КОМБО xN» и полоска затухания. На вехе x2/x3 показатель вспыхивает и увеличивается."""
+        color = (255, 214, 92) if flash <= 0.0 else (255, 255, 255)
+        txt = self.font_md.render(f"КОМБО x{mult:.2f}", True, color)
+        if flash > 0.0:
+            k = 1.0 + 0.35 * flash
+            txt = pygame.transform.smoothscale(txt, (int(txt.get_width() * k), int(txt.get_height() * k)))
+        surf.blit(txt, (18, 132))
+        # полоска затухания: доля оставшихся до сброса секунд
+        bar_w = 230
+        pygame.draw.rect(surf, (38, 32, 20), (18, 166, bar_w, 8), border_radius=3)
+        fill = int(bar_w * max(0.0, min(1.0, decay)))
+        if fill > 0:
+            pygame.draw.rect(surf, (255, 180, 60), (18, 166, fill, 8), border_radius=3)
+
     def _fit_line(self, text: str, color: Tuple[int, int, int], small_first: bool = False) -> pygame.Surface:
         """
         Строка правой панели, не шире PANEL_INNER_W: сначала крупный шрифт, потом мелкий,
@@ -374,8 +390,13 @@ class HUD:
         weapon_sprites: Dict[str, pygame.Surface],
         boss: Optional[Monster] = None,
         next_wave_in: Optional[float] = None,
+        combo_mult: float = 1.0,
+        combo_count: int = 0,
+        combo_decay: float = 0.0,
+        combo_flash: float = 0.0,
     ) -> None:
-        """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная)."""
+        """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная).
+        combo_* — комбо-множитель: множитель, число убийств, доля оставшегося времени (0..1), вспышка вехи (0..1)."""
         # --- Левый верхний угол: HP, XP, Рывок ---
         panel = pygame.Surface((290, 108), pygame.SRCALPHA)
         panel.fill((14, 16, 22, 185))
@@ -402,6 +423,10 @@ class HUD:
         charges = f" x{player.dash_charges}" if player.max_dash_charges > 1 else ""
         dash_label = f"РЫВОК [Space]: ГОТОВ{charges}" if dash_ready else f"РЫВОК: {max(0.0, player.dash_cd_timer):.1f}с"
         surf.blit(self.font_xs.render(dash_label, True, dash_col), (26, 84))
+
+        # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
+        if combo_count >= COMBO_HUD_MIN_KILLS:
+            self._draw_combo(surf, combo_mult, combo_decay, combo_flash)
 
         # --- Правый верхний угол: уровень, волна, счёт, монеты ---
         rpanel = pygame.Surface((260, 104), pygame.SRCALPHA)

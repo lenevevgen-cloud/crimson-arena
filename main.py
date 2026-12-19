@@ -43,6 +43,59 @@ FPS = 60
 CHEAT_COINS = 5000  # чит Alt+1: монеты в активном забеге
 HITSTOP_KILL_FRAMES = 3  # hit-stop при убийстве: мир замирает на 3 кадра (игрок и таймеры не замирают)
 
+# Комбо: каждые COMBO_STEP_KILLS убийств без перерыва дают +COMBO_STEP_BONUS к множителю очков,
+# кап COMBO_MAX_MULT; после COMBO_DECAY_S секунд без убийства комбо сбрасывается.
+COMBO_STEP_KILLS = 5
+COMBO_STEP_BONUS = 0.25
+COMBO_MAX_MULT = 3.0
+COMBO_DECAY_S = 3.0
+COMBO_MILESTONES = (2.0, 3.0)  # вехи, при которых вспыхивает показатель
+COMBO_FLASH_S = 0.6
+
+
+class ComboMeter:
+    """Счётчик комбо. Чистая логика без pygame — удобно проверять отдельно."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.count = 0          # убийств в текущем комбо
+        self.timer = 0.0        # секунд до сброса (полоска затухания = timer / COMBO_DECAY_S)
+        self.flash = 0.0        # секунд вспышки на вехе
+        self.mult = 1.0
+
+    def _mult_for(self, count: int) -> float:
+        return min(COMBO_MAX_MULT, 1.0 + COMBO_STEP_BONUS * (count // COMBO_STEP_KILLS))
+
+    def update(self, dt: float) -> None:
+        if self.count == 0:
+            return
+        self.flash = max(0.0, self.flash - dt)
+        self.timer -= dt
+        if self.timer <= 0.0:
+            self.reset()
+
+    def register_kill(self) -> Optional[float]:
+        """Учитывает убийство. Возвращает веху (2.0 или 3.0), если множитель только что её достиг."""
+        self.count += 1
+        self.timer = COMBO_DECAY_S
+        old = self.mult
+        self.mult = self._mult_for(self.count)
+        for milestone in COMBO_MILESTONES:
+            if old < milestone <= self.mult:
+                self.flash = COMBO_FLASH_S
+                return milestone
+        return None
+
+    @property
+    def decay_ratio(self) -> float:
+        return max(0.0, min(1.0, self.timer / COMBO_DECAY_S))
+
+    @property
+    def flash_ratio(self) -> float:
+        return max(0.0, min(1.0, self.flash / COMBO_FLASH_S))
+
 BOMBER_BLAST_RADIUS = 95.0
 BOMBER_BLAST_DAMAGE = 26.0
 BULLET_STEP_PX = 12.0
@@ -190,6 +243,7 @@ class Game:
         self.pending_record: Optional[Dict[str, int]] = None  # забег, ждущий записи в таблицу
         self.pending_victory = False     # чем закончится забег после записи
         self.hitstop_frames = 0          # оставшиеся кадры замирания мира после убийства
+        self.combo = ComboMeter()        # комбо-множитель очков (сбрасывается при старте уровня и забега)
         self.super_flash_timer = 0.0     # лёгкая вспышка экрана при активации супера
         self.super_flash_dur = 0.25
         self.super_flash_color = (255, 255, 255)
@@ -267,6 +321,7 @@ class Game:
         self.monsters.clear()
         self.player_bullets.clear()
         self.hitstop_frames = 0
+        self.combo.reset()
         self.super_flash_timer = 0.0
         self.enemy_bullets.clear()
         self.pickups.clear()
@@ -405,8 +460,14 @@ class Game:
     def _on_monster_killed(self, m: Monster) -> None:
         """Награда, дроп и вампиризм при смерти монстра."""
         assert self.player is not None
-        self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0))
+        milestone = self.combo.register_kill()
+        self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
+        if milestone is not None:
+            self.particles.spawn_damage_text(
+                m.x, m.y - 34, f"КОМБО x{milestone:.1f}!", color=(255, 210, 80)
+            )
+            self.particles.add_shake(4.0, 0.15)
         self.hitstop_frames = max(self.hitstop_frames, HITSTOP_KILL_FRAMES)
         self.particles.spawn_death_burst(m.x, m.y, burst_color(m.mtype))
         if m.mtype == "boss":
@@ -597,6 +658,7 @@ class Game:
         """Сбрасывает забег: уровень и монеты пропадают. В прогресс и рекорды ничего не пишется."""
         self.player = None
         self.level_rt = None
+        self.combo.reset()
         self.monsters = []
         self.player_bullets = []
         self.enemy_bullets = []
@@ -761,6 +823,7 @@ class Game:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
         self.super_flash_timer = max(0.0, self.super_flash_timer - dt)
+        self.combo.update(dt)
         keys = pygame.key.get_pressed()
         mx, my = pygame.mouse.get_pos()
         mouse_world = (mx + self.cam_x, my + self.cam_y)
@@ -1218,6 +1281,10 @@ class Game:
             self.assets["weapons"],
             boss_ref,
             next_wave_in=self.level_rt.next_wave_in,
+            combo_mult=self.combo.mult,
+            combo_count=self.combo.count,
+            combo_decay=self.combo.decay_ratio,
+            combo_flash=self.combo.flash_ratio,
         )
 
         if self.state == STATE_PAUSED:
