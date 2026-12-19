@@ -30,6 +30,11 @@ REMAINDERS = (0.05, 0.5, 3.0, 12.0, 25.0, 34.9)
 LIMIT = L.CLEAR_RELEASE_MAX + DT + 1e-9
 
 
+# Догоняющие волны (levels.CATCH_UP_SPEED) проверяются в tests/test_catchup.py. Здесь они выключены,
+# иначе волны выходят быстрее и цикл «зачистка на каждой таймерной волне» не успевает измерить выпуск.
+L.CATCH_UP_SPEED = 1.0
+
+
 def _level_clear_time(level_idx: int, remainder: float) -> list:
     """Прогоняет уровень по таймерным волнам; на каждой зачищает поле при заданном остатке таймера."""
     rt = L.LevelRuntime(level_idx)
