@@ -49,6 +49,22 @@ class MonsterSpec:
     push_force: float = 120.0
 
 
+# Цвет частиц смерти: средний оттенок спрайта каждого типа, осветлённый, чтобы читался на полу
+MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
+    "zombie": (117, 163, 103),
+    "sprinter": (180, 95, 82),
+    "tank": (141, 113, 160),
+    "spitter": (207, 233, 103),
+    "bomber": (255, 175, 91),
+    "boss": (194, 96, 94),
+}
+
+
+def burst_color(mtype: str) -> Tuple[int, int, int]:
+    """Цвет частиц смерти монстра данного типа."""
+    return MONSTER_BURST_COLORS.get(mtype, (200, 200, 200))
+
+
 MONSTER_SPECS: Dict[str, MonsterSpec] = {
     "zombie": MonsterSpec(
         mtype="zombie",
@@ -158,6 +174,10 @@ class Pickup:
         return ""
 
 
+# Вспышка монстра при уроне: ~3 кадра при 60 FPS. Замирает вместе с миром (hit-stop).
+HIT_FLASH_S = 0.045
+
+
 class Monster:
     """Экземпляр монстра на арене."""
 
@@ -191,6 +211,7 @@ class Monster:
         self.radius = self.spec.radius
         self.anim_timer = random.uniform(0.0, 1.0)
         self.hit_flash = 0.0
+        self.hit_flash_crit = False
         self.attack_cd = random.uniform(0.6, 1.6)
         self.zig_phase = random.uniform(0.0, math.tau)
 
@@ -222,10 +243,11 @@ class Monster:
             duration *= 0.5  # босс сопротивляется заморозке вдвое сильнее
         self.slow_timer = max(self.slow_timer, duration)
 
-    def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0) -> bool:
-        """Наносит урон монстру. Возвращает True, если монстр погиб."""
+    def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0, is_crit: bool = False) -> bool:
+        """Наносит урон монстру. Возвращает True, если монстр погиб. Крит — красная вспышка, обычный — белая."""
         self.hp -= amount
-        self.hit_flash = 0.10
+        self.hit_flash = HIT_FLASH_S
+        self.hit_flash_crit = is_crit
         resist = 1.0 - self.spec.knockback_resist
         self.kvx += kx * resist
         self.kvy += ky * resist
@@ -499,8 +521,11 @@ class Monster:
             else:
                 frame = frames[int(self.anim_timer) % len(frames)]
             if self.hit_flash > 0.0:
+                # BLEND_RGB_ADD меняет только цвет пикселей спрайта; альфа фона не трогаем,
+                # иначе прозрачный фон становится серым квадратом вокруг монстра
                 flash_surf = frame.copy()
-                flash_surf.fill((255, 255, 255, 160), special_flags=pygame.BLEND_RGBA_ADD)
+                tint = (170, 25, 25) if self.hit_flash_crit else (255, 255, 255)
+                flash_surf.fill(tint, special_flags=pygame.BLEND_RGB_ADD)
                 frame = flash_surf
             rect = frame.get_rect(center=(sx, sy))
             surf.blit(frame, rect)
