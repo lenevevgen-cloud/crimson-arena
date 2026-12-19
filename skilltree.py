@@ -117,7 +117,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="atk_caliber", name="Калибр", branch="attack",
         description="+5% урона оружия за ранг.",
-        max_rank=3, parent_uid=ROOT_UID, x=0, y=-1,
+        max_rank=2, parent_uid=ROOT_UID, x=0, y=-1,
         effects=(SkillEffect("damage_mult", 0.05),),
     ),
     SkillNode(
@@ -149,7 +149,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="sur_fortress", name="Крепость", branch="survival",
         description="+10 к максимальному HP за ранг.",
-        max_rank=3, parent_uid=ROOT_UID, x=-1, y=0,
+        max_rank=2, parent_uid=ROOT_UID, x=-1, y=0,
         effects=(SkillEffect("max_hp_add", 10.0),),
     ),
     SkillNode(
@@ -181,7 +181,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="mob_stride", name="Лёгкая походка", branch="mobility",
         description="+5% скорости передвижения за ранг.",
-        max_rank=3, parent_uid=ROOT_UID, x=0, y=1,
+        max_rank=2, parent_uid=ROOT_UID, x=0, y=1,
         effects=(SkillEffect("move_speed_mult", 0.05),),
     ),
     SkillNode(
@@ -213,7 +213,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
     SkillNode(
         uid="loot_hunter", name="Охотник за монетами", branch="loot",
         description="+15% получаемых монет за ранг.",
-        max_rank=3, parent_uid=ROOT_UID, x=1, y=0,
+        max_rank=2, parent_uid=ROOT_UID, x=1, y=0,
         effects=(SkillEffect("coin_mult", 0.15),),
     ),
     SkillNode(
