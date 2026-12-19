@@ -189,7 +189,7 @@ SHOP_EFFECTS: dict = {
     ],
     "ice_aura": [("замедление", lambda R: None if R == 0 else "30%")],
     "blood_harvest": [("HP за убийство", lambda R: None if R == 0 else f"+{4 * R}")],
-    "pain_fury": [("скорострельность после ранения", lambda R: None if R == 0 else f"+60% на {player_mod.HURT_FLASH_S:g} с")],
+    "pain_fury": [("скорострельность после ранения", lambda R: None if R == 0 else f"+60% на {player_mod.PAIN_FURY_S:g} с")],
 }
 
 

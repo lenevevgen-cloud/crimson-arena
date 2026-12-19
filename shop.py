@@ -103,7 +103,7 @@ SHOP_POOL: List[ShopUpgradeDef] = [
     ShopUpgradeDef("blood_harvest", "Кровавая жатва",
                    "+4 HP за каждое убийство за ранг.", 11),
     ShopUpgradeDef("pain_fury", "Ярость боли",
-                   "После ранения: +60% скорострельности на 0.18 с.", 13, max_rank=1,
+                   "После ранения: +60% скорострельности на 4 с.", 13, max_rank=1,
                    requires="blood_harvest"),
     # Расходники: покупаются без предела, эффект разовый, цена растёт на PRICE_PER_RANK за покупку
     ShopUpgradeDef("reroll_pack", "Переброс",
