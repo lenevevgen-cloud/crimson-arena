@@ -35,10 +35,10 @@ ELITE_SPEED_MULT = 1.2       # +20% скорости
 ELITE_WEAPON_DROP_CHANCE = 0.25  # гарантированный шанс оружия с элиты
 ELITE_COIN_MIN = 3           # гарантированные монеты с элиты
 ELITE_COIN_MAX = 6
-# Аффиксы элит (с уровня ELITE_MIN_LEVEL, не более ELITE_WAVE_CAP элит на волну, один аффикс на элиту)
+# Аффиксы элит (с уровня ELITE_MIN_LEVEL, не более ELITE_WAVE_CAP живых элит одной волны, один аффикс на элиту)
 ELITE_MIN_LEVEL = 3
-ELITE_SPAWN_CHANCE = 0.15      # бросок на спавн; с учётом капа живых элит даёт ~11–13% монстров волны
-ELITE_WAVE_CAP = 2
+ELITE_SPAWN_CHANCE = 0.14      # бросок на спавн; с капом 3 даёт 10–15% на уровнях 3, 6, 9 (замеры: L3 14.0, L6 13.1, L9 12.9, минимум 9.7 на L4)
+ELITE_WAVE_CAP = 3             # не более 3 живых элит одной волны одновременно
 ELITE_AFFIXES = ("fire", "ice", "armor", "dash")
 ELITE_AFFIX_NAMES = {"fire": "Пылающий", "ice": "Ледяной", "armor": "Броненосный", "dash": "Рывковый"}
 ELITE_AFFIX_COLORS = {
