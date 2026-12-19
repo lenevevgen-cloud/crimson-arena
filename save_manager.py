@@ -33,6 +33,8 @@ POINTS_PER_CLEAR = 2       # очки мастерства за прохожде
 POINTS_PER_EXTRA_DIFF = 2  # +2 за каждую сложность выше I
 DEFAULT_PLAYER_NAME = "Без имени"  # имя записи, если ввод пропущен (Esc)
 MAX_NAME_LEN = 12                   # максимум символов в имени игрока
+DEFAULT_MUSIC_VOLUME = 0.8         # громкость музыки по умолчанию (0..1)
+DEFAULT_SOUND_VOLUME = 1.0         # громкость звуков по умолчанию (0..1)
 
 
 def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None) -> int:
@@ -47,6 +49,15 @@ def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None)
     if hi is not None:
         result = min(hi, result)
     return result
+
+
+def _as_unit(value: object, default: float) -> float:
+    """Безопасно приводит значение из JSON к float в диапазоне [0.0, 1.0]."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    if value != value:  # NaN
+        return default
+    return max(0.0, min(1.0, float(value)))
 
 
 def is_name_char(ch: str) -> bool:
@@ -79,6 +90,7 @@ def _default_data() -> Dict[str, object]:
         "skill_tree": {},
         "best_score": 0,
         "player_name": "",
+        "settings": {"music_volume": DEFAULT_MUSIC_VOLUME, "sound_volume": DEFAULT_SOUND_VOLUME},
     }
 
 
@@ -94,6 +106,8 @@ class SaveManager:
         self.skill_tree: Dict[str, int] = {}   # uid -> ранг
         self.best_score = 0
         self.player_name = ""                 # последнее введённое имя
+        self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
+        self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
 
     # ------------------------------------------------------------------
@@ -134,6 +148,12 @@ class SaveManager:
         self.best_score = _as_int(data.get("best_score"), 0, 0)
         raw_name = data.get("player_name")
         self.player_name = clean_name(raw_name) if isinstance(raw_name, str) else ""
+        # Настройки: нет блока или битые поля — дефолты (старый progress.json совместим)
+        settings_raw = data.get("settings")
+        if not isinstance(settings_raw, dict):
+            settings_raw = {}
+        self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
+        self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
         # Согласованность: пройденный уровень открывает следующий
         for idx in self.cleared:
             self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
@@ -146,6 +166,7 @@ class SaveManager:
             "skill_tree": dict(sorted(self.skill_tree.items())),
             "best_score": self.best_score,
             "player_name": self.player_name,
+            "settings": {"music_volume": self.music_volume, "sound_volume": self.sound_volume},
         }
 
     def save(self) -> bool:
@@ -233,6 +254,12 @@ class SaveManager:
     def unlock_all_levels(self) -> bool:
         """Чит Alt+1: открывает все уровни и пишет progress.json через save(). False — ошибка записи."""
         self.unlocked_levels = self.total_levels
+        return self.save()
+
+    def set_volumes(self, music: float, sound: float) -> bool:
+        """Запоминает громкости (0..1) и пишет progress.json. False — ошибка записи."""
+        self.music_volume = _as_unit(music, DEFAULT_MUSIC_VOLUME)
+        self.sound_volume = _as_unit(sound, DEFAULT_SOUND_VOLUME)
         return self.save()
 
     def set_player_name(self, name: str) -> bool:
