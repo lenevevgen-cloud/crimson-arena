@@ -248,6 +248,48 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
 
+    def _draw_super_indicators(self, surf: pygame.Surface, player: Player, base_y: int) -> None:
+        """Индикаторы суперов Q/E над панелью оружия: иконка + круговая шкала кулдауна, как у РЫВКА.
+
+        Шкала заполняется от 0 (сразу после каста) до полной (готов). Готовая иконка золотая и пульсирует.
+        Показываются только купленные суперы.
+        """
+        items = []
+        if player.shop_rank("orbital_strike") > 0:
+            items.append(("orbital", "ОРБИТА [Q]", player.orbital_cd, player.orbital_cd_total))
+        if player.shop_rank("time_dilation") > 0:
+            items.append(("slowmo", "ЗАМЕДЛЕНИЕ [E]", player.slowmo_cd, player.slowmo_cd_total))
+        ticks = pygame.time.get_ticks()
+        for i, (kind, label, cd, total) in enumerate(items):
+            x = 26 + i * 230
+            ready = cd <= 0.0
+            frac = 1.0 if ready else max(0.0, min(1.0, 1.0 - cd / max(0.01, total)))
+            cx, cy, r = x + 16, base_y + 16, 14
+            gold = (255, 210, 80)
+            if ready:
+                pulse = 0.5 + 0.5 * math.sin(ticks / 1000.0 * 2.0 * math.pi * 1.6)
+                glow = pygame.Surface((2 * (r + 9), 2 * (r + 9)), pygame.SRCALPHA)
+                pygame.draw.circle(glow, (*gold, int(60 + 90 * pulse)), (r + 9, r + 9), int(r + 4 + 3 * pulse))
+                surf.blit(glow, (cx - r - 9, cy - r - 9))
+            pygame.draw.circle(surf, (14, 16, 22), (cx, cy), r)
+            pygame.draw.circle(surf, (50, 56, 70), (cx, cy), r, 3)               # трек шкалы
+            if frac > 0.0:
+                ring_col = gold if ready else (100, 235, 200)
+                rect = pygame.Rect(cx - r, cy - r, 2 * r, 2 * r)
+                # дуга по часовой стрелке от верхней точки
+                pygame.draw.arc(surf, ring_col, rect, math.pi / 2 - 2 * math.pi * frac, math.pi / 2, 3)
+            icon_col = gold if ready else (170, 180, 200)
+            if kind == "orbital":                                                # луч с прицелом
+                pygame.draw.line(surf, icon_col, (cx, cy - 8), (cx, cy + 4), 2)
+                pygame.draw.circle(surf, icon_col, (cx, cy + 6), 2)
+            else:                                                                # часы
+                pygame.draw.circle(surf, icon_col, (cx, cy), 7, 1)
+                pygame.draw.line(surf, icon_col, (cx, cy), (cx, cy - 5), 1)
+                pygame.draw.line(surf, icon_col, (cx, cy), (cx + 4, cy + 1), 1)
+            status = f"{label}: ГОТОВ" if ready else f"{label}: {max(0.0, cd):.1f}с"
+            col = gold if ready else (130, 140, 160)
+            surf.blit(self.font_xs.render(status, True, col), (x + 38, base_y + 9))
+
     def __init__(self, screen_w: int, screen_h: int) -> None:
         self.w = screen_w
         self.h = screen_h
@@ -361,6 +403,8 @@ class HUD:
             pygame.draw.rect(surf, spin_col, (bar_x, bar_y, int(bar_w * spin), 8), border_radius=3)
             label = "МИНИГАН: ПОЛНЫЙ РАЗГОН" if spin >= 0.99 else f"РАЗГОН: {int(spin * 100)}%"
             surf.blit(self.font_xs.render(label, True, spin_col), (bar_x, bar_y - 15))
+
+        self._draw_super_indicators(surf, player, sy0 - 58)
 
         for idx, wid in enumerate(WEAPON_ORDER):
             spec = WEAPONS[wid]

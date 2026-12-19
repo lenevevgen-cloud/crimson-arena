@@ -89,6 +89,8 @@ class Player:
         self.slowmo_timer = 0.0
         self.slowmo_cd = 0.0
         self.orbital_cd = 0.0
+        self.orbital_cd_total = 0.0  # полный кулдаун последнего каста (для шкалы HUD)
+        self.slowmo_cd_total = 0.0
 
         # --- магазин ---
         self.shop_ranks: Dict[str, int] = {}
@@ -435,6 +437,7 @@ class Player:
             return False
         rank = self.shop_rank("orbital_strike")
         self.orbital_cd = ORBITAL_COOLDOWN * max(0.7, 1.0 - (rank - 1) * 0.08)
+        self.orbital_cd_total = self.orbital_cd
         return True
 
     def cast_slowmo(self) -> bool:
@@ -442,6 +445,7 @@ class Player:
             return False
         rank = self.shop_rank("time_dilation")
         self.slowmo_cd = TIME_DILATION_COOLDOWN * max(0.72, 1.0 - (rank - 1) * 0.08)
+        self.slowmo_cd_total = self.slowmo_cd
         self.slowmo_timer = SLOWMO_DURATION + (rank - 1) * 0.35
         return True
 
