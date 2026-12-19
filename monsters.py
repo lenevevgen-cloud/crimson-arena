@@ -878,7 +878,7 @@ class Monster:
                     self.affix_dash_timer = ELITE_DASH_TIME
                     self.affix_dash_dir = (nx, ny)
 
-        # Обход препятствия вбок, пока монстр застрял (не для босса и не на контакте с игроком)
+        # Обход препятствия вбок, пока монстр застрял (в том числе босс; не на контакте с игроком)
         if self.detour_t > 0.0:
             self.detour_t -= dt
             # перпендикуляр к направлению на игрока с учётом стороны обхода, плюс немного вперёд
@@ -925,7 +925,7 @@ class Monster:
                 self.y += (oy / d) * push
 
         # Упор: монстр хотел пройти заметный путь, а прошёл почти ноль — он застрял за препятствием
-        if self.mtype != "boss" and dist > UNSTICK_MIN_DIST:
+        if dist > UNSTICK_MIN_DIST:
             progress = (self.x - start_x) * nx + (self.y - start_y) * ny  # фактический прогресс к игроку
             if intended > 0.5 and progress < 0.3 * intended:
                 self.stuck_t += dt
