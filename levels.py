@@ -158,6 +158,132 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 8, "sprinter": 8, "spitter": 4}, 0.55, has_boss=True),
         ],
     ),
+    LevelDef(
+        level_num=6,
+        name="Уровень 6: Лаборатория",
+        subtitle="Плотные волны и Танки",
+        arena_w=1900,
+        arena_h=1350,
+        hp_scale=1.68,
+        speed_scale=1.16,
+        obstacles=[
+            ObstacleDef(420, 340, "pillar"),
+            ObstacleDef(1416, 340, "pillar"),
+            ObstacleDef(420, 946, "pillar"),
+            ObstacleDef(1416, 946, "pillar"),
+            ObstacleDef(918, 300, "pillar"),
+            ObstacleDef(918, 986, "pillar"),
+            ObstacleDef(640, 650, "crate"),
+            ObstacleDef(1212, 650, "crate"),
+        ],
+        waves=[
+            WaveDef({"zombie": 6, "sprinter": 3}, 0.60),
+            WaveDef({"zombie": 6, "sprinter": 4, "spitter": 2}, 0.55),
+            WaveDef({"zombie": 6, "sprinter": 5, "spitter": 4, "tank": 3}, 0.50),
+            WaveDef({"sprinter": 4, "spitter": 4, "bomber": 4, "tank": 4}, 0.46),
+        ],
+    ),
+    LevelDef(
+        level_num=7,
+        name="Уровень 7: Затопленный док",
+        subtitle="Бомберы в узких проходах",
+        arena_w=2000,
+        arena_h=1400,
+        hp_scale=1.80,
+        speed_scale=1.18,
+        obstacles=[
+            ObstacleDef(460, 360, "pillar"),
+            ObstacleDef(1476, 360, "pillar"),
+            ObstacleDef(460, 976, "pillar"),
+            ObstacleDef(1476, 976, "pillar"),
+            ObstacleDef(968, 300, "pillar"),
+            ObstacleDef(968, 1036, "pillar"),
+            ObstacleDef(640, 676, "crate"),
+            ObstacleDef(1312, 676, "crate"),
+        ],
+        waves=[
+            WaveDef({"zombie": 6, "sprinter": 5, "spitter": 3}, 0.44),
+            WaveDef({"zombie": 6, "sprinter": 6, "bomber": 3}, 0.41),
+            WaveDef({"zombie": 5, "sprinter": 6, "spitter": 4, "tank": 3}, 0.38),
+            WaveDef({"sprinter": 5, "spitter": 4, "bomber": 4, "tank": 3}, 0.36),
+        ],
+    ),
+    LevelDef(
+        level_num=8,
+        name="Уровень 8: Пустошь",
+        subtitle="Открытое пространство, много Спринтеров",
+        arena_w=2100,
+        arena_h=1450,
+        hp_scale=1.95,
+        speed_scale=1.20,
+        obstacles=[
+            ObstacleDef(500, 380, "pillar"),
+            ObstacleDef(1536, 380, "pillar"),
+            ObstacleDef(500, 1006, "pillar"),
+            ObstacleDef(1536, 1006, "pillar"),
+            ObstacleDef(700, 700, "crate"),
+            ObstacleDef(1352, 700, "crate"),
+            ObstacleDef(1026, 300, "crate"),
+            ObstacleDef(1026, 1102, "crate"),
+        ],
+        waves=[
+            WaveDef({"zombie": 7, "sprinter": 6, "spitter": 4}, 0.34),
+            WaveDef({"zombie": 6, "sprinter": 7, "bomber": 4}, 0.32),
+            WaveDef({"zombie": 6, "sprinter": 6, "spitter": 5, "tank": 4}, 0.30),
+            WaveDef({"sprinter": 6, "spitter": 5, "bomber": 3, "tank": 3}, 0.29),
+        ],
+    ),
+    LevelDef(
+        level_num=9,
+        name="Уровень 9: Криптохрам",
+        subtitle="Тьма и множество Плевунов",
+        arena_w=2100,
+        arena_h=1500,
+        hp_scale=2.10,
+        speed_scale=1.22,
+        obstacles=[
+            ObstacleDef(480, 400, "pillar"),
+            ObstacleDef(1556, 400, "pillar"),
+            ObstacleDef(480, 1036, "pillar"),
+            ObstacleDef(1556, 1036, "pillar"),
+            ObstacleDef(1018, 300, "pillar"),
+            ObstacleDef(1018, 1136, "pillar"),
+            ObstacleDef(760, 726, "crate"),
+            ObstacleDef(1292, 726, "crate"),
+        ],
+        waves=[
+            WaveDef({"zombie": 7, "sprinter": 6, "spitter": 4}, 0.31),
+            WaveDef({"zombie": 6, "sprinter": 6, "bomber": 4}, 0.29),
+            WaveDef({"zombie": 6, "sprinter": 7, "spitter": 4, "tank": 3}, 0.28),
+            WaveDef({"sprinter": 6, "spitter": 5, "bomber": 4, "tank": 3}, 0.27),
+            WaveDef({"zombie": 5, "sprinter": 4, "spitter": 3}, 0.26),
+        ],
+    ),
+    LevelDef(
+        level_num=10,
+        name="Уровень 10: Тронный зал Владыки",
+        subtitle="Босс и его эскорт",
+        arena_w=2200,
+        arena_h=1500,
+        hp_scale=2.30,
+        speed_scale=1.25,
+        obstacles=[
+            ObstacleDef(520, 400, "pillar"),
+            ObstacleDef(1616, 400, "pillar"),
+            ObstacleDef(520, 1036, "pillar"),
+            ObstacleDef(1616, 1036, "pillar"),
+            ObstacleDef(1068, 300, "pillar"),
+            ObstacleDef(1068, 1136, "pillar"),
+            ObstacleDef(800, 726, "crate"),
+            ObstacleDef(1352, 726, "crate"),
+        ],
+        waves=[
+            WaveDef({"zombie": 9, "sprinter": 8, "spitter": 5}, 0.30),
+            WaveDef({"zombie": 8, "sprinter": 8, "bomber": 5}, 0.28),
+            WaveDef({"zombie": 7, "sprinter": 9, "spitter": 5, "tank": 4}, 0.27),
+            WaveDef({"zombie": 8, "sprinter": 8, "spitter": 4}, 0.26, has_boss=True),
+        ],
+    ),
 ]
 
 
@@ -271,3 +397,23 @@ class LevelRuntime:
             else:
                 return True, boss_just_spawned
         return False, boss_just_spawned
+
+
+MAX_DIFFICULTIES = 5  # расширяемый список, сейчас 3
+
+
+@dataclass(frozen=True)
+class DiffDef:
+    idx: int
+    name: str
+    hp_mult: float
+    speed_mult: float
+    spawn_mult: float
+    reward_mult: float
+
+
+DIFFICULTIES: List[DiffDef] = [
+    DiffDef(0, "Рядовой", 1.0, 1.0, 1.0, 1.0),
+    DiffDef(1, "Ветеран", 1.35, 1.10, 1.25, 1.30),
+    DiffDef(2, "Кошмар", 1.80, 1.20, 1.50, 1.70),
+]
