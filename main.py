@@ -22,6 +22,7 @@ from typing import Dict, List, Optional, Tuple
 import pygame
 
 import skilltree
+from appdir import data_path
 from assets import FLOOR_CLEAN_VARIANTS, FLOOR_VARIANTS, fire_puddle_surface, generate_all_assets, level_tileset
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
@@ -107,7 +108,7 @@ class ComboMeter:
 BOMBER_BLAST_RADIUS = 95.0
 BOMBER_BLAST_DAMAGE = 26.0
 BULLET_STEP_PX = 12.0
-BEST_FILE = "best_score.txt"
+BEST_FILE = data_path("best_score.txt")
 
 # Магазинные константы (дублируются из shop.py ради читаемости)
 GRENADE_BELT_INTERVAL = 4.0

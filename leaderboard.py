@@ -10,9 +10,10 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import List
 
+from appdir import data_path
 from save_manager import DEFAULT_PLAYER_NAME, sanitize_name
 
-LEADERBOARD_FILE = "leaderboard.txt"
+LEADERBOARD_FILE = data_path("leaderboard.txt")
 MAX_ENTRIES = 10
 
 

@@ -27,7 +27,9 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
 
-ASSETS_DIR = "assets"
+from appdir import data_path
+
+ASSETS_DIR = data_path("assets")
 
 # ---------------------------------------------------------------------------
 # Палитра
@@ -1503,7 +1505,10 @@ def _generate_shop_frame() -> pygame.Surface:
 
 def generate_all_assets() -> Dict[str, object]:
     """Генерирует все спрайты, сохраняет их в assets/ и возвращает словарь."""
-    os.makedirs(ASSETS_DIR, exist_ok=True)
+    try:
+        os.makedirs(ASSETS_DIR, exist_ok=True)
+    except OSError:
+        pass  # кеш PNG не нужен для работы: без папки файлы просто не пишутся
     decor = _generate_decor()
     default_tiles = _generate_tiles_and_obstacles(decor)
     theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}

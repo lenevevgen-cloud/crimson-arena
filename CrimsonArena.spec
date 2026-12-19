@@ -1,11 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import os
+
+import pygame  # только чтобы найти папку пакета pygame
+
+# Запасной шрифт pygame: SysFont("arial") без Arial берёт pygame/freesansbold.ttf. PyInstaller
+# его не собирает сам, без этого файла HUD упадёт на старте сборки.
+PYGAME_FONT = os.path.join(os.path.dirname(os.path.abspath(pygame.__file__)), 'freesansbold.ttf')
+
 
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[(PYGAME_FONT, 'pygame')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
