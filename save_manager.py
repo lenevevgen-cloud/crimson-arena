@@ -15,6 +15,11 @@
   "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
 }
 
+Версия (шаг 23 A): поле "version" — текущая PROGRESS_VERSION. Файл без поля — версия 0
+(старый формат): миграция заполняет отсутствующие поля дефолтами, существующие не трогает.
+Файл новее текущей версии загружается как есть, с предупреждением в лог.
+Сохранение всегда пишет текущую версию.
+
 Отсутствующий или битый файл переживается так же, как BEST_FILE в main.py:
 молча берутся значения по умолчанию, игра не падает.
 Запись атомарная (временный файл + os.replace), чтобы обрыв записи не
@@ -23,6 +28,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 from typing import Dict, Tuple
@@ -103,6 +109,10 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
+PROGRESS_VERSION = 1          # текущая версия формата progress.json (шаг 23 A)
+_log = logging.getLogger("crimson_arena.save")
+
+
 def _default_data() -> Dict[str, object]:
     return {
         "unlocked_levels": 1,
@@ -111,8 +121,39 @@ def _default_data() -> Dict[str, object]:
         "skill_tree": {},
         "best_score": 0,
         "player_name": "",
-        "settings": {"music_volume": DEFAULT_MUSIC_VOLUME, "sound_volume": DEFAULT_SOUND_VOLUME},
+        "weapons_unlocked": [],
+        "last_class": "rifleman",
+        "bosses_defeated": [],
+        "settings": {
+            "music_volume": DEFAULT_MUSIC_VOLUME,
+            "sound_volume": DEFAULT_SOUND_VOLUME,
+            "all_weapons_open": False,
+        },
     }
+
+
+def _file_version(raw: Dict[str, object]) -> int:
+    """Версия из файла; поля нет или она не число — 0 (старый формат)."""
+    v = raw.get("version")
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+
+
+def _migrate(raw: Dict[str, object]) -> Dict[str, object]:
+    """Приводит словарь файла к текущей версии. Существующие значения не меняются:
+    миграция только добавляет отсутствующие поля дефолтами."""
+    version = _file_version(raw)
+    data = dict(raw)
+    if version > PROGRESS_VERSION:
+        _log.warning(
+            "progress.json: версия %s новее поддерживаемой (%s); загружено как есть",
+            version, PROGRESS_VERSION,
+        )
+    if version < 1:
+        # v0 -> v1: старый формат без version и без полей, появившихся позже
+        for key, default in _default_data().items():
+            data.setdefault(key, default)
+    data["version"] = version
+    return data
 
 
 class SaveManager:
@@ -146,10 +187,9 @@ class SaveManager:
                 raw = json.load(f)
         except (OSError, ValueError):
             raw = None
-        data = _default_data()
-        if isinstance(raw, dict):
-            data.update(raw)
-        self._apply(data)
+        if not isinstance(raw, dict):
+            raw = {}
+        self._apply(_migrate(raw))
 
     def _apply(self, data: Dict[str, object]) -> None:
         """Валидирует и применяет словарь (защита от ручной правки файла)."""
@@ -211,6 +251,7 @@ class SaveManager:
             "best_score": self.best_score,
             "player_name": self.player_name,
             "weapons_unlocked": sorted(self.weapons_unlocked),
+            "version": PROGRESS_VERSION,
             "last_class": self.last_class,
             "bosses_defeated": sorted(self.bosses_defeated),
             "settings": {
