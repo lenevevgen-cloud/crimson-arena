@@ -132,6 +132,7 @@ class HUD:
         self.level_diff_rects: List[Tuple[pygame.Rect, int, int]] = []  # (кнопка, level_idx, diff_idx)
         self._skill_selected: Optional[str] = None
         self._click_state: Dict[str, Tuple[bool, int]] = {}
+        self._release_state: Dict[str, Tuple[bool, bool, int]] = {}  # (нажата, армирован, время)
 
     def draw_hud(
         self,
@@ -520,6 +521,30 @@ class HUD:
             return False
         return pressed and not prev[0]
 
+    def _poll_release(self, key: str) -> bool:
+        """
+        Клик = отпускание ЛКМ после нажатия, начатого уже на этом экране.
+        True только в кадре отпускания. Так клик, который меняет состояние в main
+        (выбор уровня), заканчивается до того, как кнопка перестанет быть нажатой,
+        и не доходит до стрельбы в первом кадре арены.
+        Кнопка, уже зажатая при входе на экран (клик по меню), не засчитывается.
+        """
+        pressed = bool(pygame.mouse.get_pressed(num_buttons=3)[0])
+        now = pygame.time.get_ticks()
+        prev = self._release_state.get(key)
+        if prev is None or now - prev[2] > 200:
+            # Первый кадр после входа на экран: состояние кнопки запоминаем, нажатие не армируем
+            was_pressed, armed = pressed, False
+        else:
+            was_pressed, armed = prev[0], prev[1]
+        if pressed and not was_pressed:
+            armed = True
+        clicked = (not pressed) and was_pressed and armed
+        if clicked:
+            armed = False
+        self._release_state[key] = (pressed, armed, now)
+        return clicked
+
     def _skill_center(self, node: skilltree.SkillNode) -> Tuple[int, int]:
         return (SKILL_CX + node.x * SKILL_CELL_X, SKILL_CY + node.y * SKILL_CELL_Y)
 
@@ -775,9 +800,13 @@ class HUD:
 
         title = self.font_lg.render("ВЫБОР УРОВНЯ", True, (255, 215, 90))
         surf.blit(title, (self.w // 2 - title.get_width() // 2, 12))
+        # Подсказка только пока есть закрытые уровни
+        if any(not save.is_level_unlocked(i) for i in range(len(LEVELS))):
+            hint = self.font_sm.render("Пройди уровень, чтобы открыть следующий", True, (170, 180, 200))
+            surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 72))
 
         self._build_level_layout()
-        clicked = self._level_pair_at(save, mouse) if self._poll_click("level_select") else None
+        clicked = self._level_pair_at(save, mouse) if self._poll_release("level_select") else None
         highlight = hover if hover is not None else self._level_pair_at(save, mouse)
         hovered_card = self._level_card_at(mouse)
 
