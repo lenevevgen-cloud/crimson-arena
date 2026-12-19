@@ -109,7 +109,7 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 2          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C)
+PROGRESS_VERSION = 3          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -128,6 +128,7 @@ def _default_data() -> Dict[str, object]:
         "codex_upgrades": [],
         "codex_shop": [],
         "codex_skills": [],
+        "codex_monsters": [],   # бестиарий (D): типы монстров и боссы (boss:N), убитые хоть раз
         "settings": {
             "music_volume": DEFAULT_MUSIC_VOLUME,
             "sound_volume": DEFAULT_SOUND_VOLUME,
@@ -187,6 +188,7 @@ class SaveManager:
         self.codex_upgrades: set = set()      # uid улучшений из пула, полученных хоть раз (Кодекс, C)
         self.codex_shop: set = set()          # uid товаров магазина, купленных хоть раз (Кодекс, C)
         self.codex_skills: set = set()        # uid узлов дерева, купленных хоть раз (Кодекс, C)
+        self.codex_monsters: set = set()      # ключи бестиария, убитые хоть раз: "zombie", "boss:6" (D)
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -254,6 +256,7 @@ class SaveManager:
         self.codex_upgrades = _str_set(data.get("codex_upgrades"))
         self.codex_shop = _str_set(data.get("codex_shop"))
         self.codex_skills = _str_set(data.get("codex_skills"))
+        self.codex_monsters = _str_set(data.get("codex_monsters"))
         lc = data.get("last_class")
         self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
         # Согласованность: пройденный уровень открывает следующий
@@ -275,6 +278,7 @@ class SaveManager:
             "codex_upgrades": sorted(self.codex_upgrades),
             "codex_shop": sorted(self.codex_shop),
             "codex_skills": sorted(self.codex_skills),
+            "codex_monsters": sorted(self.codex_monsters),
             "settings": {
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
@@ -471,6 +475,10 @@ class SaveManager:
 
     def record_shop_bought(self, uid: str) -> bool:
         return self._record_codex(self.codex_shop, uid)
+
+    def record_monster_killed(self, key: str) -> bool:
+        """Бестиарий (D): ключ типа («zombie») или босса («boss:6»); пишется при первом убийстве."""
+        return self._record_codex(self.codex_monsters, key)
 
     def reset_skills_refund(self, costs_spent: int) -> None:
         """Служебный сброс дерева с возвратом очков (в игре не используется, нужен для отладки)."""

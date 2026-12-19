@@ -13,6 +13,8 @@ import pygame
 import assets
 import rankfx
 import skilltree
+import bestiary
+from bestiary import KIND_BOSS, KIND_MONSTER, MET, MET_LABEL, UNKNOWN_TEXT, UNMET_LABEL, format_levels
 from codex import (
     KIND_SKILL,
     KIND_UPGRADE,
@@ -24,7 +26,7 @@ from codex import (
     upgrade_tab_sections,
 )
 from levels import DIFFICULTIES, LEVELS
-from monsters import Monster
+from monsters import Monster, _hue_shifted
 from player import CHARACTER_CLASSES, CLASS_ORDER, Player
 from upgrades import SYNERGIES_BY_UPGRADE, UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
@@ -44,6 +46,9 @@ CODEX_TABS = ("Оружие и классы", "Улучшения", "Бести�
 # сетка вкладки «Улучшения» (шаг 23 C)
 CODEX_CARD_W, CODEX_CARD_H, CODEX_COLS, CODEX_GAP = 262, 112, 4, 10
 CODEX_HEAD_H = 30
+# сетка «Бестиария»: две колонки широких карточек (шаг 23 D)
+BEST_COLS, BEST_CARD_W, BEST_CARD_H = 2, 536, 96
+BEST_SPRITE = 60
 SKILL_NODE_H = 56
 SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
 
@@ -397,6 +402,8 @@ class HUD:
         self.codex_scroll_max = 0                      # предел прокрутки вкладки «Улучшения» (пересчитывает draw)
         self._codex_badges: Dict[tuple, pygame.Surface] = {}
         self._codex_silhouettes: Dict[str, pygame.Surface] = {}
+        self._bestiary_sprites: Dict[str, pygame.Surface] = {}
+        self._bestiary_silhouettes: Dict[str, pygame.Surface] = {}
         self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 300), 48)
         self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В ГЛАВНОЕ МЕНЮ", 300), 48)
         self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
@@ -1470,6 +1477,7 @@ class HUD:
         run_seen_shop=(),
         icons: "Dict[str, pygame.Surface] | None" = None,
         scroll: int = 0,
+        monster_sprites: "Dict | None" = None,
     ) -> None:
         """Экран «Кодекс»: вкладки сверху, панель содержимого, «Назад» внизу (Esc — в меню из любой вкладки)."""
         mouse = pygame.mouse.get_pos()
@@ -1493,7 +1501,8 @@ class HUD:
         panel_surf.fill((10, 12, 18, 170))
         surf.blit(panel_surf, panel.topleft)
         pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
-        self.draw_codex_body(surf, save, tab, panel, run_seen_upgrades, run_seen_shop, icons or {}, scroll)
+        self.draw_codex_body(surf, save, tab, panel, run_seen_upgrades, run_seen_shop, icons or {}, scroll,
+                             monster_sprites or {})
 
         self.codex_back_rect.center = (self.w // 2, self.h - 50)
         self._draw_button(surf, self.codex_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78))
@@ -1508,8 +1517,12 @@ class HUD:
         run_seen_shop=(),
         icons: "Dict[str, pygame.Surface]" = None,
         scroll: int = 0,
+        monster_sprites: "Dict | None" = None,
     ) -> None:
-        """Содержимое вкладки в панели. Вкладки 0 и 2 — заголовок (наполняются в коммитах E и D)."""
+        """Содержимое вкладки в панели. Вкладка 0 («Оружие и классы») — заголовок до коммита E."""
+        if tab == 2:
+            self._draw_codex_bestiary(surf, save, panel, monster_sprites or {}, scroll)
+            return
         if tab != 1:
             head = self.font_md.render(CODEX_TABS[tab], True, (235, 240, 250))
             surf.blit(head, (panel.centerx - head.get_width() // 2, panel.y + 20))
@@ -1589,43 +1602,132 @@ class HUD:
             (130, 230, 255) if known else (120, 126, 140), font=self.font_xs, line_h=13, max_lines=2,
         )
 
-    def _draw_codex_upgrades(self, surf, save, panel, run_seen_upgrades, run_seen_shop, icons, scroll) -> None:
-        sections = upgrade_tab_sections(save, run_seen_upgrades, run_seen_shop)
+    def _draw_codex_grid(self, surf, panel, sections, scroll, paint, cols, card_w, card_h) -> None:
+        """Сетка разделов с прокруткой и отсечением по панели.
+        sections — [(заголовок раздела, [элементы])]; paint(surf, rect, элемент) рисует карточку."""
         area = pygame.Rect(panel.x + 12, panel.y + 12, panel.w - 24, panel.h - 24)
-        grid_w = CODEX_COLS * CODEX_CARD_W + (CODEX_COLS - 1) * CODEX_GAP
+        grid_w = cols * card_w + (cols - 1) * CODEX_GAP
         x0 = area.x + (area.w - grid_w) // 2
 
-        # раскладка: заголовки разделов и ряды карточек в координатах области (до прокрутки)
-        layout = []
+        layout = []   # (вид, y в координатах содержимого, данные)
         y = 0
-        for title, entries in sections:
-            open_n = count_open(entries)
-            met_n = sum(1 for e in entries if e.status != STATUS_UNKNOWN)
-            layout.append(("head", y, f"{title}: открыто {open_n} из {len(entries)}, встречено {met_n}"))
+        for title, items in sections:
+            layout.append(("head", y, title))
             y += CODEX_HEAD_H
-            for i in range(0, len(entries), CODEX_COLS):
-                layout.append(("row", y, entries[i:i + CODEX_COLS]))
-                y += CODEX_CARD_H + CODEX_GAP
+            for i in range(0, len(items), cols):
+                layout.append(("row", y, items[i:i + cols]))
+                y += card_h + CODEX_GAP
             y += 8
-        total_h = y
-        self.codex_scroll_max = max(0, total_h - area.h)
+        self.codex_scroll_max = max(0, y - area.h)
         off = max(0, min(scroll, self.codex_scroll_max))
 
         clip_prev = surf.get_clip()
         surf.set_clip(area)
         for kind, ry, payload in layout:
             top = area.y + ry - off
-            if top > area.bottom or top + CODEX_CARD_H < area.y:
+            if top > area.bottom or top + card_h < area.y:
                 continue  # вне области: не рисуем
             if kind == "head":
                 head = self.font_sm.render(payload, True, (255, 215, 90))
                 surf.blit(head, (x0, top + 6))
                 pygame.draw.line(surf, (60, 70, 92), (x0, top + CODEX_HEAD_H - 4), (x0 + grid_w, top + CODEX_HEAD_H - 4))
             else:
-                for col, entry in enumerate(payload):
-                    rect = pygame.Rect(x0 + col * (CODEX_CARD_W + CODEX_GAP), top, CODEX_CARD_W, CODEX_CARD_H)
-                    self._paint_codex_card(surf, rect, entry, self._codex_icon(entry, icons))
+                for col, item in enumerate(payload):
+                    rect = pygame.Rect(x0 + col * (card_w + CODEX_GAP), top, card_w, card_h)
+                    paint(surf, rect, item)
         surf.set_clip(clip_prev)
+
+    def _draw_codex_upgrades(self, surf, save, panel, run_seen_upgrades, run_seen_shop, icons, scroll) -> None:
+        sections = []
+        for title, entries in upgrade_tab_sections(save, run_seen_upgrades, run_seen_shop):
+            open_n = count_open(entries)
+            met_n = sum(1 for e in entries if e.status != STATUS_UNKNOWN)
+            sections.append((f"{title}: открыто {open_n} из {len(entries)}, встречено {met_n}", entries))
+        self._draw_codex_grid(
+            surf, panel, sections, scroll,
+            lambda s, r, e: self._paint_codex_card(s, r, e, self._codex_icon(e, icons)),
+            CODEX_COLS, CODEX_CARD_W, CODEX_CARD_H,
+        )
+
+    # ------------------------------------------------------------------
+    # Кодекс, вкладка «Бестиарий» (шаг 23 D): спрайт, механика, уровни, статус «встречен» (убит хоть раз)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _fit_surface(src: pygame.Surface, box: int) -> pygame.Surface:
+        w, h = src.get_size()
+        k = min(box / max(1, w), box / max(1, h))
+        size = (max(1, int(w * k)), max(1, int(h * k)))
+        return pygame.transform.smoothscale(src, size)
+
+    def _bestiary_sprite(self, entry, sprites) -> pygame.Surface:
+        """Спрайт записи (масштаб в квадрат BEST_SPRITE). У боссов — оттенок профиля, как в бою."""
+        cache = self._bestiary_sprites
+        if entry.key not in cache:
+            raw = sprites.get(entry.mtype) if sprites else None
+            if isinstance(raw, dict):
+                raw = raw.get("down") or next(iter(raw.values()), None)
+            if isinstance(raw, pygame.Surface):
+                frame = raw
+            elif raw:
+                frame = raw[0]
+            else:
+                frame = pygame.Surface((BEST_SPRITE, BEST_SPRITE), pygame.SRCALPHA)
+                pygame.draw.circle(frame, (200, 70, 80), (BEST_SPRITE // 2, BEST_SPRITE // 2), BEST_SPRITE // 3)
+            if entry.boss_profile is not None and entry.boss_profile.hue:
+                frame = _hue_shifted(frame, entry.boss_profile.hue)
+            cache[entry.key] = self._fit_surface(frame, BEST_SPRITE)
+        return cache[entry.key]
+
+    def _bestiary_silhouette(self, entry, sprite: pygame.Surface) -> pygame.Surface:
+        cache = self._bestiary_silhouettes
+        if entry.key not in cache:
+            cache[entry.key] = self._codex_silhouette(sprite)
+        return cache[entry.key]
+
+    def _paint_bestiary_card(self, surf, rect: pygame.Rect, entry, sprite: pygame.Surface) -> None:
+        met = entry.status == MET
+        status_col = (120, 225, 150) if met else (105, 112, 128)
+        pygame.draw.rect(surf, (28, 33, 46) if met else (20, 22, 29), rect, border_radius=10)
+        pygame.draw.rect(surf, status_col if met else (58, 64, 78), rect, 2, border_radius=10)
+
+        tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
+        surf.blit(tag, (rect.x + 12, rect.y + 6))
+        if met:
+            lv = self.font_xs.render("Уровни: " + format_levels(entry.levels), True, (130, 230, 255))
+            surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
+
+        img = sprite if met else self._bestiary_silhouette(entry, sprite)
+        box = pygame.Rect(rect.x + 12, rect.y + 24, BEST_SPRITE + 4, BEST_SPRITE + 4)
+        surf.blit(img, img.get_rect(center=box.center))
+
+        text_x = rect.x + BEST_SPRITE + 26
+        text_w = rect.right - text_x - 12
+        name_col = (250, 250, 255) if met else (120, 126, 140)
+        name = self.font_sm.render(self._fit_text(entry.name, self.font_sm, text_w), True, name_col)
+        surf.blit(name, (text_x, rect.y + 24))
+        if met:
+            self._draw_wrapped_text(surf, entry.mechanic, text_x, rect.y + 48, text_w,
+                                    (200, 210, 225), font=self.font_xs, line_h=14, max_lines=3)
+        else:
+            surf.blit(self.font_xs.render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, rect.y + 48))
+
+    def _draw_codex_bestiary(self, surf, save, panel, sprites, scroll) -> None:
+        es = bestiary.entries(save)
+        mons = [e for e in es if e.kind == KIND_MONSTER]
+        bosses = [e for e in es if e.kind == KIND_BOSS]
+
+        def met(lst) -> int:
+            return sum(1 for e in lst if e.status == MET)
+
+        sections = [
+            (f"Обычные монстры: встречено {met(mons)} из {len(mons)}", mons),
+            (f"Боссы: встречено {met(bosses)} из {len(bosses)}", bosses),
+        ]
+        self._draw_codex_grid(
+            surf, panel, sections, scroll,
+            lambda s, r, e: self._paint_bestiary_card(s, r, e, self._bestiary_sprite(e, sprites)),
+            BEST_COLS, BEST_CARD_W, BEST_CARD_H,
+        )
 
     def draw_skill_tree_footer(self, surf: pygame.Surface, save: "SaveManager") -> None:
         """Нижняя полоса дерева: очки мастерства, подсказка и кнопка «Назад» (rect — skill_back_rect)."""

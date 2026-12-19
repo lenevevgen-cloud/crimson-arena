@@ -59,7 +59,7 @@ def test_migrate_v0_file() -> None:
     sm.save()
     with open(p, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["version"] == PROGRESS_VERSION == 2
+    assert data["version"] == PROGRESS_VERSION
     assert data["best_score"] == 555 and data["codex_upgrades"] == []
     print("  миграция v0: дефолты codex, значения сохранены, version = 2")
 
@@ -76,7 +76,7 @@ def test_migrate_v1_file() -> None:
     sm.record_upgrade_taken("damage")
     with open(p, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["codex_upgrades"] == ["damage"] and data["version"] == 2
+    assert data["codex_upgrades"] == ["damage"] and data["version"] == PROGRESS_VERSION
     assert data["skill_tree"] == {"core": 2}, "существующие поля не меняются"
     print("  миграция v1: codex-поля дефолтами, старые поля не тронуты")
 

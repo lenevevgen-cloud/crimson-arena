@@ -33,6 +33,7 @@ from assets import (
     level_tileset,
 )
 import hud as hud_module
+import bestiary
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
@@ -646,6 +647,8 @@ class Game:
             self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
         if m.mtype == "boss":
             self.save.register_boss_kill(self.level_idx)  # открывает Берсерка на уровне 7 (шаг 22 D)
+        # бестиарий (D): накопитель «встречен» — тип или босс уровня пишутся при первом убийстве
+        self.save.record_monster_killed(bestiary.kill_key(m.mtype, self.level_rt.level_def.level_num))
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
@@ -1594,6 +1597,7 @@ class Game:
             self.hud.draw_codex(
                 self.screen, self.save, self.codex_tab,
                 self.run_seen_upgrades, self.run_seen_shop, self.assets["icons"], self.codex_scroll,
+                self.assets["monsters"],
             )
             pygame.display.flip()
             return

@@ -72,7 +72,7 @@ def test_save_writes_current_version() -> None:
     assert sm.save()
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["version"] == PROGRESS_VERSION == 2
+    assert data["version"] == PROGRESS_VERSION
     assert data["cleared"] == {"0": 2, "1": 1, "2": 1}, "миграция не меняет существующие поля"
     print("  запись: после сохранения version = 2, старые поля те же")
 
@@ -85,7 +85,7 @@ def test_missing_file_defaults() -> None:
     assert sm.unlocked_levels == 1 and sm.cleared == {} and sm.last_class == "rifleman"
     assert sm.save()
     with open(path, encoding="utf-8") as f:
-        assert json.load(f)["version"] == 2
+        assert json.load(f)["version"] == PROGRESS_VERSION
     print("  отсутствующий файл: дефолты, при записи version = 2")
 
 
