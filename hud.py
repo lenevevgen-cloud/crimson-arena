@@ -30,6 +30,7 @@ SKILL_CY = 360
 SKILL_CELL_X = 128
 SKILL_CELL_Y = 78
 SKILL_NODE_W = 118
+CODEX_TABS = ("Оружие и классы", "Улучшения", "Бестиарий")  # вкладки Кодекса (шаг 23 B)
 SKILL_NODE_H = 56
 SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
 
@@ -376,6 +377,10 @@ class HUD:
         self.level_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         # Настройки и пауза: кнопка настроек в главном меню, кнопки паузы, «Назад» в настройках
         self.menu_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 260), 48)
+        # Кодекс (шаг 23 B): кнопка в меню, вкладки и «Назад»
+        self.menu_codex_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "КОДЕКС [C]", 260), 48)
+        self.codex_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
+        self.codex_tab_rects: List[pygame.Rect] = []
         self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 300), 48)
         self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В ГЛАВНОЕ МЕНЮ", 300), 48)
         self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
@@ -629,6 +634,10 @@ class HUD:
         self.menu_records_rect.center = (self.w // 2 + 150, 428)
         self.menu_settings_rect.center = (self.w // 2 - 150, 500)
         self.menu_quit_rect.center = (self.w // 2 + 150, 500)
+        self.menu_codex_rect.center = (self.w // 2, 572)
+        self._draw_menu_button(surf, self.menu_codex_rect, "КОДЕКС [C]", mouse_pos, (55, 62, 78))
+        hint = self.font_xs.render("Улучшения, монстры, оружие и классы — клавиша C", True, (150, 165, 190))
+        surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 610))
         self._draw_menu_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60), primary=True)
         self._draw_menu_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78))
         self._draw_menu_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78))
@@ -1426,6 +1435,48 @@ class HUD:
             surf.blit(self.font_xs.render(label, True, (205, 212, 226)), (cx, cy))
             val = self.font_xs.render(text, True, (140, 245, 175))
             surf.blit(val, (cx + col_w - val.get_width() - 10, cy))
+
+    # ------------------------------------------------------------------
+    # Кодекс (шаг 23 B): три вкладки; содержимое вкладок — в draw_codex_body
+    # ------------------------------------------------------------------
+    def codex_tab_at(self, pos: Tuple[int, int]) -> Optional[int]:
+        for idx, rect in enumerate(self.codex_tab_rects):
+            if rect.collidepoint(pos):
+                return idx
+        return None
+
+    def draw_codex(self, surf: pygame.Surface, save: "SaveManager", tab: int) -> None:
+        """Экран «Кодекс»: вкладки сверху, панель содержимого, «Назад» внизу (Esc — в меню из любой вкладки)."""
+        mouse = pygame.mouse.get_pos()
+        surf.fill((16, 19, 27))
+        title = self.font_lg.render("КОДЕКС", True, (255, 215, 90))
+        surf.blit(title, (self.w // 2 - title.get_width() // 2, 24))
+
+        tab_w, gap, tab_h = 260, 16, 48
+        x0 = self.w // 2 - (len(CODEX_TABS) * tab_w + (len(CODEX_TABS) - 1) * gap) // 2
+        self.codex_tab_rects = []
+        for idx, label in enumerate(CODEX_TABS):
+            rect = pygame.Rect(x0 + idx * (tab_w + gap), 96, tab_w, tab_h)
+            self.codex_tab_rects.append(rect)
+            self._draw_button(
+                surf, rect, label, mouse,
+                (195, 48, 60) if idx == tab else (55, 62, 78),
+            )
+
+        panel = pygame.Rect(self.w // 2 - 560, 164, 1120, self.h - 164 - 100)
+        panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
+        panel_surf.fill((10, 12, 18, 170))
+        surf.blit(panel_surf, panel.topleft)
+        pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
+        self.draw_codex_body(surf, save, tab, panel)
+
+        self.codex_back_rect.center = (self.w // 2, self.h - 50)
+        self._draw_button(surf, self.codex_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78))
+
+    def draw_codex_body(self, surf: pygame.Surface, save: "SaveManager", tab: int, panel: pygame.Rect) -> None:
+        """Содержимое вкладки в панели. Пока — заголовок вкладки; наполняется в следующих коммитах."""
+        head = self.font_md.render(CODEX_TABS[tab], True, (235, 240, 250))
+        surf.blit(head, (panel.centerx - head.get_width() // 2, panel.y + 20))
 
     def draw_skill_tree_footer(self, surf: pygame.Surface, save: "SaveManager") -> None:
         """Нижняя полоса дерева: очки мастерства, подсказка и кнопка «Назад» (rect — skill_back_rect)."""

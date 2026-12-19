@@ -33,7 +33,7 @@ from assets import (
     level_tileset,
 )
 import hud as hud_module
-from hud import HUD
+from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
     ELITE_AFFIX_COLORS,
@@ -182,6 +182,7 @@ STATE_LEVEL_SELECT = "LEVEL_SELECT"
 STATE_SKILL_TREE = "SKILL_TREE"
 STATE_NAME_ENTRY = "NAME_ENTRY"  # ввод имени для таблицы рекордов
 STATE_SETTINGS = "SETTINGS"      # настройки громкости: из главного меню и из паузы
+STATE_CODEX = "CODEX"            # Кодекс: оружие и классы, улучшения, бестиарий (шаг 23 B)
 SETTINGS_STEP = 0.05             # шаг ползунка стрелками (5 %)
 _BASE_DASH_SPEED = player_module.DASH_SPEED
 
@@ -285,6 +286,7 @@ class Game:
         self._apply_volumes()
         self.settings_return = STATE_MENU          # куда вернуться по Esc из настроек
         self.settings_row = 0                      # активный ползунок: 0 — музыка, 1 — звуки
+        self.codex_tab = 0                         # вкладка Кодекса (шаг 23 B)
         self.settings_drag: Optional[int] = None   # ряд, за который тянут мышью
         self.state = STATE_MENU
         self.level_idx = 0
@@ -1001,6 +1003,8 @@ class Game:
                         self.state = STATE_LEVEL_SELECT
                     elif self.hud.menu_skills_rect.collidepoint(mouse_pos):
                         self.state = STATE_SKILL_TREE
+                    elif self.hud.menu_codex_rect.collidepoint(mouse_pos):
+                        self.state = STATE_CODEX
                     elif self.hud.menu_records_rect.collidepoint(mouse_pos):
                         self.records_open = True
                     elif self.hud.menu_settings_rect.collidepoint(mouse_pos):
@@ -1011,6 +1015,23 @@ class Game:
                         sys.exit(0)
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     self.state = STATE_LEVEL_SELECT
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_c:
+                    self.state = STATE_CODEX
+            elif self.state == STATE_CODEX:
+                # Esc — в меню из любой вкладки; Tab / стрелки / клик переключают вкладки
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                    self._go_menu()
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_TAB, pygame.K_RIGHT):
+                    self.codex_tab = (self.codex_tab + 1) % len(CODEX_TABS)
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_LEFT:
+                    self.codex_tab = (self.codex_tab - 1) % len(CODEX_TABS)
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if self.hud.codex_back_rect.collidepoint(ev.pos):
+                        self._go_menu()
+                    else:
+                        tab = self.hud.codex_tab_at(ev.pos)
+                        if tab is not None:
+                            self.codex_tab = tab
             elif self.state == STATE_LEVEL_SELECT:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -1534,6 +1555,10 @@ class Game:
         if self.state == STATE_SKILL_TREE:
             self.hud.draw_skill_tree(self.screen, self.save, None)
             self.hud.draw_skill_tree_footer(self.screen, self.save)
+            pygame.display.flip()
+            return
+        if self.state == STATE_CODEX:
+            self.hud.draw_codex(self.screen, self.save, self.codex_tab)
             pygame.display.flip()
             return
         if self.state == STATE_SETTINGS:
