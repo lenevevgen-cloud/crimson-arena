@@ -395,7 +395,7 @@ class LevelRuntime:
         return fallback
 
     def _roll_elite(self, wave_k: int, monsters: List[Monster]) -> bool:
-        """Элита: с уровня ELITE_MIN_LEVEL, ~13% монстров волны. Не более ELITE_WAVE_CAP живых элит одной волны одновременно."""
+        """Элита: с уровня ELITE_MIN_LEVEL, бросок ELITE_SPAWN_CHANCE. Не более ELITE_WAVE_CAP живых элит одной волны одновременно."""
         if self.level_def.level_num < ELITE_MIN_LEVEL:
             return False
         alive_elites = sum(1 for m in monsters if m.elite and not m.dead and getattr(m, "wave_id", -1) == wave_k)
