@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+import functools
 import math
 import os
 import random
@@ -1521,3 +1522,27 @@ def generate_all_assets() -> Dict[str, object]:
         "shop_panel": _generate_shop_panel(),             # 256x256, тайлируется
         "shop_frame": _generate_shop_frame(),             # 96x96, 9-slice, border=SHOP_FRAME_BORDER
     }
+
+
+@functools.lru_cache(maxsize=64)
+def elite_aura_surface(color: Tuple[int, int, int], radius: int) -> pygame.Surface:
+    """Аура элиты в цвете аффикса. Кэшируется по (цвет, радиус): на кадр не создаётся новых поверхностей."""
+    size = radius * 2 + 10
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    c = size // 2
+    for k, alpha in ((0, 34), (1, 56)):
+        pygame.draw.circle(surf, (*color, alpha), (c, c), radius + 4 - k * 2)
+    pygame.draw.circle(surf, (*color, 230), (c, c), radius, 3)
+    return surf
+
+
+@functools.lru_cache(maxsize=16)
+def fire_puddle_surface(radius: int) -> pygame.Surface:
+    """Огненная лужа от Пылающей элиты: кэш по радиусу, яркость меняется через set_alpha при отрисовке."""
+    size = radius * 2 + 6
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    c = size // 2
+    pygame.draw.circle(surf, (210, 70, 20, 120), (c, c), radius)
+    pygame.draw.circle(surf, (255, 140, 40, 170), (c, c), int(radius * 0.7))
+    pygame.draw.circle(surf, (255, 225, 110, 200), (c, c), int(radius * 0.38))
+    return surf

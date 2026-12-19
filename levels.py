@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple
 
 import pygame
 
-from monsters import BOSS_PROFILES, Monster
+from monsters import BOSS_PROFILES, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster
 
 MIN_SPAWN_DIST_TO_PLAYER = 320.0
 SPAWN_CLEAR_RADIUS = 48.0
@@ -394,6 +394,15 @@ class LevelRuntime:
                 return pt
         return fallback
 
+    def _roll_elite(self, wave_k: int, monsters: List[Monster]) -> bool:
+        """Элита: с уровня ELITE_MIN_LEVEL, ~13% монстров волны. Не более ELITE_WAVE_CAP живых элит одной волны одновременно."""
+        if self.level_def.level_num < ELITE_MIN_LEVEL:
+            return False
+        alive_elites = sum(1 for m in monsters if m.elite and not m.dead and getattr(m, "wave_id", -1) == wave_k)
+        if alive_elites >= ELITE_WAVE_CAP:
+            return False
+        return random.random() < ELITE_SPAWN_CHANCE
+
     def _field_clear(self, monsters: List[Monster]) -> bool:
         """Поле зачищено: ни одного живого монстра и ни одного монстра, ещё ждущего спавна выпущенной волны."""
         if any(not m.dead for m in monsters):
@@ -480,7 +489,11 @@ class LevelRuntime:
             self.wave_spawn_timers[k] = self.level_def.waves[k].spawn_interval
             mtype = self.wave_queues[k].pop()
             sx, sy = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
-            mon = Monster(mtype, sx, sy, hp_scale=self.level_def.hp_scale, speed_scale=self.level_def.speed_scale)
+            elite = self._roll_elite(k, monsters)
+            mon = Monster(
+                mtype, sx, sy, hp_scale=self.level_def.hp_scale, speed_scale=self.level_def.speed_scale,
+                elite=elite,
+            )
             mon.wave_id = k
             monsters.append(mon)
 
