@@ -22,7 +22,7 @@ from typing import Dict, List, Optional
 import pygame
 
 import skilltree
-from assets import generate_all_assets, level_tileset
+from assets import FLOOR_CLEAN_VARIANTS, FLOOR_VARIANTS, generate_all_assets, level_tileset
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import Monster, Pickup, burst_color, separate_monsters, roll_drops
@@ -115,6 +115,27 @@ class TreeUpgrades(UpgradeManager):
 
     def regen_per_sec(self) -> float:
         return super().regen_per_sec() + self.b["regen_add"]
+
+
+# Доля чистых вариантов пола при выборе по координатам (остальное — декоративные)
+FLOOR_CLEAN_CHANCE_PCT = 60
+
+
+def floor_variant_index(gx: int, gy: int, level_number: int) -> int:
+    """Вариант пола для клетки (gx, gy) уровня: детерминированный хеш, одинаковый от запуска к запуску.
+
+    Чистые варианты (0..2) выпадают примерно в 60% клеток, декоративные (3..7) — в 40%.
+    Не используем hash(): для строк он меняется между запусками, поэтому только целочисленная смесь.
+    """
+    h = ((gx * 0x9E3779B1) ^ (gy * 0x85EBCA77) ^ (level_number * 0xC2B2AE3D)) & 0xFFFFFFFF
+    h ^= h >> 16
+    h = (h * 0x7FEB352D) & 0xFFFFFFFF
+    h ^= h >> 15
+    h = (h * 0x846CA68B) & 0xFFFFFFFF
+    h ^= h >> 16
+    if h % 100 < FLOOR_CLEAN_CHANCE_PCT:
+        return (h >> 8) % FLOOR_CLEAN_VARIANTS
+    return FLOOR_CLEAN_VARIANTS + (h >> 8) % (FLOOR_VARIANTS - FLOOR_CLEAN_VARIANTS)
 
 
 class Game:
@@ -995,7 +1016,8 @@ class Game:
         end_row = min(len(self.floor_map), int((cy + SCREEN_H) // 64) + 2)
         for r in range(start_row, end_row):
             for c in range(start_col, end_col):
-                self.screen.blit(tiles[f"floor_{self.floor_map[r][c]}"], (int(c * 64 - cx), int(r * 64 - cy)))
+                variant = floor_variant_index(c, r, self.level_idx + 1)
+                self.screen.blit(tiles[f"floor_{variant}"], (int(c * 64 - cx), int(r * 64 - cy)))
 
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
