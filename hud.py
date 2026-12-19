@@ -1473,23 +1473,33 @@ class HUD:
                 return cid
         return None
 
-    def _draw_class_row(self, surf: pygame.Surface, run_class: str, mouse: Tuple[int, int]) -> None:
+    def _draw_class_row(self, surf: pygame.Surface, save: "SaveManager", run_class: str, mouse: Tuple[int, int]) -> None:
         """Строка карточек классов: выбранный — золотая рамка, наведённый — светлая. Текст — правило класса."""
         hovered = self.class_card_at(mouse)
         cx0 = self.class_card_rects[0].x
         surf.blit(self.font_xs.render("КЛАСС  (Tab, стрелки или клик)", True, (170, 180, 200)), (cx0, CLASS_ROW_Y - 20))
         for cid, rect in zip(CLASS_ORDER, self.class_card_rects):
             spec = CHARACTER_CLASSES[cid]
-            selected = cid == run_class
+            unlocked = save.class_unlocked(cid)
+            selected = cid == run_class and unlocked
             hov = cid == hovered
-            bg = (44, 52, 72) if (selected or hov) else (28, 33, 46)
-            border = (255, 215, 85) if selected else ((150, 160, 182) if hov else (80, 92, 118))
+            if not unlocked:
+                bg, border = (20, 22, 30), (50, 54, 66)
+            else:
+                bg = (44, 52, 72) if (selected or hov) else (28, 33, 46)
+                border = (255, 215, 85) if selected else ((150, 160, 182) if hov else (80, 92, 118))
             pygame.draw.rect(surf, bg, rect, border_radius=10)
             pygame.draw.rect(surf, border, rect, 2, border_radius=10)
-            name_col = (255, 215, 110) if selected else (240, 240, 245)
+            if unlocked:
+                name_col = (255, 215, 110) if selected else (240, 240, 245)
+                text_col = (170, 180, 200)
+                text = spec.rule
+            else:
+                name_col, text_col = (120, 124, 136), (150, 140, 110)
+                text = save.class_unlock_hint(cid)
             surf.blit(self.font_sm.render(spec.name, True, name_col), (rect.x + 12, rect.y + 6))
             self._draw_wrapped_text(
-                surf, spec.rule, rect.x + 12, rect.y + 28, rect.w - 24, (170, 180, 200),
+                surf, text, rect.x + 12, rect.y + 28, rect.w - 24, text_col,
                 font=self.font_xs, line_h=15, max_lines=2,
             )
 
@@ -1534,7 +1544,7 @@ class HUD:
             surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 72))
 
         self._build_level_layout()
-        self._draw_class_row(surf, run_class, mouse)
+        self._draw_class_row(surf, save, run_class, mouse)
         clicked = self._level_pair_at(save, mouse) if self._poll_release("level_select") else None
         highlight = hover if hover is not None else self._level_pair_at(save, mouse)
         hovered_card = self._level_card_at(mouse)

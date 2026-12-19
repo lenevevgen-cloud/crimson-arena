@@ -275,7 +275,7 @@ class Game:
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
         # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
-        self.run_class = self.save.last_class if self.save.last_class in CHARACTER_CLASSES else "rifleman"
+        self.run_class = self._usable_class(self.save.last_class)
         self.best = max(self._load_best(), self.save.best_score)
         # Громкость (ползунки 0..1 из progress.json); базовые уровни менеджеров сохраняют прежний баланс
         self._music_base = self.music.master
@@ -364,6 +364,7 @@ class Game:
         self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
         self.synergy_banner: Optional[Dict[str, object]] = None  # баннер синергии; новый забег без него
         start = LEVELS[self.run_level]
+        self.run_class = self._usable_class(self.run_class)  # закрытый класс не берётся в забег
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
         self.player.apply_class(self.run_class)  # статы класса до бонусов дерева
         self.player.upgrades = TreeUpgrades(self.tree_bonuses)
@@ -634,6 +635,8 @@ class Game:
         assert self.player is not None
         if m.elite and m.affix == "fire":
             self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
+        if m.mtype == "boss":
+            self.save.register_boss_kill(self.level_idx)  # открывает Берсерка на уровне 7 (шаг 22 D)
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
@@ -707,17 +710,30 @@ class Game:
             return f"Берсерк: +{value} монет"
         return self.player.pick_up_weapon(wid)
 
+    def _usable_class(self, cid: str) -> str:
+        """Класс, который можно взять в забег: известный и открытый; иначе рядовой."""
+        if cid in CHARACTER_CLASSES and self.save.class_unlocked(cid):
+            return cid
+        return "rifleman"
+
     def _select_class(self, cid: str) -> None:
-        """Выбор класса на экране выбора уровня; запоминается в progress.json."""
-        if cid not in CHARACTER_CLASSES or cid == self.run_class:
+        """Выбор класса на экране выбора уровня; закрытый не выбирается. Запоминается в progress.json."""
+        if cid not in CHARACTER_CLASSES or cid == self.run_class or not self.save.class_unlocked(cid):
             return
         self.run_class = cid
         self.save.set_last_class(cid)
         self.sound.play("pickup")
 
     def _cycle_class(self, step: int) -> None:
-        idx = CLASS_ORDER.index(self.run_class) if self.run_class in CLASS_ORDER else 0
-        self._select_class(CLASS_ORDER[(idx + step) % len(CLASS_ORDER)])
+        """Tab / стрелки: следующий открытый класс; закрытые пропускаются."""
+        if self.run_class not in CLASS_ORDER:
+            return
+        idx = CLASS_ORDER.index(self.run_class)
+        for _ in range(len(CLASS_ORDER) - 1):
+            idx = (idx + step) % len(CLASS_ORDER)
+            if self.save.class_unlocked(CLASS_ORDER[idx]):
+                self._select_class(CLASS_ORDER[idx])
+                return
 
     def _weapon_drop_pool(self) -> List[str]:
         """Оружие, которое может выпасть: только открытое в прогрессе (или всё, если переключатель включён)."""

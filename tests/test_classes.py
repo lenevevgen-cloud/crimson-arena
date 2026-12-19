@@ -50,9 +50,17 @@ class _Keys:
         return key in self.pressed
 
 
+def _unlock_all(sm: SaveManager) -> None:
+    """Открывает все классы тем же путём, что игрок: уровни 3 и 5, босс уровня 7 (шаг 22 D)."""
+    sm.register_clear(2, 0, 1)
+    sm.register_clear(4, 0, 1)
+    sm.register_boss_kill(6)
+
+
 def _fresh_game(cid: str) -> "M.Game":
     g = M.Game()
     g.save = SaveManager(path=os.path.join(os.getcwd(), f"progress_{cid}.json"))
+    _unlock_all(g.save)
     g.run_class = cid
     g.start_new_run(level_idx=0, diff_idx=0)
     return g
@@ -162,6 +170,7 @@ def test_last_class_persists() -> None:
         os.remove(path)
     sm = SaveManager(path=path)
     assert sm.last_class == "rifleman"
+    _unlock_all(sm)
     assert sm.set_last_class("drummer")
     assert SaveManager(path=path).last_class == "drummer"
     g = M.Game()
@@ -171,6 +180,7 @@ def test_last_class_persists() -> None:
 
 def test_class_row_click_and_keys() -> None:
     g = M.Game()
+    _unlock_all(g.save)
     g.run_class = "rifleman"
     g.state = M.STATE_LEVEL_SELECT
     g.draw()  # раскладка строки классов появляется при отрисовке
