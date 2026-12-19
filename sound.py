@@ -19,6 +19,7 @@ from music import RESERVED_CHANNELS, SAMPLE_RATE  # каналы 0..3 — муз
 # Частота дискретизации — та же, что у микшера (music.pre_init). Иначе звуки играются вдвое быстрее:
 # на октаву выше и вдвое короче, чем задумано.
 SR = SAMPLE_RATE
+MIXER_CHANNELS_TOTAL = 16  # RESERVED_CHANNELS музыкальных + 12 эффектных
 
 
 # ---------------------------------------------------------------------------
@@ -82,7 +83,8 @@ def _to_sound(sig: np.ndarray, gain: float = 0.6) -> pygame.mixer.Sound:
 def _shot(gain: float, tone: float, noise_amt: float, decay: float, bright: float) -> np.ndarray:
     # Длина по затуханию: хвост доходит примерно до 1% пика. Раньше обрыв был фиксирован 0.28 с,
     # и у длинных выстрелов (ракета, граната) звук обрывался на 20% амплитуды — слышный щелчок.
-    n = int(SR * min(0.5, max(0.18, decay * 5.0)))
+    # Потолок 0.7 с: при 0.5 с ракета (decay 0.19) обрывалась на 7.8% пика.
+    n = int(SR * min(0.7, max(0.18, decay * 5.0)))
     body = _sine(tone, n) * 0.7
     body += _sine(tone * 2.02, n) * 0.25
     nz = _lowpass(_noise(n), bright) * noise_amt
@@ -138,6 +140,10 @@ class SoundManager:
         # Без аудиоустройства микшер не поднят: эффекты не создаём, play() тихо ничего не делает
         if pygame.mixer.get_init() is None:
             return
+        # По умолчанию 8 каналов: 4 музыкальных и 4 эффектных. При частой стрельбе эффекты
+        # обрывали друг друга (при стрельбе миниганом и SMG 53–78% эффектов ставились на занятый канал).
+        # 16 каналов: музыкальные 0..3 без изменений, эффектных 12.
+        pygame.mixer.set_num_channels(max(pygame.mixer.get_num_channels(), MIXER_CHANNELS_TOTAL))
         try:
             self._generate_all()
         except pygame.error:

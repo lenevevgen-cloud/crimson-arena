@@ -131,15 +131,15 @@ class ParticleSystem:
             self.particles = self.particles[-MAX_PARTICLES:]
 
     def spawn_death_burst(self, x: float, y: float, color: Tuple[int, int, int]) -> None:
-        """Частицы смерти монстра: 3–6 штук в его цвете, живут 0.3–0.5 с."""
-        for _ in range(random.randint(3, 6)):
+        """Частицы смерти монстра: 8–12 штук в его цвете, живут 0.4–0.6 с, разлетаются шире."""
+        for _ in range(random.randint(8, 12)):
             a = random.uniform(0, math.tau)
-            spd = random.uniform(60.0, 150.0)
-            life = random.uniform(0.3, 0.5)
+            spd = random.uniform(90.0, 230.0)
+            life = random.uniform(0.4, 0.6)
             self.particles.append(
                 Particle(
                     x=x, y=y, vx=math.cos(a) * spd, vy=math.sin(a) * spd,
-                    radius=random.uniform(2.5, 4.0), color=color,
+                    radius=random.uniform(2.5, 4.5), color=color,
                     life=life, max_life=life, drag=4.5, kind="circle",
                 )
             )
