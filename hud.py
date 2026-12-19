@@ -245,6 +245,11 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
     return _UI_CACHE[key]
 
 
+def _btn_w(font: pygame.font.Font, label: str, min_w: int, pad: int = 40) -> int:
+    """Ширина кнопки по подписи: не меньше min_w и не уже текста с отступами (замер font.size)."""
+    return max(min_w, font.size(label)[0] + pad)
+
+
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
 
@@ -300,23 +305,24 @@ class HUD:
         self.font_xl = pygame.font.SysFont("arial", 58, bold=True)
 
         # Прямоугольники кликабельных элементов
-        self.menu_start_rect = pygame.Rect(0, 0, 260, 56)
-        self.menu_quit_rect = pygame.Rect(0, 0, 260, 48)
-        self.restart_rect = pygame.Rect(0, 0, 260, 54)
-        self.gameover_menu_rect = pygame.Rect(0, 0, 260, 48)
-        self.next_level_rect = pygame.Rect(0, 0, 340, 54)
+        # Ширина кнопок не меньше прежней, но и не уже подписи: шрифт на машине игрока может быть шире
+        self.menu_start_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ИГРАТЬ", 260), 56)
+        self.menu_quit_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ВЫХОД", 260), 48)
+        self.restart_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ИГРАТЬ СНОВА", 260), 54)
+        self.gameover_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В МЕНЮ", 260), 48)
+        self.next_level_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", 340), 54)
         self.upgrade_rects: List[pygame.Rect] = []
-        self.menu_records_rect = pygame.Rect(0, 0, 260, 48)
+        self.menu_records_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "РЕКОРДЫ", 260), 48)
         self.shop_rects: List[pygame.Rect] = []
         # Экраны дерева умений и выбора уровня
-        self.menu_skills_rect = pygame.Rect(0, 0, 260, 48)
-        self.skill_back_rect = pygame.Rect(0, 0, 200, 48)
-        self.level_back_rect = pygame.Rect(0, 0, 260, 48)
+        self.menu_skills_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ДЕРЕВО УМЕНИЙ", 260), 48)
+        self.skill_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 200), 48)
+        self.level_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         # Настройки и пауза: кнопка настроек в главном меню, кнопки паузы, «Назад» в настройках
-        self.menu_settings_rect = pygame.Rect(0, 0, 260, 48)
-        self.pause_settings_rect = pygame.Rect(0, 0, 300, 48)
-        self.pause_menu_rect = pygame.Rect(0, 0, 300, 48)
-        self.settings_back_rect = pygame.Rect(0, 0, 260, 48)
+        self.menu_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 260), 48)
+        self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 300), 48)
+        self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В ГЛАВНОЕ МЕНЮ", 300), 48)
+        self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.skill_node_rects: Dict[str, pygame.Rect] = {}
         self.level_card_rects: List[pygame.Rect] = []
         self.level_diff_rects: List[Tuple[pygame.Rect, int, int]] = []  # (кнопка, level_idx, diff_idx)
