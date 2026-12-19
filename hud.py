@@ -247,9 +247,19 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
 
 PANEL_INNER_W = 236  # внутренняя ширина правой панели HUD (260 минус отступы)
 PANEL_ROW_H = 24     # шаг строк правой панели (y = 22, 46, 70, 94)
+RIGHT_ROW_Y = (22, 46, 70, 94)  # y строк правой панели: уровень, волна, счёт, монеты
 COMBO_HUD_MIN_KILLS = 3  # строка комбо показывается, начиная с трёх убийств подряд
 WAVE_COLOR = (150, 205, 255)
 FINAL_COLOR = (255, 150, 110)
+
+
+def _shrink_to_cell(surf: pygame.Surface, max_w: int, max_h: int) -> pygame.Surface:
+    """Уменьшает готовую строку, если она шире max_w или выше max_h (крайний случай при очень большом шрифте)."""
+    w, h = surf.get_size()
+    k = min(1.0, max_w / max(1, w), max_h / max(1, h))
+    if k >= 1.0:
+        return surf
+    return pygame.transform.smoothscale(surf, (max(1, int(w * k)), max(1, int(h * k))))
 
 
 def wave_status(wave_num: int, total_waves: int, next_wave_in: Optional[float]) -> Tuple[str, Tuple[int, int, int]]:
@@ -367,18 +377,41 @@ class HUD:
 
     def _fit_line(self, text: str, color: Tuple[int, int, int], small_first: bool = False) -> pygame.Surface:
         """
-        Строка правой панели, не шире PANEL_INNER_W: сначала крупный шрифт, потом мелкий,
-        в крайнем случае обрезка с многоточием. Каждая строка — один текст, наложения нет.
+        Строка правой панели, не шире PANEL_INNER_W и не выше PANEL_ROW_H: сначала крупный шрифт,
+        потом мелкий, в крайнем случае обрезка с многоточием. Если даже мелкий шрифт выше строки
+        (очень большой масштаб), готовая строка уменьшается до размеров ячейки: соседние строки не наезжают.
         """
         fonts = (self.font_xs, self.font_sm) if small_first else (self.font_sm, self.font_xs)
         for font in fonts + (self.font_tiny,):
             surf = font.render(text, True, color)
             if surf.get_width() <= PANEL_INNER_W and surf.get_height() <= PANEL_ROW_H:
                 return surf
+        # Сначала уменьшаем всю строку (число таймера не теряется); обрезка — только если сжатие слишком сильное
+        whole = _shrink_to_cell(self.font_tiny.render(text, True, color), PANEL_INNER_W, PANEL_ROW_H)
+        if whole.get_width() * 2 >= self.font_tiny.size(text)[0]:
+            return whole
         cut = text
         while cut and self.font_tiny.size(cut + "…")[0] > PANEL_INNER_W:
             cut = cut[:-1]
-        return self.font_tiny.render(cut + "…", True, color)
+        return _shrink_to_cell(self.font_tiny.render(cut + "…", True, color), PANEL_INNER_W, PANEL_ROW_H)
+
+    def right_panel_rows(
+        self,
+        level_name: str,
+        wave_num: int,
+        total_waves: int,
+        next_wave_in: Optional[float],
+        score: int,
+        coins: int,
+    ) -> List[Tuple[int, pygame.Surface]]:
+        """Строки правой панели HUD: (y относительно панели, поверхность). Тот же код рисует игра и тесты."""
+        status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
+        return [
+            (RIGHT_ROW_Y[0], self._fit_line(level_name, (255, 215, 110))),
+            (RIGHT_ROW_Y[1], self._fit_line(status_text, status_col)),
+            (RIGHT_ROW_Y[2], self._fit_line(f"Счёт: {score}", (130, 245, 175))),
+            (RIGHT_ROW_Y[3], self._fit_line(f"Монеты: {coins}", (255, 210, 80), small_first=True)),
+        ]
 
     def draw_hud(
         self,
@@ -434,11 +467,8 @@ class HUD:
         rx = self.w - 274
         surf.blit(rpanel, (rx, 14))
         pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, 104), 2, border_radius=6)
-        surf.blit(self._fit_line(level_name, (255, 215, 110)), (rx + 12, 22))
-        status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
-        surf.blit(self._fit_line(status_text, status_col), (rx + 12, 46))
-        surf.blit(self._fit_line(f"Счёт: {player.score}", (130, 245, 175)), (rx + 12, 70))
-        surf.blit(self._fit_line(f"Монеты: {player.coins}", (255, 210, 80), small_first=True), (rx + 12, 94))
+        for row_y, row in self.right_panel_rows(level_name, wave_num, total_waves, next_wave_in, player.score, player.coins):
+            surf.blit(row, (rx + 12, row_y))
 
         # --- Полоса Босса ---
         if boss is not None and not boss.dead:
