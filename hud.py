@@ -135,6 +135,15 @@ _SHOP_STATE_LOOK: Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int]]] =
 _SHOP_HOVER_ADD = (18, 22, 30)
 
 
+def preload_ui_sprites(data: Dict[str, object]) -> None:
+    """Берёт фоновые спрайты магазина/меню из уже сгенерированного набора (Game отдаёт его при старте).
+
+    Без этого первый кадр магазина сам генерировал весь набор спрайтов (~0.3 с) — пик первой отрисовки.
+    """
+    for key in _UI_SPRITE_KEYS:
+        _UI_SPRITES[key] = data.get(key)
+
+
 def _load_ui_sprites() -> None:
     if _UI_SPRITES:
         return
@@ -489,7 +498,7 @@ class HUD:
             btitle = self.font_xs.render(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
             surf.blit(btitle, (bx + 4, by - 1))
 
-        # --- Нижняя панель оружия (слоты 1-9) ---
+        # --- Нижняя панель оружия (слоты 1-9, 0 — 10-й) ---
         count = len(WEAPON_ORDER)
         gap = 8
         slot_w = max(84, (self.w - 28 - gap * (count - 1)) // count)
@@ -581,7 +590,7 @@ class HUD:
 
         controls = [
             "WASD — движение   |   Мышь — прицел   |   ЛКМ — стрельба",
-            "1–9 или колесо мыши — смена оружия   |   Space — рывок (двойной)",
+            "1–9, 0 или колесо мыши — смена оружия   |   Space — рывок (двойной)",
             "Q — орбитальный удар   |   E — замедление времени   |   Esc / P — пауза",
         ]
         for i, line in enumerate(controls):
@@ -703,6 +712,32 @@ class HUD:
         self.settings_back_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))
 
+    def _paint_upgrade_card(self, surf, rect: pygame.Rect, upg, cur_lvl: int, hovered: bool, icon) -> None:
+        """Карточка улучшения в локальных координатах rect: фон, иконка, ранг, название, описание, следующий ранг."""
+        bg = (44, 52, 72) if hovered else (28, 33, 46)
+        border = (255, 215, 85) if hovered else (80, 92, 118)
+        pygame.draw.rect(surf, bg, rect, border_radius=10)
+        pygame.draw.rect(surf, border, rect, 2, border_radius=10)
+
+        if icon is not None:
+            surf.blit(icon, (rect.centerx - 20, rect.y + 22))
+
+        lvl_txt = self.font_xs.render(f"Ранг {cur_lvl} → {cur_lvl + 1} / {upg.max_level}", True, (130, 230, 255))
+        surf.blit(lvl_txt, (rect.centerx - lvl_txt.get_width() // 2, rect.y + 72))
+
+        name_txt = self.font_md.render(upg.name, True, (250, 250, 255))
+        surf.blit(name_txt, (rect.centerx - name_txt.get_width() // 2, rect.y + 100))
+
+        self._draw_wrapped_text(surf, upg.description, rect.x + 16, rect.y + 140, rect.w - 32, (200, 210, 225))
+
+        # Что даёт следующий ранг (значения из тех же формул, что и в игре)
+        pygame.draw.line(surf, (60, 70, 92), (rect.x + 16, rect.y + 206), (rect.right - 16, rect.y + 206))
+        self._draw_wrapped_text(
+            surf, rankfx.upgrade_next_rank(upg.uid, cur_lvl), rect.x + 16, rect.y + 212,
+            rect.w - 32, (130, 230, 255), font=self.font_xs, line_h=15, max_lines=3,
+        )
+
+
     def draw_upgrade_screen(
         self,
         surf: pygame.Surface,
@@ -734,31 +769,17 @@ class HUD:
             rect = pygame.Rect(x0 + idx * (card_w + gap), y0, card_w, card_h)
             self.upgrade_rects.append(rect)
             hovered = rect.collidepoint(mouse_pos)
-            bg = (44, 52, 72) if hovered else (28, 33, 46)
-            border = (255, 215, 85) if hovered else (80, 92, 118)
-            pygame.draw.rect(surf, bg, rect, border_radius=10)
-            pygame.draw.rect(surf, border, rect, 2, border_radius=10)
-
-            icon = icons.get(upg.uid)
-            if icon is not None:
-                surf.blit(icon, (rect.centerx - 20, rect.y + 22))
-
             cur_lvl = player.upgrades.get_level(upg.uid)
-            lvl_txt = self.font_xs.render(f"Ранг {cur_lvl} → {cur_lvl + 1} / {upg.max_level}", True, (130, 230, 255))
-            surf.blit(lvl_txt, (rect.centerx - lvl_txt.get_width() // 2, rect.y + 72))
-
-            name_txt = self.font_md.render(upg.name, True, (250, 250, 255))
-            surf.blit(name_txt, (rect.centerx - name_txt.get_width() // 2, rect.y + 100))
-
-            self._draw_wrapped_text(surf, upg.description, rect.x + 16, rect.y + 140, card_w - 32, (200, 210, 225))
-
-            # Что даёт следующий ранг (значения из тех же формул, что и в игре)
-            pygame.draw.line(surf, (60, 70, 92), (rect.x + 16, rect.y + 206), (rect.right - 16, rect.y + 206))
-            self._draw_wrapped_text(
-                surf, rankfx.upgrade_next_rank(upg.uid, cur_lvl), rect.x + 16, rect.y + 212,
-                card_w - 32, (130, 230, 255), font=self.font_xs, line_h=15, max_lines=3,
-            )
-
+            # Статическая часть карточки — в кэшированном слое; меняется только при ранге, наведении или наборе
+            key = ("upgrade_card_layer", upg.uid, card_w, card_h, cur_lvl, hovered)
+            layer = _UI_CACHE.get(key)
+            if layer is None:
+                layer = pygame.Surface((card_w, card_h), pygame.SRCALPHA)
+                self._paint_upgrade_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, cur_lvl, hovered, icons.get(upg.uid))
+                if len(_UI_CACHE) > 400:
+                    _UI_CACHE.clear()
+                _UI_CACHE[key] = layer
+            surf.blit(layer, rect.topleft)
             key_hint = self.font_xs.render(f"Клавиша [{idx + 1}]", True, (255, 210, 95))
             surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 22))
 
@@ -909,7 +930,7 @@ class HUD:
         self._draw_button(surf, self.next_level_rect, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", mouse_pos, (48, 155, 95))
 
     def _draw_shop_card(self, surf, player, shop_state, item, rect: pygame.Rect, mouse_pos) -> None:
-        """Одна карточка магазина: фон и рамка по состоянию, название, описание, цена или статус."""
+        """Карточка магазина из кэшированного слоя: перерисовка только при смене ранга, цены, состояния или наведения."""
         rank = player.shop_rank(item.uid)
         locked = item.requires is not None and player.shop_rank(item.requires) <= 0
         maxed = rank >= item.max_rank
@@ -924,7 +945,20 @@ class HUD:
             state = "afford"
         else:
             state = "poor"
+        key = ("shop_card_layer", item.uid, rect.size, rank, locked, maxed, price, afford, hovered, state)
+        layer = _UI_CACHE.get(key)
+        if layer is None:
+            layer = pygame.Surface(rect.size, pygame.SRCALPHA)
+            self._paint_shop_card(
+                layer, pygame.Rect(0, 0, rect.w, rect.h), item, rank, locked, maxed, price, afford, hovered, state
+            )
+            if len(_UI_CACHE) > 400:  # грубый потолок: слои пересоздаются при необходимости
+                _UI_CACHE.clear()
+            _UI_CACHE[key] = layer
+        surf.blit(layer, rect.topleft)
 
+    def _paint_shop_card(self, surf, rect: pygame.Rect, item, rank, locked, maxed, price, afford, hovered, state) -> None:
+        """Одна карточка магазина в локальных координатах rect: фон, рамка, название, описание, цена или статус."""
         card = _shop_card(rect.size, state, hovered)
         if card is not None:
             surf.blit(card, rect.topleft)

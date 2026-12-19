@@ -31,7 +31,7 @@ MINIGUN_SPIN_DOWN_S = 0.35  # спад разгона минигана, как �
 TITAN_REDUCTION = [1.0, 0.75, 0.60, 0.50]   # входящий урон по рангу «Титановой кожи»
 TITAN_HP_PER_RANK = 50.0
 MEDKIT_HEAL_FRAC = 0.40                          # «Аптечка» из магазина: доля макс. HP
-HURT_FLASH_S = 0.18                               # окно «Ярости боли» после ранения (код: hurt_flash)
+PAIN_FURY_S = 4.0                                 # «Ярость боли»: бафф скорострельности после ранения, секунд
 DASH_CHARGES_MAX = 2
 ORBITAL_COOLDOWN = 30.0
 TIME_DILATION_COOLDOWN = 20.0
@@ -103,7 +103,7 @@ class Player:
 
         # --- урон/защита (из контрольного проекта) ---
         self.invuln_timer = 0.0    # неуязвимость (и на рывке)
-        self.hurt_flash = 0.0      # окно «Ярости боли» после ранения
+        self.pain_timer = 0.0      # окно «Ярости боли»: PAIN_FURY_S после последнего ранения
         self.hurt_blink = 0.0      # видимая вспышка спрайта (короткая, ~4 кадра)
         self.kvx = 0.0             # импульс отбрасывания с затуханием
         self.kvy = 0.0
@@ -122,14 +122,14 @@ class Player:
         self.moving = False
         self.facing = "down"
 
-    # Совместимость: часть кода арены может читать hit_flash
+    # Совместимость: часть кода арены может читать hit_flash (здесь — окно ярости)
     @property
     def hit_flash(self) -> float:
-        return self.hurt_flash
+        return self.pain_timer
 
     @hit_flash.setter
     def hit_flash(self, value: float) -> None:
-        self.hurt_flash = value
+        self.pain_timer = value
 
     # ------------------------------------------------------------------
     # Магазин и прокачка
@@ -171,8 +171,8 @@ class Player:
         return TITAN_REDUCTION[min(3, self.shop_rank("titanium_skin"))]
 
     def shop_fire_rate_mult(self) -> float:
-        """1.6 при активной «Ярости боли» (окно = hurt_flash после ранения)."""
-        if self.shop_rank("pain_fury") > 0 and self.hurt_flash > 0.0:
+        """1.6 при активной «Ярости боли» (PAIN_FURY_S после последнего ранения)."""
+        if self.shop_rank("pain_fury") > 0 and self.pain_timer > 0.0:
             return 1.6
         return 1.0
 
@@ -203,13 +203,12 @@ class Player:
         if self.invuln_timer > 0.0:
             return False
         if self.shield_charges > 0 and amount > 0.0:
-            self.shield_charges -= 1          # «Щит»: один удар поглощён полностью
-            self.hurt_flash = HURT_FLASH_S
+            self.shield_charges -= 1          # «Щит»: один удар поглощён полностью, ярость не включает
             return False
         dmg = amount * self.upgrades.damage_taken_mult() * self.shop_damage_taken_mult()
         self.hp = max(0.0, self.hp - dmg)
         self.invuln_timer = 0.28
-        self.hurt_flash = HURT_FLASH_S
+        self.pain_timer = PAIN_FURY_S
         self.hurt_blink = HURT_BLINK_S
         self.kvx += kx
         self.kvy += ky
@@ -263,8 +262,8 @@ class Player:
             self.muzzle_timer = max(0.0, self.muzzle_timer - dt)
         if self.invuln_timer > 0.0:
             self.invuln_timer = max(0.0, self.invuln_timer - dt)
-        if self.hurt_flash > 0.0:
-            self.hurt_flash = max(0.0, self.hurt_flash - dt)
+        if self.pain_timer > 0.0:
+            self.pain_timer = max(0.0, self.pain_timer - dt)
         if self.hurt_blink > 0.0:
             self.hurt_blink = max(0.0, self.hurt_blink - dt)
         if self.orbital_cd > 0.0:
@@ -532,7 +531,7 @@ class Player:
         self.recoil = 0.0
         self.spinup = 0.0
         self.muzzle_timer = 0.0
-        self.hurt_flash = 0.0
+        self.pain_timer = 0.0
         self.hurt_blink = 0.0
         self.slowmo_timer = 0.0
         self.invuln_timer = 0.6

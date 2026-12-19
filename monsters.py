@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List, Sequence, Tuple
 
 import pygame
 
@@ -54,6 +54,33 @@ ELITE_AFFIX_COLORS = {
 }
 ELITE_DEFAULT_COLOR = (255, 205, 70)
 ARMOR_DAMAGE_MULT = 0.6
+
+# --- Новые типы (шаг 20) ---
+# Щитоносец: щит смотрит на игрока, поворачивается с ограниченной скоростью
+SHIELD_FRONT_MULT = 0.3     # урон спереди (снаряд летит навстречу щиту)
+SHIELD_BACK_MULT = 1.5      # урон в спину
+SHIELD_SIDE_DOT = 0.35      # |cos| меньше этого — удар сбоку, множитель 1.0
+SHIELD_TURN_RATE = 2.2      # рад/с — скорость поворота щита вслед за игроком
+# Отравитель: навесные кислотные плевки, падают лужей в точке приземления
+TOXIC_NEAR = 280.0          # ближе — отступает
+TOXIC_FAR = 380.0           # дальше — подходит
+TOXIC_SHOT_CD = (2.4, 3.0)  # секунд между плевками
+TOXIC_SHOT_SPEED = 250.0
+TOXIC_SHOT_RANGE = 600.0    # дальше не стреляет
+TOXIC_SHOT_DAMAGE = 8.0     # прямое попадание
+TOXIC_PUDDLE_R = 40.0       # радиус кислотной лужи (у игрока)
+TOXIC_PUDDLE_S = 4.0        # секунд живёт лужа
+TOXIC_PUDDLE_DAMAGE = 6.0   # урон игроку в луже за тик
+TOXIC_PUDDLE_TICK = 0.5
+# Раздуватель: баффер, держится позади группы; раз в pulse даёт ближайшим союзникам бафф
+BUFFER_NEAR = 280.0
+BUFFER_FAR = 380.0
+BUFFER_PULSE_S = 2.5        # период импульса
+BUFFER_RADIUS = 160.0       # досягаемость импульса от Раздувателя
+BUFFER_MAX_TARGETS = 3      # сколько ближайших союзников получают бафф
+BUFFER_BUFF_S = 5.0         # длительность баффа; новый импульс обновляет, не складывает
+BUFFER_SPEED_MULT = 1.3
+BUFFER_DMG_MULT = 1.25
 ELITE_DASH_CD_MIN = 2.6        # секунд между рывками
 ELITE_DASH_CD_MAX = 3.8
 ELITE_DASH_TIME = 0.35
@@ -87,6 +114,9 @@ MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
     "spitter": (207, 233, 103),
     "bomber": (255, 175, 91),
     "boss": (194, 96, 94),
+    "shield": (160, 170, 185),
+    "toxic": (110, 214, 150),
+    "buffer": (236, 160, 210),
 }
 
 
@@ -159,6 +189,43 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
         xp_value=28,
         xp_tier="xp_med",
         knockback_resist=0.2,
+        push_force=100.0,
+    ),
+    "shield": MonsterSpec(
+        mtype="shield",
+        name="Щитоносец",
+        hp=90.0,
+        speed=80.0,
+        radius=22.0,
+        contact_damage=26.0,
+        score=42,
+        xp_value=30,
+        xp_tier="xp_med",
+        knockback_resist=0.5,
+        push_force=260.0,
+    ),
+    "toxic": MonsterSpec(
+        mtype="toxic",
+        name="Отравитель",
+        hp=46.0,
+        speed=100.0,
+        radius=15.0,
+        contact_damage=14.0,
+        score=40,
+        xp_value=24,
+        xp_tier="xp_med",
+        push_force=100.0,
+    ),
+    "buffer": MonsterSpec(
+        mtype="buffer",
+        name="Раздуватель",
+        hp=34.0,
+        speed=84.0,
+        radius=15.0,
+        contact_damage=10.0,
+        score=30,
+        xp_value=20,
+        xp_tier="xp_small",
         push_force=100.0,
     ),
     "boss": MonsterSpec(
@@ -458,6 +525,16 @@ class Monster:
         self.detour_t = 0.0
         self.detour_side = random.choice((-1.0, 1.0))
 
+        # Щитоносец: направление щита (единичный вектор), поворачивается к игроку
+        self.face = (0.0, 1.0)
+        # Бафф от Раздувателя на этом монстре: таймер и множители (сбрасываются по истечении)
+        self.buff_t = 0.0
+        self.buff_speed = 1.0
+        self.buff_dmg = 1.0
+        # Раздуватель: отсчёт импульса и вспышка импульса (только для рисования)
+        self.pulse_cd = random.uniform(0.5, BUFFER_PULSE_S)
+        self.pulse_flash = 0.0
+
     @property
     def display_name(self) -> str:
         """Имя для HUD: у босса — имя его уровня, у остальных — из спецификации."""
@@ -471,9 +548,28 @@ class Monster:
             duration *= 0.5  # босс сопротивляется заморозке вдвое сильнее
         self.slow_timer = max(self.slow_timer, duration)
 
-    def incoming_damage(self, amount: float) -> float:
-        """Урон после аффикса: Броненосный получает ARMOR_DAMAGE_MULT."""
+    def directional_mult(self, kx: float, ky: float) -> float:
+        """Щитоносец: множитель по стороне удара. (kx, ky) — направление полёта снаряда/взрыва."""
+        if self.mtype != "shield":
+            return 1.0
+        ln = math.hypot(kx, ky)
+        if ln < 1e-6:
+            return 1.0  # без направления удар считается обычным
+        dot = (kx * self.face[0] + ky * self.face[1]) / ln
+        if dot > SHIELD_SIDE_DOT:
+            return SHIELD_BACK_MULT   # снаряд летит по направлению щита — удар в спину
+        if dot < -SHIELD_SIDE_DOT:
+            return SHIELD_FRONT_MULT  # снаряд летит навстречу щиту — удар спереди
+        return 1.0
+
+    def incoming_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0) -> float:
+        """Урон после аффикса (Броненосный ×ARMOR_DAMAGE_MULT) и стороны удара (Щитоносец)."""
+        amount = amount * self.directional_mult(kx, ky)
         return amount * ARMOR_DAMAGE_MULT if self.affix == "armor" else amount
+
+    def dmg_mult(self) -> float:
+        """Множитель урона от баффа Раздувателя (контакт и выстрелы)."""
+        return self.buff_dmg
 
     @property
     def elite_color(self) -> Tuple[int, int, int]:
@@ -481,7 +577,7 @@ class Monster:
 
     def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0, is_crit: bool = False) -> bool:
         """Наносит урон монстру. Возвращает True, если монстр погиб. Крит — красная вспышка, обычный — белая."""
-        self.hp -= self.incoming_damage(amount)
+        self.hp -= self.incoming_damage(amount, kx, ky)
         self.hit_flash = HIT_FLASH_S
         self.hit_flash_crit = is_crit
         resist = 1.0 - self.spec.knockback_resist
@@ -534,6 +630,16 @@ class Monster:
                 self.slow_timer = 0.0
                 self.slow_factor = 0.0
         speed_mult = 1.0 - self.slow_factor
+        # Бафф Раздувателя: истекает, сбрасывает множители
+        if self.buff_t > 0.0:
+            self.buff_t -= dt
+            if self.buff_t <= 0.0:
+                self.buff_t = 0.0
+                self.buff_speed = 1.0
+                self.buff_dmg = 1.0
+            speed_mult *= self.buff_speed
+        if self.pulse_flash > 0.0:
+            self.pulse_flash = max(0.0, self.pulse_flash - dt)
 
         dx = px - self.x
         dy = py - self.y
@@ -554,6 +660,65 @@ class Monster:
 
         elif self.mtype == "tank":
             move_x, move_y = nx * self.speed, ny * self.speed
+
+        elif self.mtype == "shield":
+            # Идёт на игрока; щит поворачивается к нему с ограниченной скоростью
+            move_x, move_y = nx * self.speed, ny * self.speed
+            cur = math.atan2(self.face[1], self.face[0])
+            diff = (math.atan2(ny, nx) - cur + math.pi) % math.tau - math.pi
+            step = max(-SHIELD_TURN_RATE * dt, min(SHIELD_TURN_RATE * dt, diff))
+            self.face = (math.cos(cur + step), math.sin(cur + step))
+            if abs(self.face[0]) > abs(self.face[1]):
+                self.facing = "right" if self.face[0] > 0.0 else "left"
+            else:
+                self.facing = "down" if self.face[1] > 0.0 else "up"
+
+        elif self.mtype == "toxic":
+            # Держит дистанцию и плюёт кислотой: снаряд падает лужей туда, где был игрок
+            if dist > TOXIC_FAR:
+                move_x, move_y = nx * self.speed, ny * self.speed
+            elif dist < TOXIC_NEAR:
+                move_x, move_y = -nx * self.speed * 0.9, -ny * self.speed * 0.9
+            else:
+                self.zig_phase += dt * 1.1
+                side = 1.0 if math.sin(self.zig_phase) >= 0 else -1.0
+                move_x, move_y = -ny * self.speed * 0.5 * side, nx * self.speed * 0.5 * side
+
+            self.attack_cd -= dt
+            if self.attack_cd <= 0.0 and dist < TOXIC_SHOT_RANGE:
+                self.attack_cd = random.uniform(*TOXIC_SHOT_CD)
+                spd = TOXIC_SHOT_SPEED
+                enemy_bullets.append(
+                    Bullet(
+                        x=self.x + nx * (self.radius + 4),
+                        y=self.y + ny * (self.radius + 4),
+                        vx=nx * spd,
+                        vy=ny * spd,
+                        angle=math.atan2(dy, dx),
+                        radius=7.0,
+                        damage=TOXIC_SHOT_DAMAGE * self.dmg_mult(),
+                        pierce_left=1,
+                        explosion_radius=0.0,
+                        knockback=0.0,
+                        sprite_key="enemy",
+                        color=(120, 255, 90),
+                        is_enemy=True,
+                        # долетает до точки, где был игрок в момент броска (старт сдвинут на radius+4)
+                        life=max(0.0, dist - (self.radius + 4.0)) / spd,
+                        acid_puddle=True,
+                    )
+                )
+
+        elif self.mtype == "buffer":
+            # Держится позади: отступает от игрока, сам не атакует
+            if dist > BUFFER_FAR:
+                move_x, move_y = nx * self.speed, ny * self.speed
+            elif dist < BUFFER_NEAR:
+                move_x, move_y = -nx * self.speed * 0.8, -ny * self.speed * 0.8
+            else:
+                self.zig_phase += dt * 0.8
+                side = 1.0 if math.sin(self.zig_phase) >= 0 else -1.0
+                move_x, move_y = -ny * self.speed * 0.3 * side, nx * self.speed * 0.3 * side
 
         elif self.mtype == "spitter":
             # Держит дистанцию 240..330 px и стреляет
@@ -808,6 +973,13 @@ class Monster:
             aura = elite_aura_surface(self.elite_color, int(self.radius + pulse))
             surf.blit(aura, (sx - aura.get_width() // 2, sy - aura.get_height() // 2))
 
+        # Раздуватель: кольцо импульса; союзник под баффом — розовый контур
+        if self.mtype == "buffer" and self.pulse_flash > 0.0:
+            grow = int((0.4 - self.pulse_flash) / 0.4 * BUFFER_RADIUS)
+            pygame.draw.circle(surf, (236, 160, 210), (sx, sy), max(4, grow), 2)
+        if self.buff_t > 0.0 and self.mtype != "buffer":
+            pygame.draw.circle(surf, (236, 160, 210), (sx, sy), int(self.radius + 5), 2)
+
         # Аура 2-й фазы босса или мигание взрывателя
         if self.mtype == "boss" and self.phase == 2:
             pulse = 4 + int(math.sin(self.anim_timer * 2.0) * 4)
@@ -900,6 +1072,34 @@ def separate_monsters(monsters: List[Monster]) -> None:
                 if m2.mtype != "boss":
                     m2.x += nx * overlap
                     m2.y += ny * overlap
+
+
+def update_buffers(monsters: Sequence[Monster], dt: float) -> None:
+    """Импульсы Раздувателей: каждые BUFFER_PULSE_S дают бафф ближайшим союзникам в радиусе.
+
+    Бафф не складывается: повторный импульс обновляет таймер и множители.
+    Босс баффу не подвержен.
+    """
+    for b in monsters:
+        if b.dead or b.mtype != "buffer":
+            continue
+        b.pulse_cd -= dt
+        if b.pulse_cd > 0.0:
+            continue
+        b.pulse_cd = BUFFER_PULSE_S
+        b.pulse_flash = 0.4
+        near = []
+        for a in monsters:
+            if a is b or a.dead or a.mtype == "boss":
+                continue
+            d = math.hypot(a.x - b.x, a.y - b.y)
+            if d <= BUFFER_RADIUS:
+                near.append((d, a))
+        near.sort(key=lambda item: item[0])
+        for _, a in near[:BUFFER_MAX_TARGETS]:
+            a.buff_t = BUFFER_BUFF_S
+            a.buff_speed = BUFFER_SPEED_MULT
+            a.buff_dmg = BUFFER_DMG_MULT
 
 
 def roll_drops(m: Monster, luck_mult: float = 1.0) -> List[Pickup]:

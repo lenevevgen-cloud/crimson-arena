@@ -47,6 +47,9 @@ MONSTER_COLORS: Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int]]] = {
     "spitter": ((195, 220, 60), (130, 155, 25)),
     "bomber": ((255, 145, 35), (195, 70, 15)),
     "boss": ((170, 28, 55), (105, 14, 34)),
+    "shield": ((120, 130, 150), (70, 78, 96)),
+    "toxic": ((60, 190, 120), (30, 112, 68)),
+    "buffer": ((240, 150, 200), (170, 70, 130)),
 }
 
 # Размеры спрайтов монстров (по требованиям: 48 / 64 / 112)
@@ -57,6 +60,9 @@ MONSTER_SIZES: Dict[str, int] = {
     "spitter": 48,
     "bomber": 48,
     "boss": 112,
+    "shield": 56,
+    "toxic": 48,
+    "buffer": 48,
 }
 
 EYE_COLORS: Dict[str, Tuple[int, int, int]] = {
@@ -66,6 +72,9 @@ EYE_COLORS: Dict[str, Tuple[int, int, int]] = {
     "spitter": (225, 255, 120),
     "bomber": (255, 240, 160),
     "boss": (255, 205, 70),
+    "shield": (255, 200, 90),
+    "toxic": (170, 255, 150),
+    "buffer": (255, 220, 240),
 }
 
 WEAPON_COLORS: Dict[str, Tuple[int, int, int]] = {
@@ -78,6 +87,7 @@ WEAPON_COLORS: Dict[str, Tuple[int, int, int]] = {
     "plasma": (120, 95, 235),
     "missile": (212, 96, 72),
     "cryo": (96, 205, 235),
+    "acid": (150, 255, 80),
 }
 
 BULLET_COLORS: Dict[str, Tuple[int, int, int]] = {
@@ -89,6 +99,7 @@ BULLET_COLORS: Dict[str, Tuple[int, int, int]] = {
     "plasma": (150, 110, 255),
     "missile": (255, 120, 70),
     "cryo": (140, 225, 255),
+    "acid": (150, 255, 80),
     "enemy": (185, 255, 60),
 }
 
@@ -460,6 +471,64 @@ def _draw_monster(
             pygame.draw.line(surf, (255, 220, 120), (x1, y1), (x2, y2), 2)
         _draw_eyes(surf, cx, cy, (dx, dy), 6, 2, eye_col, -6)
 
+    elif mtype == "shield":
+        # Щитоносец: тяжёлая пластина на стороне взгляда, стойка за ней, светлый глазок-шип
+        for sign in (-1, 1):
+            foot = (cx + sign * 8 + int(swing * sign * 2), cy + 19)
+            pygame.draw.line(surf, OUTLINE_COLOR, (cx + sign * 6, cy + 8), foot, 7)
+            pygame.draw.line(surf, secondary, (cx + sign * 6, cy + 8), foot, 4)
+        _draw_outlined_circle(surf, primary, (cx, cy), 16, 2)
+        pygame.draw.circle(surf, _mix(primary, (255, 255, 255), 0.25), (cx - 5, cy - 6), 4)
+        _draw_eyes(surf, cx, cy, (dx, dy), 5, 2, eye_col, -3)
+        plate = _mix(primary, (215, 225, 240), 0.45)
+        if dx != 0:  # вид сбоку/спереди слева-справа: пластина вертикальная
+            rect = pygame.Rect(0, 0, 9, 36)
+            rect.center = (cx + dx * 19, cy)
+        else:  # вид сверху/снизу: пластина горизонтальная
+            rect = pygame.Rect(0, 0, 36, 9)
+            rect.center = (cx, cy + dy * 19)
+        _draw_outlined_rect(surf, plate, rect, 2, 4)
+        pygame.draw.rect(surf, (235, 240, 250), rect.inflate(-4, -6), border_radius=3)
+        pygame.draw.circle(surf, (255, 200, 90), rect.center, 3)  # заклёпка
+
+    elif mtype == "toxic":
+        # Отравитель: бак с кислотой на спине, капли снизу, сопло в сторону взгляда
+        for sign in (-1, 1):
+            hip = (cx + sign * 8, cy + 8)
+            foot = (cx + sign * (10 + int(swing * sign * 2)), cy + 18)
+            pygame.draw.line(surf, OUTLINE_COLOR, hip, foot, 6)
+            pygame.draw.line(surf, secondary, hip, foot, 3)
+        tank = (cx - dx * 10, cy - 6 - dy * 6)
+        _draw_outlined_circle(surf, secondary, tank, 9, 2)
+        _glow_circle(surf, (170, 255, 150), tank, 6, 120)
+        pygame.draw.circle(surf, _mix(primary, (200, 255, 170), 0.5), tank, 6)
+        _draw_outlined_circle(surf, primary, (cx, cy), 14, 2)
+        pygame.draw.circle(surf, _mix(primary, (255, 255, 255), 0.3), (cx - 5, cy - 7), 3)
+        _draw_eyes(surf, cx, cy, (dx, dy), 5, 2, eye_col, -2)
+        nozzle = (cx + dx * 13, cy + 4 + dy * 9)
+        pygame.draw.circle(surf, OUTLINE_COLOR, nozzle, 5)
+        pygame.draw.circle(surf, (150, 255, 110), nozzle, 3)
+        drip_y = cy + 17 + int(abs(swing) * 3)  # капля срывается с сопла
+        pygame.draw.circle(surf, (150, 255, 110), (nozzle[0] + dx * 3, drip_y), 2)
+
+    elif mtype == "buffer":
+        # Раздуватель: раздутое розовое тело, щёки и пульсирующий мешок с «+»
+        for sign in (-1, 1):
+            foot = (cx + sign * 9, cy + 16 + int(swing * sign * 2))
+            pygame.draw.line(surf, OUTLINE_COLOR, (cx + sign * 6, cy + 9), foot, 5)
+            pygame.draw.line(surf, secondary, (cx + sign * 6, cy + 9), foot, 2)
+        pulse = 1 if frame % 2 == 0 else 0
+        _draw_outlined_circle(surf, primary, (cx, cy), 17 + pulse, 2)
+        for sign in (-1, 1):  # щёки
+            _draw_outlined_circle(surf, _mix(primary, (255, 220, 235), 0.3), (cx + sign * 13, cy + 3), 6, 1)
+        pygame.draw.circle(surf, _mix(primary, (255, 255, 255), 0.35), (cx - 6, cy - 8), 4)
+        _draw_eyes(surf, cx, cy, (dx, dy), 5, 2, eye_col, -4)
+        sac = (cx, cy + 8)
+        _glow_circle(surf, (255, 200, 235), sac, 5, 110)
+        pygame.draw.circle(surf, secondary, sac, 4 + pulse)
+        pygame.draw.line(surf, (255, 240, 250), (cx, cy - 22), (cx, cy - 14), 2)  # «+» — знак баффа
+        pygame.draw.line(surf, (255, 240, 250), (cx - 4, cy - 18), (cx + 4, cy - 18), 2)
+
     elif mtype == "boss":
         # Гигант: рога, корона-шипы, много глаз, аура фазы
         aura_r = half + 12 + int(math.sin(phase) * 4)
@@ -582,6 +651,13 @@ def _generate_weapon_sprites() -> Dict[str, pygame.Surface]:
                 pygame.draw.polygon(surf, (210, 245, 255), [(px, 10), (px + 3, 3), (px + 6, 10)])
             pygame.draw.circle(surf, (220, 250, 255), (21, 14), 3)
             pygame.draw.rect(surf, (160, 230, 255), (7, 12, 10, 3), border_radius=2)
+        elif wname == "acid":
+            # плевательный ствол: широкий раструб с каплями на конце
+            _metal_gradient_rect(surf, pygame.Rect(3, 10, 16, 7), _mix(col, (40, 70, 40), 0.3), 2)
+            pygame.draw.polygon(surf, OUTLINE_COLOR, [(17, 8), (25, 4), (25, 22), (17, 18)], 2)
+            pygame.draw.polygon(surf, _mix(col, (30, 110, 30), 0.25), [(18, 9), (24, 6), (24, 20), (18, 17)])
+            pygame.draw.circle(surf, (210, 255, 160), (22, 9), 2)
+            pygame.draw.circle(surf, (190, 255, 120), (22, 19), 2)
         result[wname] = _save_and_return(surf, f"weapon_{wname}.png")
     return result
 
@@ -637,6 +713,13 @@ def _generate_bullet_sprites() -> Dict[str, pygame.Surface]:
             pygame.draw.polygon(surf, OUTLINE_COLOR, [(2, 7), (9, 1), (17, 7), (9, 13)], 2)
             pygame.draw.polygon(surf, col, [(3, 7), (9, 2), (16, 7), (9, 12)])
             pygame.draw.line(surf, (235, 255, 255), (9, 2), (9, 12), 1)
+        elif bname == "acid":
+            # кислотный плевок: зелёная капля с бликом
+            surf = _make_surface((18, 18))
+            _glow_circle(surf, col, (9, 9), 7, 100)
+            pygame.draw.circle(surf, OUTLINE_COLOR, (9, 9), 6)
+            pygame.draw.circle(surf, col, (9, 9), 5)
+            pygame.draw.circle(surf, (230, 255, 190), (7, 7), 2)
         elif bname == "enemy":
             surf = _make_surface((18, 18))
             _glow_circle(surf, col, (9, 9), 7, 110)
@@ -1541,13 +1624,34 @@ def elite_aura_surface(color: Tuple[int, int, int], radius: int) -> pygame.Surfa
     return surf
 
 
-@functools.lru_cache(maxsize=16)
+_PUDDLE_CACHE: Dict[Tuple[str, int], pygame.Surface] = {}
+
+
 def fire_puddle_surface(radius: int) -> pygame.Surface:
     """Огненная лужа от Пылающей элиты: кэш по радиусу, яркость меняется через set_alpha при отрисовке."""
+    return _puddle_surface("fire", radius)
+
+
+def acid_puddle_surface(radius: int) -> pygame.Surface:
+    """Кислотная лужа (Отравитель и кислотный плеватель): та же схема, что у огненной."""
+    return _puddle_surface("acid", radius)
+
+
+def _puddle_surface(kind: str, radius: int) -> pygame.Surface:
+    key = (kind, radius)
+    cached = _PUDDLE_CACHE.get(key)
+    if cached is not None:
+        return cached
     size = radius * 2 + 6
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
-    pygame.draw.circle(surf, (210, 70, 20, 120), (c, c), radius)
-    pygame.draw.circle(surf, (255, 140, 40, 170), (c, c), int(radius * 0.7))
-    pygame.draw.circle(surf, (255, 225, 110, 200), (c, c), int(radius * 0.38))
+    if kind == "acid":
+        pygame.draw.circle(surf, (60, 150, 60, 120), (c, c), radius)
+        pygame.draw.circle(surf, (120, 230, 80, 165), (c, c), int(radius * 0.7))
+        pygame.draw.circle(surf, (225, 255, 150, 195), (c, c), int(radius * 0.36))
+    else:
+        pygame.draw.circle(surf, (210, 70, 20, 120), (c, c), radius)
+        pygame.draw.circle(surf, (255, 140, 40, 170), (c, c), int(radius * 0.7))
+        pygame.draw.circle(surf, (255, 225, 110, 200), (c, c), int(radius * 0.38))
+    _PUDDLE_CACHE[key] = surf
     return surf

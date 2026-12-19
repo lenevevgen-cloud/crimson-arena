@@ -75,6 +75,7 @@ class WeaponSpec:
     spinup_time: float = 0.0    # секунды разгона ствола
     spread_max: float = 0.0     # разброс при нулевом разгоне
     bullet_life: float = 1.8    # секунды жизни снаряда (бэкап: 1.8, гранатомёт 1.4)
+    puddle: bool = False        # кислотный плеватель: лужа в точке попадания или падения
 
 
 # Цвета стволов (металл + фирменный акцент по типу урона)
@@ -88,7 +89,15 @@ WEAPON_COLORS: Dict[str, Tuple[int, int, int]] = {
     "plasma": (120, 95, 235),
     "missile": (212, 96, 72),
     "cryo": (96, 205, 235),
+    "acid": (150, 255, 80),
 }
+
+# Кислотная лужа плевателя: тот же движок луж, что у огненных элит (main.add_puddle), но бьёт монстров
+ACID_PUDDLE_S = 4.5         # секунд живёт лужа
+ACID_PUDDLE_R = 52.0        # радиус
+ACID_PUDDLE_DAMAGE = 5.0    # урон монстру в луже за тик
+ACID_PUDDLE_TICK = 0.4
+ACID_PUDDLE_MAX = 4         # не более луж от одного оружия одновременно
 
 WEAPONS: Dict[str, WeaponSpec] = {
     "pistol": WeaponSpec(
@@ -170,6 +179,16 @@ WEAPONS: Dict[str, WeaponSpec] = {
         homing=2.7,
         bullet_life=3.0,
     ),
+    "acid": WeaponSpec(
+        wid="acid", name="Кислотный плеватель", slot=10,
+        damage=16.0, fire_interval=0.6, bullet_speed=340.0, spread=0.03, pellets=1,
+        ammo_per_shot=1, infinite_ammo=False,
+        bullet_radius=6.0, pierce=0, explosion_radius=0.0, knockback=0.0,
+        bullet_sprite="acid", color=(150, 255, 80), muzzle_size=16.0, recoil=0.7,
+        tracer_len=20.0, bullet_life=1.0,
+        start_ammo=24, max_ammo=60, ammo_pickup=20,
+        puddle=True,
+    ),
     "cryo": WeaponSpec(
         wid="cryo", name="Криопушка", slot=9,
         damage=12.0, fire_interval=0.22, bullet_speed=780.0, spread=0.06, pellets=1,
@@ -185,11 +204,11 @@ WEAPONS: Dict[str, WeaponSpec] = {
 # Порядок слотов на HUD: 1..9
 WEAPON_ORDER: List[str] = [
     "pistol", "shotgun", "smg", "laser", "grenade",
-    "minigun", "plasma", "missile", "cryo",
+    "minigun", "plasma", "missile", "cryo", "acid",
 ]
 
 # Что может выпасть с монстров
-WEAPON_DROP_POOL: List[str] = ["shotgun", "smg", "laser", "grenade", "minigun", "plasma", "missile", "cryo"]
+WEAPON_DROP_POOL: List[str] = ["shotgun", "smg", "laser", "grenade", "minigun", "plasma", "missile", "cryo", "acid"]
 
 
 # ---------------------------------------------------------------------------
@@ -223,6 +242,7 @@ class Bullet:
     prev_x: float = 0.0
     prev_y: float = 0.0
     hit_ids: Set[int] = field(default_factory=set)
+    acid_puddle: bool = False  # кислотный снаряд: лужа в точке попадания или падения
 
     def update(self, dt: float) -> bool:
         """Двигает пулю. False — пора удалять (время жизни вышло)."""
@@ -356,6 +376,7 @@ def make_bullet(
         slow_duration=spec.slow_duration,
         tracer_len=spec.tracer_len,
         life=spec.bullet_life,
+        acid_puddle=spec.puddle,
     )
 
 
