@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import pygame
 
+import assets
 import skilltree
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster
@@ -36,6 +37,17 @@ LEVEL_CARD_H = 250
 LEVEL_GRID_Y = 96
 LEVEL_GRID_COLS = 5
 ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
+
+# Магазин: сетка 4 x 3, карточка 210 x 132 (как раньше), окно и нижняя полоса
+SHOP_CARD_W = 210
+SHOP_CARD_H = 132
+SHOP_COLS = 4
+SHOP_GAP_X = 24
+SHOP_GAP_Y = 14
+SHOP_WIN_PAD_X = 24
+SHOP_WIN_PAD_Y = 20
+SHOP_CARD_PAD = 12
+SHOP_FOOTER_H = 80
 
 BRANCH_COLORS: Dict[str, Tuple[int, int, int]] = {
     "core": (210, 215, 230),
@@ -102,6 +114,136 @@ def _draw_star(surf: pygame.Surface, cx: int, cy: int, r: int, filled: bool) -> 
         pygame.draw.polygon(surf, (110, 115, 130), pts, 1)
 
 
+# ----------------------------------------------------------------------
+# Оформление меню и магазина. Спрайты берутся из assets (menu_background, shop_panel,
+# shop_frame). Генерация выполняется один раз за процесс. Если спрайтов нет, экран
+# рисуется прежними прямоугольниками, игра не падает.
+# ----------------------------------------------------------------------
+_UI_SPRITE_KEYS = ("menu_background", "shop_panel", "shop_frame")
+_UI_SPRITES: Dict[str, Optional[pygame.Surface]] = {}
+_UI_CACHE: Dict[tuple, pygame.Surface] = {}
+
+# Состояние карточки -> (множитель фона, множитель рамки)
+_SHOP_STATE_LOOK: Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int]]] = {
+    "locked": ((110, 104, 116), (95, 95, 105)),
+    "maxed": ((150, 205, 160), (140, 255, 165)),
+    "poor": ((225, 225, 235), (165, 168, 178)),
+    "afford": ((255, 255, 255), (255, 228, 150)),
+}
+_SHOP_HOVER_ADD = (18, 22, 30)
+
+
+def _load_ui_sprites() -> None:
+    if _UI_SPRITES:
+        return
+    try:
+        data = assets.generate_all_assets()
+        for key in _UI_SPRITE_KEYS:
+            _UI_SPRITES[key] = data.get(key)
+    except Exception:  # графика не должна ронять игру: остаётся запасной вид
+        pass
+    for key in _UI_SPRITE_KEYS:
+        _UI_SPRITES.setdefault(key, None)
+
+
+def _tinted(src: pygame.Surface, rgb: Tuple[int, int, int]) -> pygame.Surface:
+    """Копия спрайта, умноженная на цвет (альфа сохраняется)."""
+    out = src.copy()
+    out.fill((rgb[0], rgb[1], rgb[2], 255), special_flags=pygame.BLEND_RGBA_MULT)
+    return out
+
+
+def _nine_slice(src: pygame.Surface, size: Tuple[int, int], border: int) -> pygame.Surface:
+    """
+    9-slice для рамки: углы берутся как есть, края растягиваются (nearest, пиксель-арт не размыт),
+    центр остаётся прозрачным — его заполняет фон под рамкой.
+    """
+    w, h = size
+    sw, sh = src.get_size()
+    b = border
+    out = pygame.Surface((w, h), pygame.SRCALPHA)
+    if w <= 2 * b or h <= 2 * b or sw <= 2 * b or sh <= 2 * b:
+        return out
+    mid_w, mid_h = w - 2 * b, h - 2 * b
+    src_mid_w, src_mid_h = sw - 2 * b, sh - 2 * b
+    out.blit(src, (0, 0), (0, 0, b, b))
+    out.blit(src, (w - b, 0), (sw - b, 0, b, b))
+    out.blit(src, (0, h - b), (0, sh - b, b, b))
+    out.blit(src, (w - b, h - b), (sw - b, sh - b, b, b))
+    top = pygame.transform.scale(src.subsurface((b, 0, src_mid_w, b)), (mid_w, b))
+    bottom = pygame.transform.scale(src.subsurface((b, sh - b, src_mid_w, b)), (mid_w, b))
+    left = pygame.transform.scale(src.subsurface((0, b, b, src_mid_h)), (b, mid_h))
+    right = pygame.transform.scale(src.subsurface((sw - b, b, b, src_mid_h)), (b, mid_h))
+    out.blit(top, (b, 0))
+    out.blit(bottom, (b, h - b))
+    out.blit(left, (0, b))
+    out.blit(right, (w - b, b))
+    return out
+
+
+def _menu_background(size: Tuple[int, int]) -> Optional[pygame.Surface]:
+    _load_ui_sprites()
+    src = _UI_SPRITES.get("menu_background")
+    if src is None:
+        return None
+    key = ("menu_bg", size)
+    if key not in _UI_CACHE:
+        _UI_CACHE[key] = src if src.get_size() == size else pygame.transform.smoothscale(src, size)
+    return _UI_CACHE[key]
+
+
+def _menu_overlay(size: Tuple[int, int]) -> pygame.Surface:
+    """Затемнение поверх фона меню (~37%), чтобы пункты читались."""
+    key = ("menu_ov", size)
+    if key not in _UI_CACHE:
+        ov = pygame.Surface(size, pygame.SRCALPHA)
+        ov.fill((8, 9, 13, 96))
+        _UI_CACHE[key] = ov
+    return _UI_CACHE[key]
+
+
+def _shop_window(size: Tuple[int, int]) -> Optional[pygame.Surface]:
+    """Окно магазина: фон из тайлов shop_panel и рамка shop_frame (9-slice)."""
+    _load_ui_sprites()
+    panel = _UI_SPRITES.get("shop_panel")
+    frame = _UI_SPRITES.get("shop_frame")
+    if panel is None or frame is None:
+        return None
+    key = ("shop_win", size)
+    if key not in _UI_CACHE:
+        w, h = size
+        out = pygame.Surface(size, pygame.SRCALPHA)
+        tw, th = panel.get_size()
+        for yy in range(0, h, th):
+            for xx in range(0, w, tw):
+                out.blit(panel, (xx, yy))
+        out.blit(_nine_slice(frame, size, assets.SHOP_FRAME_BORDER), (0, 0))
+        _UI_CACHE[key] = out
+    return _UI_CACHE[key]
+
+
+def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pygame.Surface]:
+    """Фон и рамка карточки магазина для состояния (кэшируется по размеру, состоянию и наведению)."""
+    _load_ui_sprites()
+    panel = _UI_SPRITES.get("shop_panel")
+    frame = _UI_SPRITES.get("shop_frame")
+    if panel is None or frame is None:
+        return None
+    key = ("shop_card", size, state, hovered)
+    if key not in _UI_CACHE:
+        w, h = size
+        bg_mul, frame_mul = _SHOP_STATE_LOOK[state]
+        base = _tinted(panel.subsurface((0, 0, w, h)).copy(), bg_mul)
+        if hovered:
+            base.fill(_SHOP_HOVER_ADD, special_flags=pygame.BLEND_RGB_ADD)
+            frame_mul = (255, 240, 190)
+        card = pygame.Surface(size, pygame.SRCALPHA)
+        card.blit(base, (0, 0))
+        card.blit(_nine_slice(_tinted(frame, frame_mul), size, assets.SHOP_FRAME_BORDER), (0, 0))
+        _UI_CACHE[key] = card
+    return _UI_CACHE[key]
+
+
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
 
@@ -119,7 +261,7 @@ class HUD:
         self.menu_quit_rect = pygame.Rect(0, 0, 260, 48)
         self.restart_rect = pygame.Rect(0, 0, 260, 54)
         self.gameover_menu_rect = pygame.Rect(0, 0, 260, 48)
-        self.next_level_rect = pygame.Rect(0, 0, 280, 54)
+        self.next_level_rect = pygame.Rect(0, 0, 340, 54)
         self.upgrade_rects: List[pygame.Rect] = []
         self.menu_records_rect = pygame.Rect(0, 0, 260, 48)
         self.shop_rects: List[pygame.Rect] = []
@@ -262,12 +404,29 @@ class HUD:
             surf.blit(atxt, (x + slot_w - atxt.get_width() - 8, sy0 + 27))
 
     def draw_menu(self, surf: pygame.Surface, mouse_pos: Tuple[int, int]) -> None:
-        """Главное меню игры."""
-        surf.fill((18, 21, 28))
+        """Главное меню: фон-арена (assets["menu_background"]) с затемнением, заголовок, панель управления, кнопки."""
+        size = surf.get_size()
+        bg = _menu_background(size)
+        if bg is not None:
+            surf.blit(bg, (0, 0))
+            surf.blit(_menu_overlay(size), (0, 0))
+        else:
+            surf.fill((18, 21, 28))
+
         title = self.font_xl.render("CRIMSON ARENA", True, (235, 65, 75))
+        title_shadow = self.font_xl.render("CRIMSON ARENA", True, (0, 0, 0))
+        tx = self.w // 2 - title.get_width() // 2
+        surf.blit(title_shadow, (tx + 3, 113))
+        surf.blit(title, (tx, 110))
         sub = self.font_md.render("Top-Down Survival Shooter • 10 уровней • Босс • 20 улучшений • 9 стволов", True, (185, 195, 215))
-        surf.blit(title, (self.w // 2 - title.get_width() // 2, 110))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
+
+        # Панель управления: полупрозрачная, чтобы строки читались на фоне арены
+        panel = pygame.Rect(self.w // 2 - 440, 232, 880, 100)
+        panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
+        panel_surf.fill((10, 12, 18, 150))
+        surf.blit(panel_surf, panel.topleft)
+        pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
 
         controls = [
             "WASD — движение   |   Мышь — прицел   |   ЛКМ — стрельба",
@@ -282,10 +441,33 @@ class HUD:
         self.menu_skills_rect.center = (self.w // 2 - 150, 428)
         self.menu_records_rect.center = (self.w // 2 + 150, 428)
         self.menu_quit_rect.center = (self.w // 2, 500)
-        self._draw_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60))
-        self._draw_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78))
-        self._draw_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78))
-        self._draw_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78))
+        self._draw_menu_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60), primary=True)
+        self._draw_menu_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78))
+        self._draw_menu_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78))
+        self._draw_menu_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78))
+
+    def _draw_menu_button(
+        self,
+        surf: pygame.Surface,
+        rect: pygame.Rect,
+        label: str,
+        mouse_pos: Tuple[int, int],
+        base_color: Tuple[int, int, int],
+        primary: bool = False,
+    ) -> None:
+        """Кнопка главного меню. При наведении: золотая рамка, акцентная полоса слева, сдвиг текста вправо."""
+        hovered = rect.collidepoint(mouse_pos)
+        fill = tuple(min(255, c + 24) for c in base_color) if hovered else base_color
+        pygame.draw.rect(surf, fill, rect, border_radius=8)
+        if hovered:
+            pygame.draw.rect(surf, (255, 215, 85), rect, 3, border_radius=8)
+            pygame.draw.rect(surf, (255, 215, 85), (rect.x + 6, rect.y + 9, 5, rect.h - 18), border_radius=2)
+        else:
+            edge = (235, 240, 250) if primary else (150, 160, 182)
+            pygame.draw.rect(surf, edge, rect, 2, border_radius=8)
+        txt = self.font_md.render(label, True, (255, 235, 170) if hovered else (255, 255, 255))
+        shift = 8 if hovered else 0
+        surf.blit(txt, (rect.centerx - txt.get_width() // 2 + shift, rect.centery - txt.get_height() // 2))
 
     def draw_pause(self, surf: pygame.Surface) -> None:
         """Оверлей паузы."""
@@ -413,66 +595,135 @@ class HUD:
                 surf.blit(info, (panel.x + 150, y + 3))
 
     def draw_shop_screen(self, surf, player, shop_state, mouse_pos) -> None:
-        """Магазин улучшений между уровнями: все карточки, клик — покупка."""
+        """
+        Магазин улучшений между уровнями: окно с рамкой (shop_frame, 9-slice) и фоном (shop_panel),
+        карточки 210x132 в той же рамке. Клик по карточке — покупка (main.py читает shop_rects).
+        Купленные ранги помечены галочкой, максимальный ранг — зелёным тоном.
+        """
         surf.fill((16, 19, 27))
 
-        title = self.font_lg.render("МАГАЗИН УЛУЧШЕНИЙ", True, (255, 215, 90))
-        info = self.font_sm.render(
-            f"Монеты: {player.coins}   |   Покупки действуют до конца забега",
-            True, (215, 225, 240),
-        )
-        surf.blit(title, (self.w // 2 - title.get_width() // 2, 40))
-        surf.blit(info, (self.w // 2 - info.get_width() // 2, 100))
+        title = self.font_md.render("МАГАЗИН УЛУЧШЕНИЙ", True, (255, 215, 90))
+        surf.blit(title, (self.w // 2 - title.get_width() // 2, 14))
+        sub = self.font_xs.render("Покупки действуют до конца забега", True, (170, 180, 200))
+        surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 48))
 
-        card_w, card_h = 210, 132
-        gap_x, gap_y = 24, 14
-        cols = 4
+        cols = SHOP_COLS
         rows = (len(SHOP_POOL) + cols - 1) // cols
-        total_w = cols * card_w + (cols - 1) * gap_x
-        x0 = (self.w - total_w) // 2
-        y0 = 148
+        grid_w = cols * SHOP_CARD_W + (cols - 1) * SHOP_GAP_X
+        grid_h = rows * SHOP_CARD_H + (rows - 1) * SHOP_GAP_Y
+        win = pygame.Rect(0, 0, grid_w + 2 * SHOP_WIN_PAD_X, grid_h + 2 * SHOP_WIN_PAD_Y)
+        win.centerx = self.w // 2
+        area_top = 76
+        area_bottom = self.h - SHOP_FOOTER_H
+        win.y = area_top + max(0, (area_bottom - area_top - win.h) // 2)
+        win_img = _shop_window(win.size)
+        if win_img is not None:
+            surf.blit(win_img, win.topleft)
+        else:
+            pygame.draw.rect(surf, (24, 28, 40), win, border_radius=10)
+            pygame.draw.rect(surf, (60, 68, 86), win, 2, border_radius=10)
 
+        x0 = win.x + SHOP_WIN_PAD_X
+        y0 = win.y + SHOP_WIN_PAD_Y
         self.shop_rects = []
-
         for idx, item in enumerate(SHOP_POOL):
             col, row = idx % cols, idx // cols
-            rect = pygame.Rect(x0 + col * (card_w + gap_x), y0 + row * (card_h + gap_y), card_w, card_h)
+            rect = pygame.Rect(
+                x0 + col * (SHOP_CARD_W + SHOP_GAP_X),
+                y0 + row * (SHOP_CARD_H + SHOP_GAP_Y),
+                SHOP_CARD_W,
+                SHOP_CARD_H,
+            )
             self.shop_rects.append(rect)
+            self._draw_shop_card(surf, player, shop_state, item, rect, mouse_pos)
 
-            rank = player.shop_rank(item.uid)
-            locked = item.requires is not None and player.shop_rank(item.requires) <= 0
-            maxed = rank >= item.max_rank
-            price = shop_state.price_of(item.uid)
-            afford = player.coins >= price
-
-            hovered = rect.collidepoint(mouse_pos) and not locked and not maxed
-            if locked:
-                bg = (22, 20, 26)
-            elif maxed:
-                bg = (30, 46, 34)
-            else:
-                bg = (44, 52, 68) if hovered else (32, 38, 52)
-            pygame.draw.rect(surf, bg, rect, border_radius=10)
-            border = (140, 220, 120) if maxed else ((255, 210, 80) if (afford and not locked) else (70, 76, 94))
-            pygame.draw.rect(surf, border, rect, 2, border_radius=10)
-
-            surf.blit(self.font_xs.render(item.name, True, (240, 240, 245) if not locked else (120, 120, 130)), (rect.x + 10, rect.y + 7))
-            self._draw_wrapped_text(surf, item.description, rect.x + 10, rect.y + 26, card_w - 20, (200, 210, 225) if not locked else (110, 110, 120), font=self.font_xs, line_h=15, max_lines=4)
-
-            if locked:
-                req_name = SHOP_MAP[item.requires].name
-                self._draw_wrapped_text(surf, f"Требуется: {req_name}", rect.x + 10, rect.bottom - 34, card_w - 20, (235, 130, 90), font=self.font_xs, line_h=13, max_lines=2)
-            elif maxed:
-                t = self.font_xs.render("МАКС. РАНГ", True, (140, 220, 120))
-                surf.blit(t, (rect.x + 10, rect.bottom - 22))
-            else:
-                t = self.font_sm.render(str(price), True, (255, 210, 80) if afford else (235, 90, 90))
-                surf.blit(t, (rect.x + 12, rect.bottom - 28))
-                rank_t = self.font_xs.render(f"ранг {rank}/{item.max_rank}", True, (170, 180, 200))
-                surf.blit(rank_t, (rect.right - rank_t.get_width() - 10, rect.bottom - 22))
+        # Нижняя полоса в стиле дерева умений: монеты слева, подсказка справа, кнопка по центру
+        strip = pygame.Rect(0, self.h - SHOP_FOOTER_H, self.w, SHOP_FOOTER_H)
+        pygame.draw.rect(surf, (22, 26, 36), strip)
+        pygame.draw.line(surf, (60, 68, 86), (0, strip.y), (self.w, strip.y), 2)
+        coins = self.font_md.render(f"Монеты: {player.coins}", True, (255, 210, 80))
+        surf.blit(coins, (24, strip.centery - coins.get_height() // 2))
+        hint = self.font_xs.render("ЛКМ по карточке — купить следующий ранг", True, (170, 180, 200))
+        surf.blit(hint, (self.w - 24 - hint.get_width(), strip.centery - hint.get_height() // 2))
 
         self.next_level_rect.center = (self.w // 2, self.h - 44)
         self._draw_button(surf, self.next_level_rect, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", mouse_pos, (48, 155, 95))
+
+    def _draw_shop_card(self, surf, player, shop_state, item, rect: pygame.Rect, mouse_pos) -> None:
+        """Одна карточка магазина: фон и рамка по состоянию, название, описание, цена или статус."""
+        rank = player.shop_rank(item.uid)
+        locked = item.requires is not None and player.shop_rank(item.requires) <= 0
+        maxed = rank >= item.max_rank
+        price = shop_state.price_of(item.uid)
+        afford = player.coins >= price
+        hovered = rect.collidepoint(mouse_pos) and not locked and not maxed
+        if locked:
+            state = "locked"
+        elif maxed:
+            state = "maxed"
+        elif afford:
+            state = "afford"
+        else:
+            state = "poor"
+
+        card = _shop_card(rect.size, state, hovered)
+        if card is not None:
+            surf.blit(card, rect.topleft)
+        else:
+            fallback_bg = {"locked": (22, 20, 26), "maxed": (30, 46, 34)}.get(state, (32, 38, 52))
+            pygame.draw.rect(surf, fallback_bg, rect, border_radius=10)
+            fallback_border = {"maxed": (140, 220, 120), "afford": (255, 210, 80)}.get(state, (70, 76, 94))
+            pygame.draw.rect(surf, fallback_border, rect, 2, border_radius=10)
+
+        pad = SHOP_CARD_PAD
+        name_col = (120, 120, 130) if locked else (240, 240, 245)
+        name_room = rect.w - 2 * pad - (26 if rank > 0 else 0)
+        name_font = self.font_sm if self.font_sm.size(item.name)[0] <= name_room else self.font_xs
+        surf.blit(name_font.render(item.name, True, name_col), (rect.x + pad, rect.y + 9))
+        if rank > 0:
+            self._draw_owned_badge(surf, (rect.right - 18, rect.y + 18))
+        pygame.draw.line(
+            surf, (50, 52, 60) if locked else (74, 84, 106),
+            (rect.x + pad, rect.y + 34), (rect.right - pad, rect.y + 34),
+        )
+
+        self._draw_wrapped_text(
+            surf, item.description, rect.x + pad, rect.y + 42, rect.w - 2 * pad,
+            (110, 110, 120) if locked else (200, 210, 225),
+            font=self.font_xs, line_h=15, max_lines=3 if locked else 4,
+        )
+
+        bottom = rect.bottom - 26  # верх нижней строки
+        if locked:
+            req_name = SHOP_MAP[item.requires].name
+            self._draw_wrapped_text(
+                surf, f"Требуется: {req_name}", rect.x + pad, rect.bottom - 30, rect.w - 2 * pad,
+                (235, 130, 90), font=self.font_xs, line_h=13, max_lines=2,
+            )
+        elif maxed:
+            t = self.font_xs.render("МАКС. РАНГ", True, (140, 235, 150))
+            surf.blit(t, (rect.x + pad, bottom))
+        else:
+            self._draw_coin(surf, (rect.x + pad + 7, bottom + 9), 7)
+            price_col = (255, 210, 80) if afford else (235, 90, 90)
+            surf.blit(self.font_sm.render(str(price), True, price_col), (rect.x + pad + 18, bottom - 2))
+
+        if not locked:
+            rank_t = self.font_xs.render(f"ранг {rank}/{item.max_rank}", True, (170, 180, 200))
+            surf.blit(rank_t, (rect.right - pad - rank_t.get_width(), bottom + 2))
+
+    def _draw_owned_badge(self, surf, center: Tuple[int, int]) -> None:
+        """Галочка в углу карточки: улучшение куплено хотя бы на один ранг."""
+        pygame.draw.circle(surf, (38, 112, 64), center, 9)
+        pygame.draw.circle(surf, (150, 240, 170), center, 9, 1)
+        pts = [(center[0] - 4, center[1]), (center[0] - 1, center[1] + 3), (center[0] + 4, center[1] - 3)]
+        pygame.draw.lines(surf, (230, 255, 236), False, pts, 2)
+
+    def _draw_coin(self, surf, center: Tuple[int, int], r: int) -> None:
+        """Монета-значок перед ценой."""
+        pygame.draw.circle(surf, (120, 84, 20), center, r + 1)
+        pygame.draw.circle(surf, (255, 210, 80), center, r)
+        pygame.draw.circle(surf, (255, 240, 180), (center[0] - r // 3, center[1] - r // 3), max(1, r // 3))
 
     def draw_records_screen(self, surf, entries, mouse_pos) -> None:
         """Таблица рекордов: топ-10 забегов."""
