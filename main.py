@@ -4,6 +4,8 @@ MENU -> PLAYING -> PAUSED / UPGRADE -> LEVEL_CLEAR -> GAME_OVER / VICTORY.
 
 Запуск: python main.py
 
+Меню -> выбор уровня (LEVEL_SELECT) или дерево умений (SKILL_TREE) -> забег.
+
 Версия мержа: структура — сборка арены, баланс и механики — контрольный проект.
 Новое относительно контрольного проекта:
 - процедурная музыка (music.py), 9 видов оружия, элита;
@@ -15,21 +17,24 @@ from __future__ import annotations
 import math
 import random
 import sys
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import pygame
 
+import skilltree
 from assets import generate_all_assets
 from hud import HUD
-from levels import LEVELS, LevelRuntime
+from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import Monster, Pickup, separate_monsters, roll_drops
 from shop import ShopState
 import leaderboard
 import music
 from particles import ParticleSystem
-from player import Player
+import player as player_module
+from player import DASH_CHARGES_MAX, Player
+from save_manager import SaveManager
 from sound import SoundManager
-from upgrades import UpgradeDef
+from upgrades import UpgradeDef, UpgradeManager
 from weapons import Bullet, circle_hit, reflect_bullet, steer_homing
 
 SCREEN_W = 1280
@@ -55,6 +60,58 @@ STATE_UPGRADE = "UPGRADE"
 STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
 STATE_GAME_OVER = "GAME_OVER"
 STATE_VICTORY = "VICTORY"
+STATE_LEVEL_SELECT = "LEVEL_SELECT"
+STATE_SKILL_TREE = "SKILL_TREE"
+_BASE_DASH_SPEED = player_module.DASH_SPEED
+
+
+class TreeUpgrades(UpgradeManager):
+    """
+    Улучшения забега + бонусы дерева умений.
+
+    Player читает модификаторы через self.upgrades.*, поэтому бонусы дерева
+    подмешиваются здесь, без правки player.py. Бонусы фиксируются на весь забег.
+    """
+
+    def __init__(self, bonuses: Dict[str, float]) -> None:
+        super().__init__()
+        self.b = bonuses
+
+    def damage_mult(self, hp_ratio: float = 1.0) -> float:
+        return super().damage_mult(hp_ratio) * self.b["damage_mult"]
+
+    def fire_rate_mult(self) -> float:
+        return super().fire_rate_mult() * self.b["fire_rate_mult"]
+
+    def crit_chance(self) -> float:
+        return min(0.75, super().crit_chance() + self.b["crit_chance_add"])
+
+    def bullet_speed_mult(self) -> float:
+        return super().bullet_speed_mult() * self.b["bullet_speed_mult"]
+
+    def move_speed_mult(self) -> float:
+        return super().move_speed_mult() * self.b["move_speed_mult"]
+
+    def dash_cd_mult(self) -> float:
+        return super().dash_cd_mult() * self.b["dash_cd_mult"]
+
+    def damage_taken_mult(self) -> float:
+        return super().damage_taken_mult() * self.b["damage_taken_mult"]
+
+    def drop_luck_mult(self) -> float:
+        return super().drop_luck_mult() * self.b["drop_luck_mult"]
+
+    def ammo_mult(self) -> float:
+        return super().ammo_mult() * self.b["ammo_mult"]
+
+    def magnet_radius(self) -> float:
+        return super().magnet_radius() + self.b["magnet_radius_add"]
+
+    def xp_mult(self) -> float:
+        return super().xp_mult() * self.b["xp_mult"]
+
+    def regen_per_sec(self) -> float:
+        return super().regen_per_sec() + self.b["regen_add"]
 
 
 class Game:
@@ -72,9 +129,14 @@ class Game:
         self.music = music.MusicManager()
         self.particles = ParticleSystem()
         self.hud = HUD(SCREEN_W, SCREEN_H)
-        self.best = self._load_best()
+        self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
+        self.best = max(self._load_best(), self.save.best_score)
         self.state = STATE_MENU
         self.level_idx = 0
+        self.diff_idx = 0          # сложность текущего забега (индекс в DIFFICULTIES)
+        self.run_level = 0         # уровень, с которого начат текущий забег
+        self.run_diff = 0
+        self.tree_bonuses: Dict[str, float] = skilltree.compute_bonuses(self.save)
         self.player: Optional[Player] = None
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
@@ -112,17 +174,37 @@ class Game:
                     f.write(str(self.best))
             except OSError:
                 pass
+        self.save.update_best_score(self.player.score)
 
-    def start_new_run(self) -> None:
-        """Запускает новую игру с 1-го уровня."""
-        self.level_idx = 0
-        self.player = Player(LEVELS[0].arena_w / 2, LEVELS[0].arena_h / 2)
+    def _diff(self) -> DiffDef:
+        return DIFFICULTIES[self.diff_idx]
+
+    def start_new_run(self, level_idx: Optional[int] = None, diff_idx: Optional[int] = None) -> None:
+        """
+        Запускает новый забег. Без аргументов — тот же уровень и сложность, что у прошлого забега
+        (по умолчанию 1-й уровень, «Рядовой»). Из выбора уровня приходят явные значения.
+        """
+        if level_idx is not None:
+            self.run_level = max(0, min(len(LEVELS) - 1, level_idx))
+        if diff_idx is not None:
+            self.run_diff = max(0, min(len(DIFFICULTIES) - 1, diff_idx))
+        self.diff_idx = self.run_diff
+        # Бонусы дерева фиксируются на весь забег: дерево меняется только на своём экране
+        self.tree_bonuses = skilltree.compute_bonuses(self.save)
+        start = LEVELS[self.run_level]
+        self.player = Player(start.arena_w / 2, start.arena_h / 2)
+        self.player.upgrades = TreeUpgrades(self.tree_bonuses)
+        self.player.max_hp += self.tree_bonuses["max_hp_add"]
+        self.player.hp = self.player.max_hp
+        # Скорость рывка: player.py читает DASH_SPEED из модуля при каждом вызове, поэтому
+        # выставляем значение модуля на время забега (столкновения с препятствиями не меняются)
+        player_module.DASH_SPEED = _BASE_DASH_SPEED * self.tree_bonuses["dash_speed_mult"]
         self.shop = ShopState()
         self.records_open = False
         self.entries = []
         self.drone_x = self.player.x
         self.drone_y = self.player.y - 46.0
-        self._load_level(0)
+        self._load_level(self.run_level)
         self.state = STATE_PLAYING
         self.music.set_state("combat")
 
@@ -132,7 +214,12 @@ class Game:
         self.level_rt = LevelRuntime(idx)
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
+        # Заряды рывка: базовые (с «Двойным рывком» из магазина) + бонус дерева
+        base_charges = DASH_CHARGES_MAX if self.player.shop_rank("double_dash") > 0 else 1
+        self.player.max_dash_charges = base_charges + int(round(self.tree_bonuses["dash_charges_add"]))
         self.player.reset_for_new_level(aw / 2, ah / 2)
+        # Лечение в начале уровня: доля макс. HP из дерева (поверх восстановления reset_for_new_level)
+        self.player.heal(self.player.max_hp * self.tree_bonuses["level_start_heal_add"])
         self.monsters.clear()
         self.player_bullets.clear()
         self.enemy_bullets.clear()
@@ -153,18 +240,42 @@ class Game:
         self.cam_x = max(0.0, min(max(0.0, aw - SCREEN_W), target_x))
         self.cam_y = max(0.0, min(max(0.0, ah - SCREEN_H), target_y))
 
+    def _apply_difficulty(self, m: Monster) -> None:
+        """
+        Сложность поверх уровня: HP и скорость. Монстры уровня уже несут hp_scale/speed_scale
+        уровня, поэтому множим только на сложность. Босс создаётся LevelRuntime с масштабом 1.0,
+        поэтому для него уровень применяем здесь.
+        """
+        assert self.level_rt is not None
+        diff = self._diff()
+        hp_f = diff.hp_mult
+        speed_f = diff.speed_mult
+        if m.mtype == "boss":
+            lvl = self.level_rt.level_def
+            hp_f *= lvl.hp_scale
+            speed_f *= lvl.speed_scale
+        m.max_hp *= hp_f
+        m.hp *= hp_f
+        m.speed *= speed_f
+
+    def _coin_value(self, base: int) -> int:
+        """Монеты: бонус дерева (coin_mult) и награда сложности (reward_mult)."""
+        if base <= 0:
+            return 0
+        return max(1, int(round(base * self.tree_bonuses["coin_mult"] * self._diff().reward_mult)))
+
     def _spawn_minion(self, mtype: str, x: float, y: float) -> None:
         assert self.level_rt is not None
-        self.monsters.append(
-            Monster(
-                mtype,
-                x,
-                y,
-                hp_scale=self.level_rt.level_def.hp_scale,
-                speed_scale=self.level_rt.level_def.speed_scale,
-                elite=False,  # слуги Владыки не бывают элитными
-            )
+        minion = Monster(
+            mtype,
+            x,
+            y,
+            hp_scale=self.level_rt.level_def.hp_scale,
+            speed_scale=self.level_rt.level_def.speed_scale,
+            elite=False,  # слуги Владыки не бывают элитными
         )
+        self._apply_difficulty(minion)
+        self.monsters.append(minion)
 
     def _handle_explosion(
         self, x: float, y: float, radius: float, damage: float, hurt_player: bool, hurt_monsters: bool
@@ -261,7 +372,14 @@ class Game:
                 xp_amount=m.spec.xp_value,
             )
         )
-        self.pickups.extend(roll_drops(m, self.player.upgrades.drop_luck_mult()))
+        drops = roll_drops(m, self.player.upgrades.drop_luck_mult())
+        for drop in drops:
+            if drop.kind == "coin":
+                drop.value = self._coin_value(drop.value)
+        elite_extra = int(round(self.tree_bonuses["elite_coin_add"]))
+        if m.elite and elite_extra > 0:
+            drops.append(Pickup(x=m.x, y=m.y, kind="coin", value=self._coin_value(elite_extra), radius=14.0))
+        self.pickups.extend(drops)
 
         luck = self.player.upgrades.drop_luck_mult()
         roll = random.random()
@@ -300,7 +418,9 @@ class Game:
                         self.records_open = False
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     if self.hud.menu_start_rect.collidepoint(mouse_pos):
-                        self.start_new_run()
+                        self.state = STATE_LEVEL_SELECT
+                    elif self.hud.menu_skills_rect.collidepoint(mouse_pos):
+                        self.state = STATE_SKILL_TREE
                     elif self.hud.menu_records_rect.collidepoint(mouse_pos):
                         self.records_open = True
                     elif self.hud.menu_quit_rect.collidepoint(mouse_pos):
@@ -308,7 +428,19 @@ class Game:
                         pygame.quit()
                         sys.exit(0)
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    self.start_new_run()
+                    self.state = STATE_LEVEL_SELECT
+            elif self.state == STATE_LEVEL_SELECT:
+                # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                    self.state = STATE_MENU
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.level_back_rect.collidepoint(mouse_pos):
+                    self.state = STATE_MENU
+            elif self.state == STATE_SKILL_TREE:
+                # Покупка узлов выполняется внутри hud.draw_skill_tree (в draw)
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                    self.state = STATE_MENU
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.skill_back_rect.collidepoint(mouse_pos):
+                    self.state = STATE_MENU
             elif self.state == STATE_PLAYING and self.player is not None:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key in (pygame.K_ESCAPE, pygame.K_p):
@@ -325,6 +457,7 @@ class Game:
                         dx = (1 if (keys[pygame.K_d] or keys[pygame.K_RIGHT]) else 0) - (1 if (keys[pygame.K_a] or keys[pygame.K_LEFT]) else 0)
                         dy = (1 if (keys[pygame.K_s] or keys[pygame.K_DOWN]) else 0) - (1 if (keys[pygame.K_w] or keys[pygame.K_UP]) else 0)
                         if self.player.start_dash(float(dx), float(dy)):
+                            self.player.invuln_timer += self.tree_bonuses["dash_iframes_add"]
                             self.sound.play("dash")
                 elif ev.type == pygame.MOUSEWHEEL:
                     self.player.cycle_weapon(ev.y)
@@ -394,6 +527,12 @@ class Game:
         # Стрельба («Ярость боли» и «Фугас» применяются внутри try_shoot)
         if pygame.mouse.get_pressed()[0]:
             new_bullets, wid, muzzle = self.player.try_shoot()
+            # crit_damage_mult дерева: player.py задаёт крит x2.0 константой, докручиваем разницу
+            crit_extra = self.tree_bonuses["crit_damage_mult"] / 2.0 - 1.0
+            if abs(crit_extra) > 1e-9:
+                for nb in new_bullets:
+                    if nb.is_crit:
+                        nb.damage *= 1.0 + crit_extra
             if new_bullets:
                 self.player_bullets.extend(new_bullets)
                 self.sound.play(f"shoot_{wid}")
@@ -401,9 +540,15 @@ class Game:
 
         self._update_camera()
 
+        # spawn_mult сложности: пока очередь волны не пуста, LevelRuntime тикает только таймер спавна,
+        # поэтому ускоряем dt только в этом случае (пауза между волнами не меняется)
+        spawn_dt = dt * self._diff().spawn_mult if self.level_rt.spawn_queue else dt
+        n_before = len(self.monsters)
         level_cleared, boss_spawned = self.level_rt.update(
-            dt, self.monsters, self.cam_x, self.cam_y, SCREEN_W, SCREEN_H, self.player.x, self.player.y
+            spawn_dt, self.monsters, self.cam_x, self.cam_y, SCREEN_W, SCREEN_H, self.player.x, self.player.y
         )
+        for new_m in self.monsters[n_before:]:
+            self._apply_difficulty(new_m)
         if boss_spawned:
             self.sound.play("boss_roar")
             self.particles.add_shake(10.0, 0.45)
@@ -689,6 +834,7 @@ class Game:
             self.player.pending_level_ups = 0
 
         if level_cleared:
+            self.save.register_clear(self.level_idx, self.diff_idx, self.player.score)
             if self.level_idx + 1 >= len(LEVELS):
                 self._save_best()
                 leaderboard.add_entry(
@@ -708,6 +854,17 @@ class Game:
     # ------------------------------------------------------------------
     def draw(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
+        if self.state == STATE_LEVEL_SELECT:
+            pick = self.hud.draw_level_select(self.screen, self.save, None)
+            pygame.display.flip()
+            if pick is not None:
+                self.start_new_run(pick[0], pick[1])
+            return
+        if self.state == STATE_SKILL_TREE:
+            self.hud.draw_skill_tree(self.screen, self.save, None)
+            self.hud.draw_skill_tree_footer(self.screen, self.save)
+            pygame.display.flip()
+            return
         if self.state == STATE_MENU:
             if self.records_open:
                 self.hud.draw_records_screen(self.screen, leaderboard.load_entries(), mouse_pos)
