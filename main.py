@@ -65,6 +65,8 @@ STATE_VICTORY = "VICTORY"
 STATE_LEVEL_SELECT = "LEVEL_SELECT"
 STATE_SKILL_TREE = "SKILL_TREE"
 STATE_NAME_ENTRY = "NAME_ENTRY"  # ввод имени для таблицы рекордов
+STATE_SETTINGS = "SETTINGS"      # настройки громкости: из главного меню и из паузы
+SETTINGS_STEP = 0.05             # шаг ползунка стрелками (5 %)
 _BASE_DASH_SPEED = player_module.DASH_SPEED
 
 
@@ -156,6 +158,15 @@ class Game:
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
         self.best = max(self._load_best(), self.save.best_score)
+        # Громкость (ползунки 0..1 из progress.json); базовые уровни менеджеров сохраняют прежний баланс
+        self._music_base = self.music.master
+        self._sfx_base = self.sound.master_volume
+        self.music_volume = self.save.music_volume
+        self.sound_volume = self.save.sound_volume
+        self._apply_volumes()
+        self.settings_return = STATE_MENU          # куда вернуться по Esc из настроек
+        self.settings_row = 0                      # активный ползунок: 0 — музыка, 1 — звуки
+        self.settings_drag: Optional[int] = None   # ряд, за который тянут мышью
         self.state = STATE_MENU
         self.level_idx = 0
         self.diff_idx = 0          # сложность текущего забега (индекс в DIFFICULTIES)
@@ -544,9 +555,58 @@ class Game:
                 if is_name_char(ch) and len(self.name_buf) < MAX_NAME_LEN and (ch != " " or self.name_buf):
                     self.name_buf += ch
 
+    def _apply_volumes(self) -> None:
+        """Переносит ползунки (0..1) в менеджеры: громкость считается от базового уровня каждого канала."""
+        self.music.set_volume(self._music_base * self.music_volume)
+        self.sound.set_master_volume(self._sfx_base * self.sound_volume)
+
+    def _set_volume_row(self, row: int, value: float) -> None:
+        """Ставит громкость ряда (0 — музыка, 1 — звуки) с округлением до 1 % и сразу применяет её."""
+        value = round(max(0.0, min(1.0, value)), 2)
+        if row == 0:
+            self.music_volume = value
+        else:
+            self.sound_volume = value
+        self._apply_volumes()
+
+    def _open_settings(self) -> None:
+        """Открывает настройки; Esc вернёт на тот экран, с которого открыли (меню или пауза)."""
+        self.settings_return = STATE_PAUSED if self.state == STATE_PAUSED else STATE_MENU
+        self.settings_drag = None
+        self.state = STATE_SETTINGS
+
+    def _close_settings(self) -> None:
+        """Esc / «Назад»: сохраняем громкости в progress.json и возвращаемся на прежний экран."""
+        self.settings_drag = None
+        self.save.set_volumes(self.music_volume, self.sound_volume)
+        self.state = self.settings_return
+
+    def _settings_row_at(self, pos: Tuple[int, int]) -> Optional[int]:
+        """Ряд ползунка под курсором (с запасом по высоте и краям шкалы) или None."""
+        for row in (0, 1):
+            if self.hud.settings_track_rect(row).inflate(40, 28).collidepoint(pos):
+                return row
+        return None
+
+    def _set_volume_from_x(self, row: int, x: int) -> None:
+        """Клик или перетаскивание по шкале: позиция курсора задаёт громкость."""
+        track = self.hud.settings_track_rect(row)
+        self._set_volume_row(row, (x - track.x) / track.w)
+
+    def _abandon_run(self) -> None:
+        """Сбрасывает забег: уровень и монеты пропадают. В прогресс и рекорды ничего не пишется."""
+        self.player = None
+        self.level_rt = None
+        self.monsters = []
+        self.player_bullets = []
+        self.enemy_bullets = []
+        self.pickups = []
+        self.super_flash_timer = 0.0
+
     def _go_menu(self) -> None:
-        """Переход в главное меню: возвращаем музыку меню (на экранах результата она заглушена)."""
+        """Переход в главное меню: возвращаем музыку меню (на экранах результата и в паузе она заглушена)."""
         self.state = STATE_MENU
+        self.music.set_ducked(False)
         self.music.set_state("menu")
 
     def handle_events(self) -> None:
@@ -578,8 +638,10 @@ class Game:
                         self.state = STATE_SKILL_TREE
                     elif self.hud.menu_records_rect.collidepoint(mouse_pos):
                         self.records_open = True
+                    elif self.hud.menu_settings_rect.collidepoint(mouse_pos):
+                        self._open_settings()
                     elif self.hud.menu_quit_rect.collidepoint(mouse_pos):
-                        self.music.stop()
+                        self.music.stop_all()
                         pygame.quit()
                         sys.exit(0)
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -623,6 +685,39 @@ class Game:
                         self.music.set_ducked(False)
                     elif ev.key == pygame.K_r:
                         self.start_new_run()
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if self.hud.pause_settings_rect.collidepoint(mouse_pos):
+                        self._open_settings()
+                    elif self.hud.pause_menu_rect.collidepoint(mouse_pos):
+                        self._abandon_run()
+                        self._go_menu()
+            elif self.state == STATE_SETTINGS:
+                if ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_ESCAPE:
+                        self._close_settings()
+                    elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                        delta = SETTINGS_STEP if ev.key == pygame.K_RIGHT else -SETTINGS_STEP
+                        cur = self.music_volume if self.settings_row == 0 else self.sound_volume
+                        self._set_volume_row(self.settings_row, cur + delta)
+                        if self.settings_row == 1:
+                            self.sound.play("pickup")  # образец громкости звуков
+                    elif ev.key in (pygame.K_UP, pygame.K_DOWN):
+                        self.settings_row = max(0, min(1, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if self.hud.settings_back_rect.collidepoint(ev.pos):
+                        self._close_settings()
+                    else:
+                        row = self._settings_row_at(ev.pos)
+                        if row is not None:
+                            self.settings_row = row
+                            self.settings_drag = row
+                            self._set_volume_from_x(row, ev.pos[0])
+                            if row == 1:
+                                self.sound.play("pickup")
+                elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                    self.settings_drag = None
+                elif ev.type == pygame.MOUSEMOTION and self.settings_drag is not None:
+                    self._set_volume_from_x(self.settings_drag, ev.pos[0])
             elif self.state == STATE_UPGRADE:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key == pygame.K_1:
@@ -1011,6 +1106,10 @@ class Game:
             self.hud.draw_skill_tree_footer(self.screen, self.save)
             pygame.display.flip()
             return
+        if self.state == STATE_SETTINGS:
+            self.hud.draw_settings(self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos)
+            pygame.display.flip()
+            return
         if self.state == STATE_MENU:
             if self.records_open:
                 self.hud.draw_records_screen(self.screen, leaderboard.load_entries(), mouse_pos)
@@ -1018,7 +1117,7 @@ class Game:
                 self.hud.draw_menu(self.screen, mouse_pos)
             if self.best > 0:
                 rec = self.hud.font_sm.render(f"Рекорд: {self.best}", True, (255, 215, 110))
-                self.screen.blit(rec, (SCREEN_W // 2 - rec.get_width() // 2, 530))
+                self.screen.blit(rec, (SCREEN_W // 2 - rec.get_width() // 2, 542))
             pygame.display.flip()
             return
 
