@@ -163,6 +163,7 @@ STATE_PAUSED = "PAUSED"
 STATE_UPGRADE = "UPGRADE"
 
 REROLLS_PER_RUN = 1   # клавиша R на экране улучшений: один переброс за забег
+SYNERGY_BANNER_S = 2.0  # баннер «СИНЕРГИЯ: …» в HUD, не мешает игре
 UPGRADE_CHOICES = 3
 STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
 STATE_GAME_OVER = "GAME_OVER"
@@ -287,6 +288,7 @@ class Game:
         self.pickups: List[Pickup] = []
         self.upgrade_choices: List[UpgradeDef] = []
         self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
+        self.synergy_banner: Optional[Dict[str, object]] = None
         self.cam_x = 0.0
         self.cam_y = 0.0
         self.floor_map: List[List[int]] = []
@@ -348,6 +350,7 @@ class Game:
         # Бонусы дерева фиксируются на весь забег: дерево меняется только на своём экране
         self.tree_bonuses = skilltree.compute_bonuses(self.save)
         self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
+        self.synergy_banner: Optional[Dict[str, object]] = None  # баннер синергии; новый забег без него
         start = LEVELS[self.run_level]
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
         self.player.upgrades = TreeUpgrades(self.tree_bonuses)
@@ -636,7 +639,8 @@ class Game:
             self.sound.play("elite_die")
             self.particles.add_shake(6.0, 0.22)
 
-        vamp = self.player.upgrades.vampirism_chance()
+        hp_ratio = self.player.hp / max(1.0, self.player.max_hp)
+        vamp = self.player.upgrades.vampirism_chance(hp_ratio)
         if vamp > 0.0 and random.random() < vamp:
             self.player.heal(2.0)
             self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
@@ -707,7 +711,16 @@ class Game:
             if self.player.upgrades.is_banished(chosen.uid):
                 return  # исключённая карточка перечёркнута и не выбирается
             self.player.apply_upgrade(chosen.uid)
+            self._announce_synergies()
             self._finish_choice()
+
+    def _announce_synergies(self) -> None:
+        """Забирает новые синергии у менеджера: баннер на 2 с и короткий стингер (один раз на синергию)."""
+        assert self.player is not None
+        while self.player.upgrades.new_synergies:
+            syn = self.player.upgrades.new_synergies.pop(0)
+            self.synergy_banner = {"name": syn.name, "effect": syn.effect, "t": SYNERGY_BANNER_S}
+            self.sound.play("combo_milestone", 0.8)
 
     def _banish_hovered(self, mouse_pos: Tuple[int, int]) -> None:
         """X: исключает карточку под курсором до конца забега. Уровень не тратится; одно исключение за забег."""
@@ -1057,6 +1070,10 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
+        if self.synergy_banner is not None:
+            self.synergy_banner["t"] = float(self.synergy_banner["t"]) - dt
+            if float(self.synergy_banner["t"]) <= 0.0:
+                self.synergy_banner = None
         self.super_flash_timer = max(0.0, self.super_flash_timer - dt)
         self.combo.update(dt)
         self.ice_slow_timer = max(0.0, self.ice_slow_timer - dt)
@@ -1553,6 +1570,12 @@ class Game:
             combo_decay=self.combo.decay_ratio,
             combo_flash=self.combo.flash_ratio,
         )
+
+        if self.synergy_banner is not None and self.state == STATE_PLAYING:
+            self.hud.draw_synergy_banner(
+                self.screen, str(self.synergy_banner["name"]), str(self.synergy_banner["effect"]),
+                float(self.synergy_banner["t"]),
+            )
 
         if self.state == STATE_PAUSED:
             self.hud.draw_pause(self.screen)

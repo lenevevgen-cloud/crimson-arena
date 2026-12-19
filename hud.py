@@ -16,7 +16,7 @@ import skilltree
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster
 from player import Player
-from upgrades import UpgradeDef
+from upgrades import SYNERGIES_BY_UPGRADE, UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
 from weapons import WEAPON_ORDER, WEAPONS
 from save_manager import MAX_NAME_LEN
@@ -712,8 +712,11 @@ class HUD:
         self.settings_back_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))
 
-    def _paint_upgrade_card(self, surf, rect: pygame.Rect, upg, cur_lvl: int, hovered: bool, icon) -> None:
-        """Карточка улучшения в локальных координатах rect: фон, иконка, ранг, название, описание, следующий ранг."""
+    def _paint_upgrade_card(self, surf, rect: pygame.Rect, upg, cur_lvl: int, hovered: bool, icon, syn_active: bool = False) -> None:
+        """Карточка улучшения в локальных координатах rect: фон, иконка, ранг, название, описание, следующий ранг.
+
+        Пометка «синергия: …» — сверху по центру, у обоих участников пары; ярче, когда пара уже активна.
+        """
         bg = (44, 52, 72) if hovered else (28, 33, 46)
         border = (255, 215, 85) if hovered else (80, 92, 118)
         pygame.draw.rect(surf, bg, rect, border_radius=10)
@@ -721,6 +724,11 @@ class HUD:
 
         if icon is not None:
             surf.blit(icon, (rect.centerx - 20, rect.y + 22))
+        # пометка синергии рисуется после фона: иначе фон стирает её
+        for syn in SYNERGIES_BY_UPGRADE.get(upg.uid, [])[:1]:
+            col = (230, 170, 255) if syn_active else (170, 140, 210)
+            note = self.font_xs.render(f"синергия: {syn.name}", True, col)
+            surf.blit(note, (rect.centerx - note.get_width() // 2, rect.y + 6))
 
         lvl_txt = self.font_xs.render(f"Ранг {cur_lvl} → {cur_lvl + 1} / {upg.max_level}", True, (130, 230, 255))
         surf.blit(lvl_txt, (rect.centerx - lvl_txt.get_width() // 2, rect.y + 72))
@@ -775,12 +783,13 @@ class HUD:
             banished = player.upgrades.is_banished(upg.uid)
             hovered = rect.collidepoint(mouse_pos) and not banished
             cur_lvl = player.upgrades.get_level(upg.uid)
-            # Статическая часть карточки — в кэшированном слое; меняется только при ранге, наведении или исключении
-            key = ("upgrade_card_layer", upg.uid, card_w, card_h, cur_lvl, hovered, banished)
+            syn_active = any(player.upgrades.has_synergy(s.uid) for s in SYNERGIES_BY_UPGRADE.get(upg.uid, []))
+            # Статическая часть карточки — в кэшированном слое; меняется только при ранге, наведении, исключении или синергии
+            key = ("upgrade_card_layer", upg.uid, card_w, card_h, cur_lvl, hovered, banished, syn_active)
             layer = _UI_CACHE.get(key)
             if layer is None:
                 layer = pygame.Surface((card_w, card_h), pygame.SRCALPHA)
-                self._paint_upgrade_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, cur_lvl, hovered, icons.get(upg.uid))
+                self._paint_upgrade_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, cur_lvl, hovered, icons.get(upg.uid), syn_active)
                 if banished:
                     self._paint_banished(layer, pygame.Rect(0, 0, card_w, card_h))
                 if len(_UI_CACHE) > 400:
@@ -803,6 +812,21 @@ class HUD:
                 ("[Tab] Пропустить", (255, 210, 95)),
             ],
         )
+
+    def draw_synergy_banner(self, surf: pygame.Surface, name: str, effect: str, time_left: float) -> None:
+        """Баннер «СИНЕРГИЯ: …» вверху по центру, 2 с, не перекрывает игровую зону. Гаснет за последние 0.4 с."""
+        alpha = int(255 * min(1.0, max(0.0, time_left) / 0.4))
+        title = self.font_md.render(f"СИНЕРГИЯ: {name}", True, (240, 190, 255))
+        sub = self.font_xs.render(effect, True, (215, 215, 230))
+        w = max(title.get_width(), sub.get_width()) + 40
+        h = title.get_height() + sub.get_height() + 16
+        panel = pygame.Surface((w, h), pygame.SRCALPHA)
+        panel.fill((20, 14, 30, 200))
+        pygame.draw.rect(panel, (170, 110, 220), panel.get_rect(), 2, border_radius=8)
+        panel.blit(title, (w // 2 - title.get_width() // 2, 6))
+        panel.blit(sub, (w // 2 - sub.get_width() // 2, 6 + title.get_height() + 2))
+        panel.set_alpha(alpha)
+        surf.blit(panel, (self.w // 2 - w // 2, 92))
 
     def _paint_banished(self, surf, rect: pygame.Rect) -> None:
         """Исключённая карточка: затемнение, красно-серая перечёркивающая линия и метка «ИСКЛЮЧЕНО»."""
