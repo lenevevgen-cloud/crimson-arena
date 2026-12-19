@@ -23,7 +23,9 @@ import os
 import tempfile
 from typing import Dict, Tuple
 
-PROGRESS_FILE = "progress.json"
+from appdir import data_path
+
+PROGRESS_FILE = data_path("progress.json")
 
 TOTAL_LEVELS = 10          # число уровней в LEVELS
 MAX_DIFFICULTIES = 5       # верхняя граница расширяемого списка DIFFICULTIES
