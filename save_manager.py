@@ -8,7 +8,9 @@
   "skill_points": n,                    # неизрасходованные очки мастерства
   "skill_tree": {"uid": rank},          # ранги узлов постоянного дерева умений
   "best_score": n,                      # лучший счёт за один забег
-  "player_name": "имя"                  # последнее введённое имя (до 12 символов), предзаполняет ввод
+  "player_name": "имя",                 # последнее введённое имя (до 12 символов), предзаполняет ввод
+  "weapons_unlocked": ["laser", ...],   # открытое кампанией оружие (шаг 22); пистолет, автомат, дробовик — всегда
+  "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
 }
 
 Отсутствующий или битый файл переживается так же, как BEST_FILE в main.py:
@@ -37,6 +39,13 @@ DEFAULT_PLAYER_NAME = "Без имени"  # имя записи, если вв�
 MAX_NAME_LEN = 12                   # максимум символов в имени игрока
 DEFAULT_MUSIC_VOLUME = 1.0         # громкость музыки по умолчанию (0..1): как до настроек
 DEFAULT_SOUND_VOLUME = 1.0         # громкость звуков по умолчанию (0..1)
+
+# Оружие: три открыты всегда, остальные семь — по одному за пройденный уровень кампании
+# (wid -> индекс уровня, 0-based: уровень 1..7). Пройден уровень — открыто его оружие.
+ALWAYS_OPEN_WEAPONS = ("pistol", "smg", "shotgun")
+WEAPON_CAMPAIGN_UNLOCK: Dict[str, int] = {
+    "laser": 0, "grenade": 1, "minigun": 2, "plasma": 3, "missile": 4, "cryo": 5, "acid": 6,
+}
 
 
 def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None) -> int:
@@ -108,6 +117,8 @@ class SaveManager:
         self.skill_tree: Dict[str, int] = {}   # uid -> ранг
         self.best_score = 0
         self.player_name = ""                 # последнее введённое имя
+        self.weapons_unlocked: set = set()    # открытое кампанией оружие (пистолет/автомат/дробовик — всегда)
+        self.all_weapons_open = False         # переключатель «Всё оружие открыто» (settings)
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -150,12 +161,23 @@ class SaveManager:
         self.best_score = _as_int(data.get("best_score"), 0, 0)
         raw_name = data.get("player_name")
         self.player_name = clean_name(raw_name) if isinstance(raw_name, str) else ""
+        # Оружие: сохранённый список + выведенное из пройденных уровней (старый файл без списка — совместим)
+        self.weapons_unlocked = set()
+        weapons_raw = data.get("weapons_unlocked")
+        if isinstance(weapons_raw, list):
+            for wid in weapons_raw:
+                if isinstance(wid, str) and wid in WEAPON_CAMPAIGN_UNLOCK:
+                    self.weapons_unlocked.add(wid)
+        for wid, idx in WEAPON_CAMPAIGN_UNLOCK.items():
+            if idx in self.cleared:
+                self.weapons_unlocked.add(wid)
         # Настройки: нет блока или битые поля — дефолты (старый progress.json совместим)
         settings_raw = data.get("settings")
         if not isinstance(settings_raw, dict):
             settings_raw = {}
         self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
+        self.all_weapons_open = settings_raw.get("all_weapons_open") is True
         # Согласованность: пройденный уровень открывает следующий
         for idx in self.cleared:
             self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
@@ -168,7 +190,12 @@ class SaveManager:
             "skill_tree": dict(sorted(self.skill_tree.items())),
             "best_score": self.best_score,
             "player_name": self.player_name,
-            "settings": {"music_volume": self.music_volume, "sound_volume": self.sound_volume},
+            "weapons_unlocked": sorted(self.weapons_unlocked),
+            "settings": {
+                "music_volume": self.music_volume,
+                "sound_volume": self.sound_volume,
+                "all_weapons_open": self.all_weapons_open,
+            },
         }
 
     def save(self) -> bool:
@@ -241,6 +268,9 @@ class SaveManager:
         new_star = diff_num > self.cleared.get(level_idx, 0)
         if new_star:
             self.cleared[level_idx] = diff_num
+        for wid, idx in WEAPON_CAMPAIGN_UNLOCK.items():
+            if idx == level_idx:
+                self.weapons_unlocked.add(wid)  # пройден уровень — открыто его оружие
         gained = self.points_for_clear(diff_idx)
         self.skill_points += gained
         new_unlock = False
@@ -263,6 +293,15 @@ class SaveManager:
         self.music_volume = _as_unit(music, DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(sound, DEFAULT_SOUND_VOLUME)
         return self.save()
+
+    def set_all_weapons_open(self, flag: bool) -> bool:
+        """Переключатель «Всё оружие открыто»: действует сразу и всегда. False — ошибка записи."""
+        self.all_weapons_open = bool(flag)
+        return self.save()
+
+    def weapon_open(self, wid: str) -> bool:
+        """Оружие открыто: всегда открытые, открытые кампанией или весь арсенал переключателем."""
+        return self.all_weapons_open or wid in ALWAYS_OPEN_WEAPONS or wid in self.weapons_unlocked
 
     def set_player_name(self, name: str) -> bool:
         """Запоминает последнее имя игрока и пишет progress.json. False — ошибка записи."""

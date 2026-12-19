@@ -72,6 +72,7 @@ from weapons import (
     ACID_PUDDLE_R,
     ACID_PUDDLE_S,
     ACID_PUDDLE_TICK,
+    WEAPON_DROP_POOL,
     Bullet,
     circle_hit,
     reflect_bullet,
@@ -658,7 +659,7 @@ class Game:
                 xp_amount=int(round(m.spec.xp_value * (ELITE_AFFIX_XP_MULT if m.elite and m.affix else 1.0))),
             )
         )
-        drops = roll_drops(m, self.player.upgrades.drop_luck_mult())
+        drops = roll_drops(m, self.player.upgrades.drop_luck_mult(), self._weapon_drop_pool())
         for drop in drops:
             if drop.kind == "coin":
                 drop.value = self._coin_value(drop.value)
@@ -673,6 +674,16 @@ class Game:
             self.pickups.append(Pickup(x=m.x + 8, y=m.y, kind="medkit"))
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
+
+    def _pick_up_weapon(self, wid: str) -> Optional[str]:
+        """Подбор выпавшего оружия. Закрытое в прогрессе не выдаётся: вернёт None, предмет пропадает."""
+        if not self.save.weapon_open(wid):
+            return None
+        return self.player.pick_up_weapon(wid)
+
+    def _weapon_drop_pool(self) -> List[str]:
+        """Оружие, которое может выпасть: только открытое в прогрессе (или всё, если переключатель включён)."""
+        return [wid for wid in WEAPON_DROP_POOL if self.save.weapon_open(wid)]
 
     def _reroll_available(self) -> List[UpgradeDef]:
         """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
@@ -880,6 +891,11 @@ class Game:
                 return row
         return None
 
+    def _toggle_all_weapons(self) -> None:
+        """Переключатель «Всё оружие открыто»: действует сразу, пишется в progress.json."""
+        self.save.set_all_weapons_open(not self.save.all_weapons_open)
+        self.sound.play("pickup")
+
     def _set_volume_from_x(self, row: int, x: int) -> None:
         """Клик или перетаскивание по шкале: позиция курсора задаёт громкость."""
         track = self.hud.settings_track_rect(row)
@@ -996,6 +1012,8 @@ class Game:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key == pygame.K_ESCAPE:
                         self._close_settings()
+                    elif self.settings_row == 2 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
+                        self._toggle_all_weapons()
                     elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
                         delta = SETTINGS_STEP if ev.key == pygame.K_RIGHT else -SETTINGS_STEP
                         cur = self.music_volume if self.settings_row == 0 else self.sound_volume
@@ -1003,10 +1021,13 @@ class Game:
                         if self.settings_row == 1:
                             self.sound.play("pickup")  # образец громкости звуков
                     elif ev.key in (pygame.K_UP, pygame.K_DOWN):
-                        self.settings_row = max(0, min(1, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
+                        self.settings_row = max(0, min(2, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     if self.hud.settings_back_rect.collidepoint(ev.pos):
                         self._close_settings()
+                    elif self.hud.settings_toggle_rect().collidepoint(ev.pos):
+                        self.settings_row = 2
+                        self._toggle_all_weapons()
                     else:
                         row = self._settings_row_at(ev.pos)
                         if row is not None:
@@ -1388,8 +1409,9 @@ class Game:
                     self.sound.play("coin")
                     self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
                 elif p.kind.startswith("weapon:"):
-                    wmsg = self.player.pick_up_weapon(p.weapon_id)
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, wmsg, color=(255, 220, 120))
+                    wmsg = self._pick_up_weapon(p.weapon_id)
+                    if wmsg is not None:
+                        self.particles.spawn_damage_text(self.player.x, self.player.y, wmsg, color=(255, 220, 120))
                 else:
                     self.player.gain_xp(p.xp_amount)
             else:
@@ -1453,7 +1475,10 @@ class Game:
             pygame.display.flip()
             return
         if self.state == STATE_SETTINGS:
-            self.hud.draw_settings(self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos)
+            self.hud.draw_settings(
+                self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos,
+                all_weapons_open=self.save.all_weapons_open,
+            )
             pygame.display.flip()
             return
         if self.state == STATE_MENU:
@@ -1569,6 +1594,7 @@ class Game:
             combo_count=self.combo.count,
             combo_decay=self.combo.decay_ratio,
             combo_flash=self.combo.flash_ratio,
+            weapon_open=self.save.weapon_open,
         )
 
         if self.synergy_banner is not None and self.state == STATE_PLAYING:

@@ -437,7 +437,9 @@ class HUD:
         combo_count: int = 0,
         combo_decay: float = 0.0,
         combo_flash: float = 0.0,
+        weapon_open=None,
     ) -> None:
+        """weapon_open — функция wid -> bool из прогресса; None — всё оружие считается открытым."""
         """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная).
         combo_* — комбо-множитель: множитель, число убийств, доля оставшегося времени (0..1), вспышка вехи (0..1)."""
         # --- Левый верхний угол: HP, XP, Рывок ---
@@ -525,6 +527,8 @@ class HUD:
             spec = WEAPONS[wid]
             x = sx0 + idx * (slot_w + gap)
             owned = wid in getattr(player, "owned_weapons", ())
+            # closed — оружие ещё не открыто в прогрессе (замок); owned — получено в этом забеге
+            closed = weapon_open is not None and not weapon_open(wid)
             empty = (not spec.infinite_ammo) and player.ammo.get(wid, 0) <= 0
             usable = owned and (not empty)
             active = player.current_weapon == wid and usable
@@ -548,8 +552,8 @@ class HUD:
                 if not owned:
                     spr.set_alpha(60)
                 surf.blit(spr, (x + 8, sy0 + 24))
-            if not owned:
-                # Значок замка на неоткрытом слоте
+            if closed:
+                # Значок замка: оружие закрыто в прогрессе (шаг 22 B)
                 pygame.draw.rect(surf, (140, 145, 155), (x + slot_w - 22, sy0 + 4, 14, 10), 1, border_radius=2)
                 pygame.draw.arc(surf, (140, 145, 155), (x + slot_w - 20, sy0 - 1, 10, 9), 0, math.pi, 2)
 
@@ -646,6 +650,10 @@ class HUD:
         self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78))
         self._draw_button(surf, self.pause_menu_rect, "В ГЛАВНОЕ МЕНЮ", mouse, (55, 62, 78))
 
+    def settings_toggle_rect(self) -> pygame.Rect:
+        """Строка «Всё оружие открыто» под ползунками (ряд 2)."""
+        return pygame.Rect(self.w // 2 - 300, 452, 600, 44)
+
     def settings_track_rect(self, row: int) -> pygame.Rect:
         """Шкала ползунка громкости: row 0 — «Музыка», row 1 — «Звуки»."""
         return pygame.Rect(self.w // 2 - 300, 300 + row * 100, 600, 18)
@@ -657,8 +665,9 @@ class HUD:
         sound_v: float,
         active: int,
         mouse_pos: Tuple[int, int],
+        all_weapons_open: bool = False,
     ) -> None:
-        """Экран настроек в стиле главного меню: два ползунка (0..1), кнопка «Назад» — settings_back_rect."""
+        """Экран настроек в стиле главного меню: два ползунка (0..1), переключатель «Всё оружие открыто», «Назад»."""
         size = surf.get_size()
         bg = _menu_background(size)
         if bg is not None:
@@ -675,7 +684,7 @@ class HUD:
         sub = self.font_md.render("Громкость сохраняется в прогрессе", True, (185, 195, 215))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
 
-        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 252)
+        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 320)
         panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
         panel_surf.fill((10, 12, 18, 150))
         surf.blit(panel_surf, panel.topleft)
@@ -708,6 +717,18 @@ class HUD:
             (150, 165, 190),
         )
         surf.blit(hint, (self.w // 2 - hint.get_width() // 2, panel.bottom - 30))
+
+        toggle = self.settings_toggle_rect()
+        t_active = active == 2
+        t_bg = (46, 40, 22) if t_active else (24, 28, 38)
+        pygame.draw.rect(surf, t_bg, toggle, border_radius=8)
+        pygame.draw.rect(surf, gold if t_active else (70, 78, 98), toggle, 2, border_radius=8)
+        state_txt = "ВКЛЮЧЕНО" if all_weapons_open else "ВЫКЛЮЧЕНО"
+        state_col = (120, 230, 140) if all_weapons_open else (200, 120, 120)
+        label = self.font_sm.render("Всё оружие открыто (без прохождения уровней):", True, (235, 240, 250))
+        state = self.font_sm.render(state_txt, True, state_col)
+        surf.blit(label, (toggle.x + 14, toggle.centery - label.get_height() // 2))
+        surf.blit(state, (toggle.right - state.get_width() - 14, toggle.centery - state.get_height() // 2))
 
         self.settings_back_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))

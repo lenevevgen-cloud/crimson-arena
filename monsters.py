@@ -19,12 +19,12 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import pygame
 
 from assets import elite_aura_surface
-from weapons import Bullet
+from weapons import WEAPON_DROP_POOL, Bullet
 
 # Обход препятствий: монстр, который упёрся в препятствие и не сдвигается, уходит вбок на UNSTICK_DETOUR_S
 UNSTICK_BLOCK_S = 0.35     # сколько секунд упираться, прежде чем обходить
@@ -419,8 +419,8 @@ TANK_COIN_DROP_CHANCE = 0.40   # танк
 BOSS_COINS = 25                # фиксированный дроп Босса
 WEAPON_DROP_CHANCE = 0.045     # редкий дроп оружия
 TANK_WEAPON_DROP_CHANCE = 0.30 # танк делится стволом заметно чаще
-# Дроп-пул сборки арены: 8 стволов (пистолет вечный — не дропается)
-WEAPON_DROP_POOL = ["shotgun", "smg", "laser", "grenade", "minigun", "plasma", "missile", "cryo"]
+# Дроп-пул оружия — один на весь проект, в weapons.py (пистолет вечный — не дропается).
+# Раньше здесь была своя копия без кислоты: кислотный плеватель не выпадал (исправлено в шаге 22 B).
 
 
 @dataclass
@@ -1102,19 +1102,25 @@ def update_buffers(monsters: Sequence[Monster], dt: float) -> None:
             a.buff_dmg = BUFFER_DMG_MULT
 
 
-def roll_drops(m: Monster, luck_mult: float = 1.0) -> List[Pickup]:
+def roll_drops(
+    m: Monster, luck_mult: float = 1.0, weapon_pool: Optional[Sequence[str]] = None
+) -> List[Pickup]:
     """Броски дропа после смерти монстра: монеты и оружие.
 
     XP-кристалл и старые дропы (аптечка/боеприпасы) создаёт вызывающий
     код в main.py — здесь только новые виды добычи.
     luck_mult — множитель шансов дропа (улучшение «Трофейщик»).
+    weapon_pool — какое оружие может выпасть (открытое в прогрессе); None — весь пул.
+    Пустой пул — оружие не выпадает, монеты падают как обычно.
     """
     drops: List[Pickup] = []
+    pool = list(WEAPON_DROP_POOL if weapon_pool is None else weapon_pool)
 
     if m.mtype == "boss":
         drops.append(Pickup(x=m.x, y=m.y, kind="coin", value=BOSS_COINS, radius=14.0))
-        wid = random.choice(WEAPON_DROP_POOL)
-        drops.append(Pickup(x=m.x, y=m.y, kind=f"weapon:{wid}", radius=16.0))
+        if pool:
+            wid = random.choice(pool)
+            drops.append(Pickup(x=m.x, y=m.y, kind=f"weapon:{wid}", radius=16.0))
     elif m.elite:
         # Элита: гарантированные монеты и частый дроп оружия; с аффиксом монет больше
         coin_mult = ELITE_AFFIX_COIN_MULT if m.affix else 1.0
@@ -1127,8 +1133,8 @@ def roll_drops(m: Monster, luck_mult: float = 1.0) -> List[Pickup]:
                 radius=10.0,
             )
         )
-        if random.random() < ELITE_WEAPON_DROP_CHANCE:
-            wid = random.choice(WEAPON_DROP_POOL)
+        if pool and random.random() < ELITE_WEAPON_DROP_CHANCE:
+            wid = random.choice(pool)
             drops.append(
                 Pickup(
                     x=m.x + random.uniform(-10.0, 10.0),
@@ -1152,8 +1158,8 @@ def roll_drops(m: Monster, luck_mult: float = 1.0) -> List[Pickup]:
             )
 
         weapon_chance = TANK_WEAPON_DROP_CHANCE if m.mtype == "tank" else WEAPON_DROP_CHANCE
-        if random.random() < weapon_chance * luck_mult:
-            wid = random.choice(WEAPON_DROP_POOL)
+        if pool and random.random() < weapon_chance * luck_mult:
+            wid = random.choice(pool)
             drops.append(
                 Pickup(
                     x=m.x + random.uniform(-10.0, 10.0),
