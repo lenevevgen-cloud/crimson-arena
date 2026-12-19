@@ -65,7 +65,7 @@ import player as player_module
 from player import DASH_CHARGES_MAX, Player
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
-from upgrades import UPGRADE_POOL, UpgradeDef, UpgradeManager
+from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
     ACID_PUDDLE_DAMAGE,
     ACID_PUDDLE_MAX,
@@ -673,7 +673,7 @@ class Game:
     def _reroll_available(self) -> List[UpgradeDef]:
         """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
         assert self.player is not None
-        return [u for u in UPGRADE_POOL if self.player.upgrades.get_level(u.uid) < u.max_level]
+        return self.player.upgrades.available()
 
     def _can_reroll(self) -> bool:
         """Переброс доступен, если он не потрачен и вариантов хватает на три карточки."""
@@ -704,8 +704,27 @@ class Game:
         assert self.player is not None
         if 0 <= index < len(self.upgrade_choices):
             chosen = self.upgrade_choices[index]
+            if self.player.upgrades.is_banished(chosen.uid):
+                return  # исключённая карточка перечёркнута и не выбирается
             self.player.apply_upgrade(chosen.uid)
             self._finish_choice()
+
+    def _banish_hovered(self, mouse_pos: Tuple[int, int]) -> None:
+        """X: исключает карточку под курсором до конца забега. Уровень не тратится; одно исключение за забег."""
+        if self.player is None or self.state != STATE_UPGRADE:
+            return
+        idx = next((i for i, r in enumerate(self.hud.upgrade_rects) if r.collidepoint(mouse_pos)), None)
+        if idx is None or idx >= len(self.upgrade_choices):
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "Наведите на карточку", color=(200, 200, 210))
+            return
+        uid = self.upgrade_choices[idx].uid
+        if self.player.upgrades.is_banished(uid):
+            return
+        if self.player.upgrades.banish(uid):
+            self.sound.play("pickup")
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "ИСКЛЮЧЕНО", color=(230, 110, 110))
+        else:
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "Исключение уже использовано", color=(200, 200, 210))
 
     def _finish_choice(self) -> None:
         """После выбора или пропуска: следующий уровень из очереди или возврат в бой."""
@@ -999,6 +1018,8 @@ class Game:
                         self._reroll_upgrades()
                     elif ev.key == pygame.K_TAB:
                         self._skip_upgrades()
+                    elif ev.key == pygame.K_x:
+                        self._banish_hovered(mouse_pos)
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     for idx, rect in enumerate(self.hud.upgrade_rects):
                         if rect.collidepoint(mouse_pos):
@@ -1539,6 +1560,7 @@ class Game:
             self.hud.draw_upgrade_screen(
                 self.screen, self.upgrade_choices, self.player, self.assets["icons"], mouse_pos,
                 rerolls_left=self.rerolls_left, reroll_enabled=self._can_reroll(),
+                banish_left=self.player.upgrades.banish_left,
             )
         elif self.state == STATE_LEVEL_CLEAR:
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, List, Set
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,9 @@ UPGRADE_POOL: List[UpgradeDef] = [
 
 UPGRADE_MAP: Dict[str, UpgradeDef] = {u.uid: u for u in UPGRADE_POOL}
 
+# Исключение улучшения (X): на весь забег, не расширяется; тратит только исключение, не уровень
+BANISH_PER_RUN = 1
+
 # --- Совместимость со сборкой арены: словарь и порядок по uid ---
 UPGRADES: Dict[str, UpgradeDef] = UPGRADE_MAP
 UPGRADE_ORDER: List[str] = [u.uid for u in UPGRADE_POOL]
@@ -56,6 +59,8 @@ class UpgradeManager:
 
     def __init__(self) -> None:
         self.levels: Dict[str, int] = {}
+        self.banished: Set[str] = set()  # исключённые на этот забег (X)
+        self.banish_left: int = BANISH_PER_RUN
 
     def get_level(self, uid: str) -> int:
         return self.levels.get(uid, 0)
@@ -70,6 +75,21 @@ class UpgradeManager:
     def add_level(self, uid: str) -> None:
         self.apply(uid)
 
+    def is_banished(self, uid: str) -> bool:
+        return uid in self.banished
+
+    def banish(self, uid: str) -> bool:
+        """Исключает улучшение из пула до конца забега. Возвращает True, если исключение потрачено."""
+        if self.banish_left <= 0 or uid in self.banished or uid not in UPGRADE_MAP:
+            return False
+        self.banished.add(uid)
+        self.banish_left -= 1
+        return True
+
+    def available(self) -> List[UpgradeDef]:
+        """Улучшения, которые можно предложить: ниже максимума и не исключены."""
+        return [u for u in UPGRADE_POOL if self.get_level(u.uid) < u.max_level and u.uid not in self.banished]
+
     def is_maxed(self, uid: str) -> bool:
         u = UPGRADE_MAP.get(uid)
         return u is None or self.get_level(uid) >= u.max_level
@@ -79,7 +99,7 @@ class UpgradeManager:
 
     def get_choices(self, count: int = 3) -> List[UpgradeDef]:
         """Возвращает случайные ещё не замакшенные улучшения."""
-        available = [u for u in UPGRADE_POOL if self.get_level(u.uid) < u.max_level]
+        available = self.available()
         if not available:
             return []
         random.shuffle(available)
