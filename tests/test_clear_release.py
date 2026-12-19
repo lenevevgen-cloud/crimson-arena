@@ -125,8 +125,14 @@ def test_game_any_remainder() -> None:
 
 
 def test_stuck_monster_behind_pillar_does_not_block_clear() -> None:
-    """Монстр застрял за препятствием и выходит на игрока позже других. Пока он жив, поле не пусто;
-    после его гибели выпуск должен быть не позже CLEAR_RELEASE_MAX."""
+    """Монстр застрял за препятствием на линии к игроку. Монстр НЕ убивается автоматически.
+
+    Таймер следующей волны — 30 с. Выпуск по зачистке (1.5–2 с) возможен только когда поле пусто.
+    (б) пока застрявший монстр жив, выпуска до 25 с быть не должно (зачистки нет);
+    (в) монстр обходит препятствие и подходит к игроку; игрок его убивает; выпуск приходит
+        не позже CLEAR_RELEASE_MAX.
+    На старом коде (без обхода препятствий) монстр не доходит до игрока, и (в) падает.
+    """
     g = _game(0)
     while g.level_rt.released < 1 or any(g.level_rt.wave_queues[k] for k in range(1)):
         _step(g)
@@ -135,23 +141,25 @@ def test_stuck_monster_behind_pillar_does_not_block_clear() -> None:
             _kill(g, m)
     rect = g.level_rt.obstacles[0][0]
     cx, cy = rect.center
-    g.player.x, g.player.y = cx + 300, cy
+    g.player.x, g.player.y = cx + 300, cy          # препятствие строго между игроком и монстром
     stray = Monster("zombie", cx - 300, cy, hp_scale=1.0, speed_scale=1.0)
     stray.wave_id = 0
     g.monsters.append(stray)
     g.level_rt.release_timer = 30.0
     rel0 = g.level_rt.released
     t = 0.0
-    killed_at = None
+    t_kill = None
     while g.level_rt.released == rel0 and t < 90:
         t += _world_dt(g)
         _step(g)
-        if killed_at is None and not stray.dead and math.hypot(stray.x - g.player.x, stray.y - g.player.y) < 120:  # близко, а не просто в зоне видимости
-            _kill(g, stray)  # игрок добивает монстра, когда тот подошёл
-            killed_at = t
-    assert killed_at is not None, "застрявший монстр так и не вышел к игроку"
+        if t_kill is None and not stray.dead and math.hypot(stray.x - g.player.x, stray.y - g.player.y) < 60:
+            _kill(g, stray)                         # контакт: игрок убивает монстра
+            t_kill = t
+        if t_kill is None and t < 25:
+            assert g.level_rt.released == rel0, "волна выпущена, пока застрявший монстр жив (раньше таймера)"
+    assert t_kill is not None, "застрявший монстр не обошёл препятствие и не вышел к игроку до выпуска по таймеру"
     assert g.level_rt.released > rel0, "волна не выпущена после зачистки"
-    gap = t - killed_at
+    gap = t - t_kill
     assert gap <= LIMIT, f"выпуск через {gap:.2f} с после гибели застрявшего монстра"
 
 
