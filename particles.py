@@ -14,6 +14,11 @@ import pygame
 MAX_PARTICLES = 600
 MAX_BLOOD_DECALS = 320
 
+# Числа урона над монстром: всплывают и гаснут за ~0.5 с. Обычный — белый, крит — красный и крупнее.
+HIT_NUMBER_LIFE_S = 0.5
+HIT_NORMAL_COLOR = (245, 245, 250)
+HIT_CRIT_COLOR = (255, 64, 56)
+
 
 @dataclass
 class Particle:
@@ -46,6 +51,8 @@ class FloatingText:
     life: float
     max_life: float
     vy: float = -45.0
+    big: bool = False       # крупный шрифт (крит)
+    outlined: bool = False  # тёмная обводка для читаемости над полом
 
 
 class ParticleSystem:
@@ -58,6 +65,7 @@ class ParticleSystem:
         self.shake_intensity: float = 0.0
         self.shake_timer: float = 0.0
         self._font = pygame.font.SysFont("arial", 16, bold=True)
+        self._font_big = pygame.font.SysFont("arial", 24, bold=True)
 
     def clear(self) -> None:
         """Очищает эффекты при смене уровня или рестарте."""
@@ -165,6 +173,18 @@ class ParticleSystem:
             FloatingText(x=x + random.uniform(-8, 8), y=y - 16, text=text, color=col, life=0.65, max_life=0.65)
         )
 
+    def spawn_hit_number(self, x: float, y: float, value: int, is_crit: bool = False) -> None:
+        """Число урона над монстром: белое — обычный удар, красное и крупнее — крит."""
+        col = HIT_CRIT_COLOR if is_crit else HIT_NORMAL_COLOR
+        self.texts.append(
+            FloatingText(
+                x=x + random.uniform(-10, 10), y=y - 18,
+                text=f"{value}{'!' if is_crit else ''}", color=col,
+                life=HIT_NUMBER_LIFE_S, max_life=HIT_NUMBER_LIFE_S, vy=-70.0,
+                big=is_crit, outlined=True,
+            )
+        )
+
     def update(self, dt: float) -> None:
         """Обновляет частицы, текст и тряску."""
         if self.shake_timer > 0.0:
@@ -216,6 +236,13 @@ class ParticleSystem:
         for t in self.texts:
             sx = int(t.x - cam_x)
             sy = int(t.y - cam_y)
-            txt_surf = self._font.render(t.text, True, t.color)
-            txt_surf.set_alpha(int(255 * max(0.0, t.life / t.max_life)))
+            font = self._font_big if t.big else self._font
+            alpha = int(255 * max(0.0, t.life / t.max_life))
+            txt_surf = font.render(t.text, True, t.color)
+            if t.outlined:
+                edge = font.render(t.text, True, (14, 12, 16))
+                edge.set_alpha(alpha)
+                for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    surf.blit(edge, (sx - edge.get_width() // 2 + ox, sy + oy))
+            txt_surf.set_alpha(alpha)
             surf.blit(txt_surf, (sx - txt_surf.get_width() // 2, sy))

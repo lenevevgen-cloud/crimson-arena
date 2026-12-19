@@ -302,7 +302,7 @@ class Game:
                     ky = (dy / d) * 340.0
                     killed = m.take_damage(damage * falloff, kx, ky)
                     self.particles.spawn_blood(m.x, m.y, math.atan2(dy, dx), 7, killed)
-                    self.particles.spawn_damage_text(m.x, m.y, str(int(damage * falloff)))
+                    self.particles.spawn_hit_number(m.x, m.y, int(damage * falloff))
                     if killed:
                         self._on_monster_killed(m)
         if hurt_player and self.player is not None:
@@ -334,6 +334,7 @@ class Game:
                 dy = m.y - wy
                 dd = d or 1.0
                 killed = m.take_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)
+                self.particles.spawn_hit_number(m.x, m.y, int(damage))
                 if killed:
                     self._on_monster_killed(m)
         self.particles.spawn_explosion(wx, wy, radius)
@@ -811,7 +812,7 @@ class Game:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         self.sound.play("hit")
                         self.particles.spawn_blood(b.x, b.y, b.angle, 6, killed)
-                        self.particles.spawn_damage_text(m.x, m.y, f"{int(b.damage)}{'!' if b.is_crit else ''}", b.is_crit)
+                        self.particles.spawn_hit_number(m.x, m.y, int(b.damage), b.is_crit)
                         if killed:
                             self._on_monster_killed(m)
                         # «Цепная молния»: дуга на 2 ближайших монстра
