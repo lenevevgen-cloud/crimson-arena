@@ -200,6 +200,11 @@ class SaveManager:
         self.save()
         return gained, new_unlock, new_star
 
+    def unlock_all_levels(self) -> bool:
+        """Чит Alt+1: открывает все уровни и пишет progress.json через save(). False — ошибка записи."""
+        self.unlocked_levels = self.total_levels
+        return self.save()
+
     def update_best_score(self, score: int) -> bool:
         """Обновляет рекорд (например, при смерти). Пишет файл только при улучшении."""
         if score > self.best_score:

@@ -40,6 +40,7 @@ from weapons import Bullet, circle_hit, reflect_bullet, steer_homing
 SCREEN_W = 1280
 SCREEN_H = 720
 FPS = 60
+CHEAT_COINS = 5000  # чит Alt+1: монеты в активном забеге
 
 BOMBER_BLAST_RADIUS = 95.0
 BOMBER_BLAST_DAMAGE = 26.0
@@ -123,6 +124,7 @@ class Game:
         pygame.init()
         pygame.display.set_caption("Crimson Arena — Top-Down Shooter")
         self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
+        self.fullscreen = False  # Alt+Enter переключает режим
         self.clock = pygame.time.Clock()
         self.assets = generate_all_assets()
         self.sound = SoundManager()
@@ -403,6 +405,42 @@ class Game:
                 self.state = STATE_PLAYING
 
     # ------------------------------------------------------------------
+    def toggle_fullscreen(self) -> None:
+        """
+        Alt+Enter: полный экран <-> окно. Полный экран — FULLSCREEN|SCALED: логический 1280x720
+        масштабируется на любой монитор с сохранением аспекта. Если SCALED не поддержан —
+        обычный FULLSCREEN. Если ни один режим не применился — остаёмся в прежнем.
+        Поверхность экрана перечитывается; шрифты и спрайты не привязаны к дисплею и остаются.
+        """
+        target_full = not self.fullscreen
+        candidates = [pygame.FULLSCREEN | pygame.SCALED, pygame.FULLSCREEN] if target_full else [0]
+        for flags in candidates:
+            try:
+                self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
+                self.fullscreen = target_full
+                return
+            except pygame.error:
+                continue
+        # ни один вариант не применился: возвращаем прежний режим
+        old_flags = (pygame.FULLSCREEN | pygame.SCALED) if self.fullscreen else 0
+        try:
+            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), old_flags)
+        except pygame.error:
+            pass
+
+    def _cheat_alt1(self) -> None:
+        """
+        Чит Alt+1 (в любом состоянии): открывает все уровни в прогрессе (progress.json) и,
+        если идёт забег, даёт +CHEAT_COINS монет. Монеты живут только внутри забега
+        (Player.coins, новый забег начинается с нуля), в прогрессе их нет.
+        """
+        self.save.unlock_all_levels()
+        if self.state in (STATE_PLAYING, STATE_PAUSED, STATE_UPGRADE, STATE_LEVEL_CLEAR) and self.player is not None:
+            self.player.coins += CHEAT_COINS
+            self.particles.spawn_damage_text(
+                self.player.x, self.player.y - 40, f"+{CHEAT_COINS} монет (чит)", color=(255, 210, 80)
+            )
+
     def _go_menu(self) -> None:
         """Переход в главное меню: возвращаем музыку меню (на экранах результата она заглушена)."""
         self.state = STATE_MENU
@@ -415,6 +453,12 @@ class Game:
                 self.music.stop_all()
                 pygame.quit()
                 sys.exit(0)
+            if ev.type == pygame.KEYDOWN and ev.key == pygame.K_RETURN and ev.mod & pygame.KMOD_ALT:
+                self.toggle_fullscreen()  # Alt+Enter: в любом состоянии, дальше не передаём
+                continue
+            if ev.type == pygame.KEYDOWN and ev.key == pygame.K_1 and ev.mod & pygame.KMOD_ALT:
+                self._cheat_alt1()  # Alt+1: чит, в любом состоянии
+                continue
             if self.state == STATE_MENU:
                 if self.records_open:
                     if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_r):
