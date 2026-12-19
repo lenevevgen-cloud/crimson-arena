@@ -27,7 +27,14 @@ from assets import FLOOR_CLEAN_VARIANTS, FLOOR_VARIANTS, fire_puddle_surface, ge
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import ELITE_AFFIX_COLORS, ELITE_AFFIX_XP_MULT, Monster, Pickup, burst_color, separate_monsters, roll_drops
-from shop import ShopState
+from shop import (
+    GRENADE_BELT_RADIUS,
+    ShopState,
+    belt_damage,
+    drone_damage,
+    orbital_damage,
+    orbital_radius,
+)
 import leaderboard
 import music
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
@@ -435,8 +442,8 @@ class Game:
         if not self.player.cast_orbital():
             return
         rank = self.player.shop_rank("orbital_strike")
-        damage = 300.0 + (rank - 1) * 40.0
-        radius = 144.0 + (rank - 1) * 12.0
+        damage = orbital_damage(rank)
+        radius = orbital_radius(rank)
         mx, my = pygame.mouse.get_pos()
         wx, wy = mx + self.cam_x, my + self.cam_y
         for m in list(self.monsters):
@@ -1030,7 +1037,7 @@ class Game:
                             x=self.drone_x, y=self.drone_y,
                             vx=math.cos(ang) * 800.0, vy=math.sin(ang) * 800.0,
                             angle=ang, radius=4.0,
-                            damage=DRONE_DAMAGE + 10.0 * (rank - 1),
+                            damage=drone_damage(rank),
                             pierce_left=1, explosion_radius=0.0, knockback=60.0,
                             sprite_key="smg", color=(110, 235, 255),
                         )
@@ -1045,7 +1052,7 @@ class Game:
             if self.belt_timer <= 0.0:
                 self.belt_timer = GRENADE_BELT_INTERVAL
                 wx, wy = mx + self.cam_x, my + self.cam_y
-                self._handle_explosion(wx, wy, 90.0, 30.0 + 10.0 * (belt_rank - 1), False, True)
+                self._handle_explosion(wx, wy, GRENADE_BELT_RADIUS, belt_damage(belt_rank), False, True)
 
         # Контактный урон: монстры кусаются сильнее на поздних уровнях
         dmg_scale = 1.0 + 0.22 * self.level_idx

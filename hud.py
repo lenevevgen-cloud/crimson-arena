@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 import pygame
 
 import assets
+import rankfx
 import skilltree
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster
@@ -719,7 +720,7 @@ class HUD:
         surf.blit(title, (self.w // 2 - title.get_width() // 2, 95))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 158))
 
-        card_w, card_h = 250, 240
+        card_w, card_h = 250, 280
         gap = 24
         total = len(choices) * card_w + max(0, len(choices) - 1) * gap
         x0 = (self.w - total) // 2
@@ -748,8 +749,15 @@ class HUD:
 
             self._draw_wrapped_text(surf, upg.description, rect.x + 16, rect.y + 140, card_w - 32, (200, 210, 225))
 
+            # Что даёт следующий ранг (значения из тех же формул, что и в игре)
+            pygame.draw.line(surf, (60, 70, 92), (rect.x + 16, rect.y + 206), (rect.right - 16, rect.y + 206))
+            self._draw_wrapped_text(
+                surf, rankfx.upgrade_next_rank(upg.uid, cur_lvl), rect.x + 16, rect.y + 212,
+                card_w - 32, (130, 230, 255), font=self.font_xs, line_h=15, max_lines=3,
+            )
+
             key_hint = self.font_xs.render(f"Клавиша [{idx + 1}]", True, (255, 210, 95))
-            surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 28))
+            surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 22))
 
         # Подсказка переброса: жёлтая, когда доступен; серая, когда потрачен или вариантов меньше трёх
         reroll_col = (130, 230, 255) if reroll_enabled else (110, 118, 135)
@@ -872,6 +880,27 @@ class HUD:
         surf.blit(coins, (24, strip.centery - coins.get_height() // 2))
         hint = self.font_xs.render("ЛКМ по карточке — купить следующий ранг", True, (170, 180, 200))
         surf.blit(hint, (self.w - 24 - hint.get_width(), strip.centery - hint.get_height() // 2))
+
+        # Что даёт следующая покупка: строка над футером для карточки под курсором
+        for idx, item in enumerate(SHOP_POOL):
+            rect = self.shop_rects[idx]
+            if not rect.collidepoint(mouse_pos):
+                continue
+            rank = player.shop_rank(item.uid)
+            locked = item.requires is not None and player.shop_rank(item.requires) <= 0
+            if locked:
+                break
+            line = rankfx.shop_next_rank(item.uid, rank, item.max_rank)
+            t = self.font_xs.render(line, True, (130, 230, 255))
+            if t.get_width() > self.w - 48:
+                break
+            bg = pygame.Surface((t.get_width() + 20, t.get_height() + 6), pygame.SRCALPHA)
+            bg.fill((10, 12, 20, 210))
+            bx = self.w // 2 - bg.get_width() // 2
+            by = strip.y - bg.get_height() - 6
+            surf.blit(bg, (bx, by))
+            surf.blit(t, (bx + 10, by + 3))
+            break
 
         self.next_level_rect.center = (self.w // 2, self.h - 44)
         self._draw_button(surf, self.next_level_rect, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", mouse_pos, (48, 155, 95))
@@ -1213,6 +1242,14 @@ class HUD:
             surf, parent_text, x, panel.y + 270, w, (160, 170, 190),
             font=self.font_xs, line_h=15, max_lines=2,
         )
+
+        next_text = rankfx.skill_next_rank(node.uid, rank)
+        if next_text:
+            pygame.draw.line(surf, (60, 70, 92), (x, panel.y + 318), (x + w, panel.y + 318))
+            self._draw_wrapped_text(
+                surf, next_text, x, panel.y + 326, w, (130, 230, 255),
+                font=self.font_xs, line_h=15, max_lines=6,
+            )
 
     def _draw_bonus_summary(self, surf: pygame.Surface, save: "SaveManager") -> None:
         """Сводка суммарных бонусов героя по дереву (только статы, отличающиеся от базы)."""

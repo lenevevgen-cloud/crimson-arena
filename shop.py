@@ -34,6 +34,28 @@ TIME_DILATION_DURATION = 3.0
 GRENADE_BELT_INTERVAL = 4.0
 DRONE_FIRE_INTERVAL = 1.0
 DRONE_DAMAGE = 20.0
+ORBITAL_RADIUS_PER_RANK = 12.0
+GRENADE_BELT_DAMAGE = 30.0          # урон взрыва пояса на 1 ранге
+GRENADE_BELT_DAMAGE_PER_RANK = 10.0
+GRENADE_BELT_RADIUS = 90.0
+DRONE_DAMAGE_PER_RANK = 10.0
+
+
+# Формулы рангов: игра (main.py) и подписи в магазине берут их отсюда
+def belt_damage(rank: int) -> float:
+    return GRENADE_BELT_DAMAGE + GRENADE_BELT_DAMAGE_PER_RANK * (max(1, rank) - 1)
+
+
+def drone_damage(rank: int) -> float:
+    return DRONE_DAMAGE + DRONE_DAMAGE_PER_RANK * (max(1, rank) - 1)
+
+
+def orbital_damage(rank: int) -> float:
+    return ORBITAL_DAMAGE + ORBITAL_DAMAGE_PER_RANK * (max(1, rank) - 1)
+
+
+def orbital_radius(rank: int) -> float:
+    return ORBITAL_RADIUS + ORBITAL_RADIUS_PER_RANK * (max(1, rank) - 1)
 
 
 @dataclass(frozen=True)
@@ -80,7 +102,7 @@ SHOP_POOL: List[ShopUpgradeDef] = [
     ShopUpgradeDef("blood_harvest", "Кровавая жатва",
                    "+4 HP за каждое убийство за ранг.", 11),
     ShopUpgradeDef("pain_fury", "Ярость боли",
-                   "После ранения: +60% скорострельности на 4 с.", 13,
+                   "После ранения: +60% скорострельности на 0.18 с.", 13,
                    requires="blood_harvest"),
 ]
 
