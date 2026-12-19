@@ -344,6 +344,14 @@ def _build_combat_mono() -> np.ndarray:
     return buf
 
 
+def _seam_fade(buf: np.ndarray, fade_s: float = 0.03) -> np.ndarray:
+    """Короткий спад к нулю на обоих концах петли: стык без щелчка даже у слоя с нарастанием."""
+    f = min(len(buf) // 2, _sr(fade_s))
+    buf[-f:] *= np.linspace(1.0, 0.0, f, dtype=np.float32)
+    buf[:f] *= np.linspace(0.0, 1.0, f, dtype=np.float32)
+    return buf
+
+
 def _build_tension_mono() -> np.ndarray:
     """Слой напряжения: дрон с тритоном, томы, райзер. Играет поверх combat."""
     dur = LOOP_BARS * BAR
@@ -354,7 +362,8 @@ def _build_tension_mono() -> np.ndarray:
     for s in range(0, LOOP_BARS * 16, 4):  # нервные открытые хэты между четвертями
         _mix(buf, (s + 2) * STEP, _hat(open_hat=True), 0.3)
     _mix(buf, 0.0, _riser(dur), 1.0)
-    return buf
+    # райзер заканчивается на пике, а в начале тишина: без спада на стыке был бы щелчок (замер: 0.46 шага)
+    return _seam_fade(buf)
 
 
 def _build_victory_mono() -> np.ndarray:

@@ -14,6 +14,8 @@ from typing import Dict, Tuple
 import numpy as np
 import pygame
 
+from music import RESERVED_CHANNELS  # каналы 0..3 — музыка; эффекты их не трогают
+
 SR = 22050  # частота дискретизации — общая для музыки и звуков
 
 
@@ -124,6 +126,7 @@ class SoundManager:
 
     def __init__(self, master_volume: float = 0.8) -> None:
         self.master_volume = master_volume
+        self._sfx_rr = 0  # круговой выбор канала, когда все эффектные каналы заняты
         self.sounds: Dict[str, pygame.mixer.Sound] = {}
         # Без аудиоустройства микшер не поднят: эффекты не создаём, play() тихо ничего не делает
         if pygame.mixer.get_init() is None:
@@ -167,18 +170,35 @@ class SoundManager:
         self.sounds["elite_die"] = _to_sound(_blip((440.0, 587.0, 740.0, 880.0, 1174.0), 0.06, 0.14), 0.55)
 
     # --- воспроизведение ---
+    def _sfx_channel(self) -> "pygame.mixer.Channel | None":
+        """Канал для эффекта — только из незарезервированных (0..RESERVED_CHANNELS-1 занимает музыка).
+
+        pygame.mixer.find_channel(True) при занятых каналах забирает самый старый играющий канал,
+        а это как раз музыкальный слой: боевая петля молча заменялась выстрелом и больше не звучала.
+        Здесь свободный канал ищем сами; если все заняты — берём эффектные каналы по кругу.
+        """
+        total = pygame.mixer.get_num_channels()
+        n = total - RESERVED_CHANNELS
+        if n <= 0:
+            return None
+        for i in range(RESERVED_CHANNELS, total):
+            ch = pygame.mixer.Channel(i)
+            if not ch.get_busy():
+                return ch
+        idx = RESERVED_CHANNELS + self._sfx_rr % n
+        self._sfx_rr += 1
+        return pygame.mixer.Channel(idx)
+
     def play(self, name: str, volume: float = 1.0) -> None:
-        """Играет эффект на свободном канале; не трогает музыкальные каналы."""
+        """Играет эффект на эффектном канале; музыкальные каналы 0..3 не трогает."""
         snd = self.sounds.get(name)
         if snd is None:
             return
         try:
             snd.set_volume(max(0.0, min(1.0, volume * self.master_volume)))
-            channel = pygame.mixer.find_channel(True)
+            channel = self._sfx_channel()
             if channel is not None:
                 channel.play(snd)
-            else:
-                snd.play()
         except pygame.error:
             pass  # звук не критичен: игра работает и без аудиоустройства
 
