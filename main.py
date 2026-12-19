@@ -22,10 +22,10 @@ from typing import Dict, List, Optional, Tuple
 import pygame
 
 import skilltree
-from assets import FLOOR_CLEAN_VARIANTS, FLOOR_VARIANTS, generate_all_assets, level_tileset
+from assets import FLOOR_CLEAN_VARIANTS, FLOOR_VARIANTS, fire_puddle_surface, generate_all_assets, level_tileset
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
-from monsters import Monster, Pickup, burst_color, separate_monsters, roll_drops
+from monsters import ELITE_AFFIX_COLORS, ELITE_AFFIX_XP_MULT, Monster, Pickup, burst_color, separate_monsters, roll_drops
 from shop import ShopState
 import leaderboard
 import music
@@ -34,7 +34,7 @@ import player as player_module
 from player import DASH_CHARGES_MAX, Player
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
-from upgrades import UpgradeDef, UpgradeManager
+from upgrades import UPGRADE_POOL, UpgradeDef, UpgradeManager
 from weapons import Bullet, circle_hit, reflect_bullet, steer_homing
 
 SCREEN_W = 1280
@@ -42,6 +42,67 @@ SCREEN_H = 720
 FPS = 60
 CHEAT_COINS = 5000  # чит Alt+1: монеты в активном забеге
 HITSTOP_KILL_FRAMES = 3  # hit-stop при убийстве: мир замирает на 3 кадра (игрок и таймеры не замирают)
+
+# Комбо: каждые COMBO_STEP_KILLS убийств без перерыва дают +COMBO_STEP_BONUS к множителю очков,
+# кап COMBO_MAX_MULT; после COMBO_DECAY_S секунд без убийства комбо сбрасывается.
+COMBO_STEP_KILLS = 5
+COMBO_STEP_BONUS = 0.25
+COMBO_MAX_MULT = 3.0
+COMBO_DECAY_S = 3.0
+COMBO_MILESTONES = (2.0, 3.0)  # вехи, при которых вспыхивает показатель
+COMBO_FLASH_S = 0.6
+
+# Аффиксы элит: Пылающий оставляет огненную лужу, Ледяной замедляет игрока
+FIRE_PUDDLE_S = 4.0            # сколько горит лужа
+FIRE_PUDDLE_R = 46.0           # радиус лужи
+FIRE_PUDDLE_DAMAGE = 9.0       # урон игроку в луже за тик
+FIRE_PUDDLE_TICK = 0.5         # тик урона, секунд
+ICE_SLOW_S = 2.0               # замедление после попадания Ледяной элиты
+ICE_SLOW_FACTOR = 0.5          # скорость игрока под замедлением
+
+
+class ComboMeter:
+    """Счётчик комбо. Чистая логика без pygame — удобно проверять отдельно."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.count = 0          # убийств в текущем комбо
+        self.timer = 0.0        # секунд до сброса (полоска затухания = timer / COMBO_DECAY_S)
+        self.flash = 0.0        # секунд вспышки на вехе
+        self.mult = 1.0
+
+    def _mult_for(self, count: int) -> float:
+        return min(COMBO_MAX_MULT, 1.0 + COMBO_STEP_BONUS * (count // COMBO_STEP_KILLS))
+
+    def update(self, dt: float) -> None:
+        if self.count == 0:
+            return
+        self.flash = max(0.0, self.flash - dt)
+        self.timer -= dt
+        if self.timer <= 0.0:
+            self.reset()
+
+    def register_kill(self) -> Optional[float]:
+        """Учитывает убийство. Возвращает веху (2.0 или 3.0), если множитель только что её достиг."""
+        self.count += 1
+        self.timer = COMBO_DECAY_S
+        old = self.mult
+        self.mult = self._mult_for(self.count)
+        for milestone in COMBO_MILESTONES:
+            if old < milestone <= self.mult:
+                self.flash = COMBO_FLASH_S
+                return milestone
+        return None
+
+    @property
+    def decay_ratio(self) -> float:
+        return max(0.0, min(1.0, self.timer / COMBO_DECAY_S))
+
+    @property
+    def flash_ratio(self) -> float:
+        return max(0.0, min(1.0, self.flash / COMBO_FLASH_S))
 
 BOMBER_BLAST_RADIUS = 95.0
 BOMBER_BLAST_DAMAGE = 26.0
@@ -59,6 +120,9 @@ STATE_MENU = "MENU"
 STATE_PLAYING = "PLAYING"
 STATE_PAUSED = "PAUSED"
 STATE_UPGRADE = "UPGRADE"
+
+REROLLS_PER_RUN = 1   # клавиша R на экране улучшений: один переброс за забег
+UPGRADE_CHOICES = 3
 STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
 STATE_GAME_OVER = "GAME_OVER"
 STATE_VICTORY = "VICTORY"
@@ -180,6 +244,7 @@ class Game:
         self.enemy_bullets: List[Bullet] = []
         self.pickups: List[Pickup] = []
         self.upgrade_choices: List[UpgradeDef] = []
+        self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
         self.cam_x = 0.0
         self.cam_y = 0.0
         self.floor_map: List[List[int]] = []
@@ -190,6 +255,10 @@ class Game:
         self.pending_record: Optional[Dict[str, int]] = None  # забег, ждущий записи в таблицу
         self.pending_victory = False     # чем закончится забег после записи
         self.hitstop_frames = 0          # оставшиеся кадры замирания мира после убийства
+        self.combo = ComboMeter()        # комбо-множитель очков (сбрасывается при старте уровня и забега)
+        self.fire_puddles: List[Dict[str, float]] = []  # огненные лужи Пылающих элит: x, y, t, tick
+        self.ice_slow_timer = 0.0        # секунд замедления от Ледяной элиты
+        self._last_released = 0          # для стингера старта волны
         self.super_flash_timer = 0.0     # лёгкая вспышка экрана при активации супера
         self.super_flash_dur = 0.25
         self.super_flash_color = (255, 255, 255)
@@ -235,6 +304,7 @@ class Game:
         self.diff_idx = self.run_diff
         # Бонусы дерева фиксируются на весь забег: дерево меняется только на своём экране
         self.tree_bonuses = skilltree.compute_bonuses(self.save)
+        self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
         start = LEVELS[self.run_level]
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
         self.player.upgrades = TreeUpgrades(self.tree_bonuses)
@@ -267,6 +337,9 @@ class Game:
         self.monsters.clear()
         self.player_bullets.clear()
         self.hitstop_frames = 0
+        self.combo.reset()
+        self.fire_puddles = []
+        self.ice_slow_timer = 0.0
         self.super_flash_timer = 0.0
         self.enemy_bullets.clear()
         self.pickups.clear()
@@ -342,7 +415,7 @@ class Game:
                     ky = (dy / d) * 340.0
                     killed = m.take_damage(damage * falloff, kx, ky)
                     self.particles.spawn_blood(m.x, m.y, math.atan2(dy, dx), 7, killed)
-                    self.particles.spawn_hit_number(m.x, m.y, int(damage * falloff), radius=m.radius)
+                    self.particles.spawn_hit_number(m.x, m.y, int(m.incoming_damage(damage * falloff)), radius=m.radius)
                     if killed:
                         self._on_monster_killed(m)
         if hurt_player and self.player is not None:
@@ -374,7 +447,7 @@ class Game:
                 dy = m.y - wy
                 dd = d or 1.0
                 killed = m.take_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)
-                self.particles.spawn_hit_number(m.x, m.y, int(damage), radius=m.radius)
+                self.particles.spawn_hit_number(m.x, m.y, int(m.incoming_damage(damage)), radius=m.radius)
                 if killed:
                     self._on_monster_killed(m)
         # Визуал активации: кольцо в цвете луча, пакет частиц, лёгкая вспышка, сильная тряска
@@ -402,11 +475,49 @@ class Game:
         self.particles.add_shake(16.0, 0.35)  # супер: сильная тряска
         self.sound.play("level_up")
 
+    def _update_fire_puddles(self, dt: float) -> None:
+        """Лужи горят FIRE_PUDDLE_S секунд; игрок в луже получает урон раз в FIRE_PUDDLE_TICK."""
+        alive: List[Dict[str, float]] = []
+        for pud in self.fire_puddles:
+            pud["t"] -= dt
+            if pud["t"] <= 0.0:
+                continue
+            pud["tick"] -= dt
+            if self.player is not None and pud["tick"] <= 0.0:
+                if math.hypot(self.player.x - pud["x"], self.player.y - pud["y"]) < FIRE_PUDDLE_R + self.player.radius:
+                    pud["tick"] = FIRE_PUDDLE_TICK
+                    if self.player.take_damage(FIRE_PUDDLE_DAMAGE):
+                        self.sound.play("player_hurt")
+                        self.particles.add_shake(4.0, 0.12)
+            alive.append(pud)
+        self.fire_puddles = alive
+
+    def _draw_fire_puddles(self, cx: float, cy: float) -> None:
+        """Огненные лужи: кэшированная поверхность, яркость пульсирует и гаснет за последние 0.6 с."""
+        if not self.fire_puddles:
+            return
+        surf = fire_puddle_surface(int(FIRE_PUDDLE_R))
+        for pud in self.fire_puddles:
+            fade = min(1.0, pud["t"] / 0.6)
+            pulse = 0.85 + 0.15 * math.sin(pud["t"] * 9.0)
+            surf.set_alpha(int(255 * fade * pulse))
+            self.screen.blit(surf, (int(pud["x"] - cx - surf.get_width() / 2), int(pud["y"] - cy - surf.get_height() / 2)))
+        surf.set_alpha(255)
+
     def _on_monster_killed(self, m: Monster) -> None:
         """Награда, дроп и вампиризм при смерти монстра."""
         assert self.player is not None
-        self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0))
+        if m.elite and m.affix == "fire":
+            self.fire_puddles.append({"x": m.x, "y": m.y, "t": FIRE_PUDDLE_S, "tick": 0.0})
+        milestone = self.combo.register_kill()
+        self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
+        if milestone is not None:
+            self.particles.spawn_damage_text(
+                m.x, m.y - 34, f"КОМБО x{milestone:.1f}!", color=(255, 210, 80)
+            )
+            self.sound.play("combo_milestone")
+            self.particles.add_shake(4.0, 0.15)
         self.hitstop_frames = max(self.hitstop_frames, HITSTOP_KILL_FRAMES)
         self.particles.spawn_death_burst(m.x, m.y, burst_color(m.mtype))
         if m.mtype == "boss":
@@ -433,7 +544,7 @@ class Game:
                 x=m.x + random.uniform(-6, 6),
                 y=m.y + random.uniform(-6, 6),
                 kind=m.spec.xp_tier,
-                xp_amount=m.spec.xp_value,
+                xp_amount=int(round(m.spec.xp_value * (ELITE_AFFIX_XP_MULT if m.elite and m.affix else 1.0))),
             )
         )
         drops = roll_drops(m, self.player.upgrades.drop_luck_mult())
@@ -451,6 +562,36 @@ class Game:
             self.pickups.append(Pickup(x=m.x + 8, y=m.y, kind="medkit"))
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
+
+    def _reroll_available(self) -> List[UpgradeDef]:
+        """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
+        assert self.player is not None
+        return [u for u in UPGRADE_POOL if self.player.upgrades.get_level(u.uid) < u.max_level]
+
+    def _can_reroll(self) -> bool:
+        """Переброс доступен, если он не потрачен и вариантов хватает на три карточки."""
+        return self.rerolls_left > 0 and self.player is not None and len(self._reroll_available()) >= UPGRADE_CHOICES
+
+    def _reroll_upgrades(self) -> None:
+        """Перебрасывает три варианта. Не тратится, если доступных улучшений меньше трёх."""
+        if not self._can_reroll():
+            return
+        current = {u.uid for u in self.upgrade_choices}
+        pool = self._reroll_available()
+        fresh = [u for u in pool if u.uid not in current]
+        # предпочитаем новые варианты; если новых меньше трёх — добиваем из текущих
+        random.shuffle(fresh)
+        if len(fresh) >= UPGRADE_CHOICES:
+            self.upgrade_choices = fresh[:UPGRADE_CHOICES]
+        else:
+            rest = [u for u in pool if u.uid in current]
+            random.shuffle(rest)
+            self.upgrade_choices = (fresh + rest)[:UPGRADE_CHOICES]
+        self.rerolls_left -= 1
+        self.sound.play("pickup")
+        self.particles.spawn_damage_text(
+            self.player.x, self.player.y - 40, "ПЕРЕБРОС", color=(130, 230, 255)
+        )
 
     def _select_upgrade(self, index: int) -> None:
         assert self.player is not None
@@ -597,6 +738,9 @@ class Game:
         """Сбрасывает забег: уровень и монеты пропадают. В прогресс и рекорды ничего не пишется."""
         self.player = None
         self.level_rt = None
+        self.combo.reset()
+        self.fire_puddles = []
+        self.ice_slow_timer = 0.0
         self.monsters = []
         self.player_bullets = []
         self.enemy_bullets = []
@@ -726,6 +870,8 @@ class Game:
                         self._select_upgrade(1)
                     elif ev.key == pygame.K_3:
                         self._select_upgrade(2)
+                    elif ev.key == pygame.K_r:
+                        self._reroll_upgrades()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     for idx, rect in enumerate(self.hud.upgrade_rects):
                         if rect.collidepoint(mouse_pos):
@@ -761,6 +907,9 @@ class Game:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
         self.super_flash_timer = max(0.0, self.super_flash_timer - dt)
+        self.combo.update(dt)
+        self.ice_slow_timer = max(0.0, self.ice_slow_timer - dt)
+        self._update_fire_puddles(dt)
         keys = pygame.key.get_pressed()
         mx, my = pygame.mouse.get_pos()
         mouse_world = (mx + self.cam_x, my + self.cam_y)
@@ -768,7 +917,11 @@ class Game:
         ah = self.level_rt.level_def.arena_h
         obstacles = self.level_rt.obstacle_rects
 
+        px0, py0 = self.player.x, self.player.y
         is_dashing, _, _ = self.player.update(dt, keys, mouse_world, aw, ah, obstacles)
+        if self.ice_slow_timer > 0.0:
+            self.player.x = px0 + (self.player.x - px0) * ICE_SLOW_FACTOR
+            self.player.y = py0 + (self.player.y - py0) * ICE_SLOW_FACTOR
         if is_dashing:
             self.particles.spawn_dash_trail(self.player.x, self.player.y)
         self.player.ensure_weapon_ready()
@@ -811,7 +964,16 @@ class Game:
             self._apply_difficulty(new_m)
         if boss_spawned:
             self.sound.play("boss_roar")
+            self.sound.play("boss_alarm")  # стингер появления босса
             self.particles.add_shake(10.0, 0.45)
+        # Стингер старта волны: только таймерная волна (на волне с боссом звучит сирена босса)
+        rel = self.level_rt.released
+        if rel < self._last_released:
+            self._last_released = rel  # начался новый уровень
+        if rel > self._last_released:
+            self._last_released = rel
+            if not self.level_rt.level_def.waves[rel - 1].has_boss:
+                self.sound.play("wave_start")
 
         # --- Динамическая музыка: напряжённый слой на волнах с танками/боссом ---
         wave = self.level_rt.level_def.waves[self.level_rt.wave_idx]
@@ -898,6 +1060,10 @@ class Game:
                 if self.player.take_damage(m.spec.contact_damage * dmg_scale, nx * m.spec.push_force, ny * m.spec.push_force):
                     self.sound.play("player_hurt")
                     self.particles.add_shake(6.0, 0.16)
+                    if m.elite and m.affix == "ice":
+                        if self.ice_slow_timer <= 0.0:
+                            self.particles.spawn_damage_text(self.player.x, self.player.y - 30, "ЗАМЕДЛЕНИЕ", color=ELITE_AFFIX_COLORS["ice"])
+                        self.ice_slow_timer = ICE_SLOW_S
 
         # Пули игрока: субшаги, рикошет плазмы, самонаведение ракет
         alive_pbullets: List[Bullet] = []
@@ -963,7 +1129,7 @@ class Game:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         self.sound.play("hit")
                         self.particles.spawn_blood(b.x, b.y, b.angle, 6, killed)
-                        self.particles.spawn_hit_number(m.x, m.y, int(b.damage), b.is_crit, radius=m.radius)
+                        self.particles.spawn_hit_number(m.x, m.y, int(m.incoming_damage(b.damage)), b.is_crit, radius=m.radius)
                         if killed:
                             self._on_monster_killed(m)
                         # «Цепная молния»: дуга на 2 ближайших монстра
@@ -1174,6 +1340,8 @@ class Game:
         for rect, kind in self.level_rt.obstacles:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
 
+        self._draw_fire_puddles(cx, cy)
+
         boss_ref: Optional[Monster] = None
         for m in self.monsters:
             if m.mtype == "boss":
@@ -1218,12 +1386,19 @@ class Game:
             self.assets["weapons"],
             boss_ref,
             next_wave_in=self.level_rt.next_wave_in,
+            combo_mult=self.combo.mult,
+            combo_count=self.combo.count,
+            combo_decay=self.combo.decay_ratio,
+            combo_flash=self.combo.flash_ratio,
         )
 
         if self.state == STATE_PAUSED:
             self.hud.draw_pause(self.screen)
         elif self.state == STATE_UPGRADE:
-            self.hud.draw_upgrade_screen(self.screen, self.upgrade_choices, self.player, self.assets["icons"], mouse_pos)
+            self.hud.draw_upgrade_screen(
+                self.screen, self.upgrade_choices, self.player, self.assets["icons"], mouse_pos,
+                rerolls_left=self.rerolls_left, reroll_enabled=self._can_reroll(),
+            )
         elif self.state == STATE_LEVEL_CLEAR:
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
         elif self.state == STATE_GAME_OVER:

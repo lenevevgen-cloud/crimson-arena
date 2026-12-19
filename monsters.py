@@ -23,7 +23,10 @@ from typing import Callable, Dict, List, Tuple
 
 import pygame
 
+from assets import elite_aura_surface
 from weapons import Bullet
+
+BOSS_TELEGRAPH_S = 1.0  # предупреждение перед особой атакой босса (рывок, нова, призыв)
 
 # --- Константы элиты (сборка арены) ---
 ELITE_CHANCE = 0.12          # 12% монстров становятся элитными
@@ -32,6 +35,28 @@ ELITE_SPEED_MULT = 1.2       # +20% скорости
 ELITE_WEAPON_DROP_CHANCE = 0.25  # гарантированный шанс оружия с элиты
 ELITE_COIN_MIN = 3           # гарантированные монеты с элиты
 ELITE_COIN_MAX = 6
+# Аффиксы элит (с уровня ELITE_MIN_LEVEL, не более ELITE_WAVE_CAP элит на волну, один аффикс на элиту)
+ELITE_MIN_LEVEL = 3
+ELITE_SPAWN_CHANCE = 0.15      # бросок на спавн; с учётом капа живых элит даёт ~11–13% монстров волны
+ELITE_WAVE_CAP = 2
+ELITE_AFFIXES = ("fire", "ice", "armor", "dash")
+ELITE_AFFIX_NAMES = {"fire": "Пылающий", "ice": "Ледяной", "armor": "Броненосный", "dash": "Рывковый"}
+ELITE_AFFIX_COLORS = {
+    "fire": (255, 120, 40),    # огненные лужи при смерти
+    "ice": (120, 220, 255),    # замедляет игрока при попадании
+    "armor": (190, 195, 210),  # урон по нему x0.6
+    "dash": (190, 110, 255),   # периодический рывок к игроку
+}
+ELITE_DEFAULT_COLOR = (255, 205, 70)
+ARMOR_DAMAGE_MULT = 0.6
+ELITE_DASH_CD_MIN = 2.6        # секунд между рывками
+ELITE_DASH_CD_MAX = 3.8
+ELITE_DASH_TIME = 0.35
+ELITE_DASH_MULT = 3.0          # скорость рывка относительно обычной
+ELITE_DASH_MIN_DIST = 90.0     # рывок только когда игрок не слишком близко и не слишком далеко
+ELITE_DASH_MAX_DIST = 520.0
+ELITE_AFFIX_COIN_MULT = 1.5    # Пылающий/Ледяной/... — больше монет с элиты с аффиксом
+ELITE_AFFIX_XP_MULT = 1.5      # и опыта
 
 
 @dataclass(frozen=True)
@@ -360,6 +385,7 @@ class Monster:
         speed_scale: float = 1.0,
         elite: "bool | None" = None,
         boss_profile: "BossProfile | None" = None,
+        affix: "str | None" = None,
     ) -> None:
         self.spec = MONSTER_SPECS[mtype]
         # Профиль босса: у каждого уровня свой (BOSS_PROFILES); для остальных типов не нужен
@@ -376,6 +402,13 @@ class Monster:
         if elite is None:
             elite = mtype != "boss" and random.random() < ELITE_CHANCE
         self.elite = elite and mtype != "boss"
+        # Аффикс элиты: переданный или случайный; у обычных монстров аффикса нет
+        self.affix: "str | None" = None
+        if self.elite:
+            self.affix = affix if affix in ELITE_AFFIXES else random.choice(ELITE_AFFIXES)
+        self.dash_cd = random.uniform(ELITE_DASH_CD_MIN, ELITE_DASH_CD_MAX)  # для аффикса «Рывковый»
+        self.affix_dash_timer = 0.0
+        self.affix_dash_dir = (0.0, 0.0)
         elite_hp = ELITE_HP_MULT if self.elite else 1.0
         elite_speed = ELITE_SPEED_MULT if self.elite else 1.0
         base_hp = self.profile.hp if self.profile is not None else self.spec.hp
@@ -408,6 +441,9 @@ class Monster:
         self.charge_timer = 0.0
         self.charge_dir = (0.0, 0.0)
         self.nova_cd = self.profile.nova_cd_start if self.profile is not None else 3.2
+        # Телеграфы особых атак: вид -> секунд до срабатывания (только те, что в окне BOSS_TELEGRAPH_S)
+        self.tg_left: Dict[str, float] = {}
+        self.tg_dir = (0.0, 0.0)
 
         self.dead = False
         self.exploded = False
@@ -425,9 +461,17 @@ class Monster:
             duration *= 0.5  # босс сопротивляется заморозке вдвое сильнее
         self.slow_timer = max(self.slow_timer, duration)
 
+    def incoming_damage(self, amount: float) -> float:
+        """Урон после аффикса: Броненосный получает ARMOR_DAMAGE_MULT."""
+        return amount * ARMOR_DAMAGE_MULT if self.affix == "armor" else amount
+
+    @property
+    def elite_color(self) -> Tuple[int, int, int]:
+        return ELITE_AFFIX_COLORS.get(self.affix, ELITE_DEFAULT_COLOR) if self.affix else ELITE_DEFAULT_COLOR
+
     def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0, is_crit: bool = False) -> bool:
         """Наносит урон монстру. Возвращает True, если монстр погиб. Крит — красная вспышка, обычный — белая."""
-        self.hp -= amount
+        self.hp -= self.incoming_damage(amount)
         self.hit_flash = HIT_FLASH_S
         self.hit_flash_crit = is_crit
         resist = 1.0 - self.spec.knockback_resist
@@ -438,6 +482,20 @@ class Monster:
             self.dead = True
             return True
         return False
+
+    def _boss_telegraph(self, p: "BossProfile", dist: float, nx: float, ny: float, can_summon: bool) -> None:
+        """Каждая особая атака, до которой осталось не больше BOSS_TELEGRAPH_S, получает свой телеграф."""
+        pending: Dict[str, float] = {}
+        if p.charge_phase and self.phase >= p.charge_phase and self.charge_timer <= 0.0 and dist < 500:
+            if 0.0 < self.charge_cd <= BOSS_TELEGRAPH_S:
+                pending["charge"] = self.charge_cd
+        if p.nova_count and self.phase >= p.nova_phase:
+            if 0.0 < self.nova_cd <= BOSS_TELEGRAPH_S:
+                pending["nova"] = self.nova_cd
+        if can_summon and 0.0 < self.summon_cd <= BOSS_TELEGRAPH_S:
+            pending["summon"] = self.summon_cd
+        self.tg_left = pending
+        self.tg_dir = (nx, ny)
 
     def update(
         self,
@@ -630,6 +688,21 @@ class Monster:
                     sy = max(40, min(arena_h - 40, self.y + math.sin(ang) * 90))
                     spawn_minion_cb(random.choice(pool), sx, sy)
 
+            self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
+
+        # Аффикс «Рывковый»: периодический рывок к игроку (кулдаун 2.6–3.8 с, рывок 0.35 с)
+        if self.elite and self.affix == "dash" and self.mtype != "boss":
+            if self.affix_dash_timer > 0.0:
+                self.affix_dash_timer -= dt
+                move_x = self.affix_dash_dir[0] * self.speed * ELITE_DASH_MULT
+                move_y = self.affix_dash_dir[1] * self.speed * ELITE_DASH_MULT
+            else:
+                self.dash_cd -= dt
+                if self.dash_cd <= 0.0 and ELITE_DASH_MIN_DIST < dist < ELITE_DASH_MAX_DIST:
+                    self.dash_cd = random.uniform(ELITE_DASH_CD_MIN, ELITE_DASH_CD_MAX)
+                    self.affix_dash_timer = ELITE_DASH_TIME
+                    self.affix_dash_dir = (nx, ny)
+
         # Замедление применяется к итоговому движению
         move_x *= speed_mult
         move_y *= speed_mult
@@ -667,14 +740,42 @@ class Monster:
                 self.x += (ox / d) * push
                 self.y += (oy / d) * push
 
+    def _draw_telegraph(self, surf: pygame.Surface, sx: int, sy: int) -> None:
+        """Знаки особых атак: progress 0→1 за последнюю секунду до срабатывания каждой атаки."""
+        r = int(self.radius)
+        for kind, left in self.tg_left.items():
+            progress = 1.0 - max(0.0, min(1.0, left / BOSS_TELEGRAPH_S))
+            if kind == "nova":
+                color = (255, 80, 120)
+                ring = int(r + 70 * (1.0 - progress) + 6)  # кольцо сжимается к боссу
+                pygame.draw.circle(surf, color, (sx, sy), max(r + 2, ring), 3)
+            elif kind == "charge":
+                color = (255, 70, 60)
+                dx, dy = self.tg_dir
+                length = r + 24 + int(progress * 150)  # стрелка растёт к игроку
+                ex, ey = sx + dx * length, sy + dy * length
+                pygame.draw.line(surf, color, (sx + dx * r, sy + dy * r), (ex, ey), 5)
+                pygame.draw.circle(surf, color, (int(ex), int(ey)), 6)
+            else:  # summon
+                color = (190, 120, 255)
+                pygame.draw.circle(surf, color, (sx, sy), 90, 2)  # зона, где появятся миньоны
+        # один маркер «!» над боссом; цвет — у атаки, которая сработает первой
+        first = min(self.tg_left, key=self.tg_left.get)
+        color = {"nova": (255, 80, 120), "charge": (255, 70, 60)}.get(first, (190, 120, 255))
+        top = sy - r - 26
+        pygame.draw.polygon(surf, color, [(sx, top - 12), (sx - 12, top + 8), (sx + 12, top + 8)])
+        pygame.draw.rect(surf, (25, 20, 30), (sx - 2, top - 6, 4, 10))
+        pygame.draw.rect(surf, (25, 20, 30), (sx - 2, top + 6, 4, 3))
+
     def draw(self, surf: pygame.Surface, cam_x: float, cam_y: float, monster_sprites: Dict[str, List[pygame.Surface]]) -> None:
         sx = int(self.x - cam_x)
         sy = int(self.y - cam_y)
 
-        # Золотой контур элиты — пульсирующее кольцо
+        # Аура элиты — цвет аффикса, пульсирует; поверхность берётся из кэша
         if self.elite:
             pulse = 5 + int(math.sin(self.anim_timer * 2.4) * 3)
-            pygame.draw.circle(surf, (255, 205, 60), (sx, sy), int(self.radius + pulse), 3)
+            aura = elite_aura_surface(self.elite_color, int(self.radius + pulse))
+            surf.blit(aura, (sx - aura.get_width() // 2, sy - aura.get_height() // 2))
 
         # Аура 2-й фазы босса или мигание взрывателя
         if self.mtype == "boss" and self.phase == 2:
@@ -683,6 +784,10 @@ class Monster:
         elif self.mtype == "bomber" and self.fuse_armed:
             if int(self.fuse_timer * 18) % 2 == 0:
                 pygame.draw.circle(surf, (255, 240, 140), (sx, sy), int(self.radius + 8), 3)
+
+        # Телеграф особой атаки босса: кольцо / стрелка / кольцо призыва и маркер «!»
+        if self.mtype == "boss" and self.tg_left:
+            self._draw_telegraph(surf, sx, sy)
 
         # Спрайт: поддерживаем оба формата хранилища —
         #   плоский: sprites["zombie_down"] = [кадры]  (контрольный проект)
@@ -728,12 +833,12 @@ class Monster:
             by = sy - int(self.radius) - 10
             pygame.draw.rect(surf, (20, 20, 25), (bx - 1, by - 1, bw + 2, bh + 2))
             ratio = max(0.0, self.hp / self.max_hp)
-            pygame.draw.rect(surf, (255, 205, 70) if self.elite else (225, 65, 65),
+            pygame.draw.rect(surf, self.elite_color if self.elite else (225, 65, 65),
                              (bx, by, int(bw * ratio), bh))
 
         if self.elite:
             pygame.draw.polygon(
-                surf, (255, 205, 70),
+                surf, self.elite_color,
                 [(sx, sy - int(self.radius) - 16), (sx + 4, sy - int(self.radius) - 12),
                  (sx, sy - int(self.radius) - 8), (sx - 4, sy - int(self.radius) - 12)],
             )
@@ -780,13 +885,14 @@ def roll_drops(m: Monster, luck_mult: float = 1.0) -> List[Pickup]:
         wid = random.choice(WEAPON_DROP_POOL)
         drops.append(Pickup(x=m.x, y=m.y, kind=f"weapon:{wid}", radius=16.0))
     elif m.elite:
-        # Элита: гарантированные монеты и частый дроп оружия
+        # Элита: гарантированные монеты и частый дроп оружия; с аффиксом монет больше
+        coin_mult = ELITE_AFFIX_COIN_MULT if m.affix else 1.0
         drops.append(
             Pickup(
                 x=m.x + random.uniform(-6.0, 6.0),
                 y=m.y + random.uniform(-6.0, 6.0),
                 kind="coin",
-                value=random.randint(ELITE_COIN_MIN, ELITE_COIN_MAX),
+                value=int(round(random.randint(ELITE_COIN_MIN, ELITE_COIN_MAX) * coin_mult)),
                 radius=10.0,
             )
         )

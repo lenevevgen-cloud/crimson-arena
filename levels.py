@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple
 
 import pygame
 
-from monsters import BOSS_PROFILES, Monster
+from monsters import BOSS_PROFILES, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster
 
 MIN_SPAWN_DIST_TO_PLAYER = 320.0
 SPAWN_CLEAR_RADIUS = 48.0
@@ -22,6 +22,8 @@ WAVE_INTERVAL_MIN = 20.0   # интервал выпуска таймерных 
 WAVE_INTERVAL_MAX = 35.0
 MAX_ACTIVE_WAVES = 3      # одновременно активных волн
 MAX_ALIVE_MONSTERS = 40   # кап живых монстров на поле (лишние спавны ждут)
+CLEAR_RELEASE_MIN = 1.5  # поле зачищено — следующая таймерная волна через 1.5–2.0 с, не по интервалу
+CLEAR_RELEASE_MAX = 2.0
 
 
 @dataclass(frozen=True)
@@ -311,6 +313,7 @@ class LevelRuntime:
         self.release_timer = WAVE_PAUSE_FIRST   # до выпуска первой волны, потом — интервал 20–35 с
         self.final_timer: Optional[float] = None  # пауза перед финальной волной, когда поле зачищено
         self.boss_spawned = False
+        self._field_was_clear = False  # для перехода «поле стало пустым»
         self.obstacles: List[Tuple[pygame.Rect, str]] = []
         for ob in self.level_def.obstacles:
             size = 48 if ob.kind == "crate" else 64
@@ -391,6 +394,21 @@ class LevelRuntime:
                 return pt
         return fallback
 
+    def _roll_elite(self, wave_k: int, monsters: List[Monster]) -> bool:
+        """Элита: с уровня ELITE_MIN_LEVEL, ~13% монстров волны. Не более ELITE_WAVE_CAP живых элит одной волны одновременно."""
+        if self.level_def.level_num < ELITE_MIN_LEVEL:
+            return False
+        alive_elites = sum(1 for m in monsters if m.elite and not m.dead and getattr(m, "wave_id", -1) == wave_k)
+        if alive_elites >= ELITE_WAVE_CAP:
+            return False
+        return random.random() < ELITE_SPAWN_CHANCE
+
+    def _field_clear(self, monsters: List[Monster]) -> bool:
+        """Поле зачищено: ни одного живого монстра и ни одного монстра, ещё ждущего спавна выпущенной волны."""
+        if any(not m.dead for m in monsters):
+            return False
+        return not any(self.wave_queues[k] for k in range(self.released))
+
     def _active_waves(self, monsters: List[Monster]) -> int:
         """Сколько таймерных волн ещё активны: есть монстры в очереди или живые из этой волны."""
         timed = min(self.released, self.total_waves - 1)
@@ -423,6 +441,11 @@ class LevelRuntime:
         boss_just_spawned = False
 
         # --- выпуск волн ---
+        field_clear = self._field_clear(monsters)
+        if field_clear and not self._field_was_clear and 1 <= self.released < n - 1:
+            # поле только что зачистили: следующая таймерная волна не ждёт остаток интервала
+            self.release_timer = random.uniform(CLEAR_RELEASE_MIN, CLEAR_RELEASE_MAX)
+        self._field_was_clear = field_clear
         if self.released < n - 1:
             self.release_timer -= wdt
             if self.release_timer <= 0.0 and self._active_waves(monsters) < MAX_ACTIVE_WAVES:
@@ -466,7 +489,11 @@ class LevelRuntime:
             self.wave_spawn_timers[k] = self.level_def.waves[k].spawn_interval
             mtype = self.wave_queues[k].pop()
             sx, sy = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
-            mon = Monster(mtype, sx, sy, hp_scale=self.level_def.hp_scale, speed_scale=self.level_def.speed_scale)
+            elite = self._roll_elite(k, monsters)
+            mon = Monster(
+                mtype, sx, sy, hp_scale=self.level_def.hp_scale, speed_scale=self.level_def.speed_scale,
+                elite=elite,
+            )
             mon.wave_id = k
             monsters.append(mon)
 

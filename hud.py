@@ -245,6 +245,25 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
     return _UI_CACHE[key]
 
 
+PANEL_INNER_W = 236  # внутренняя ширина правой панели HUD (260 минус отступы)
+PANEL_ROW_H = 24     # шаг строк правой панели (y = 22, 46, 70, 94)
+COMBO_HUD_MIN_KILLS = 3  # строка комбо показывается, начиная с трёх убийств подряд
+WAVE_COLOR = (150, 205, 255)
+FINAL_COLOR = (255, 150, 110)
+
+
+def wave_status(wave_num: int, total_waves: int, next_wave_in: Optional[float]) -> Tuple[str, Tuple[int, int, int]]:
+    """
+    Одна строка статуса волны для правой панели. Номер «Волна N» — только для таймерных волн.
+    При финальной волне строки с номером нет: либо «зачистите поле», либо «Финальная волна».
+    """
+    if next_wave_in is not None:
+        return f"Волна {wave_num} • след. через {int(math.ceil(next_wave_in))}с", WAVE_COLOR
+    if wave_num < total_waves:
+        return "Финальная волна: зачистите поле", FINAL_COLOR
+    return "Финальная волна", FINAL_COLOR
+
+
 def _btn_w(font: pygame.font.Font, label: str, min_w: int, pad: int = 40) -> int:
     """Ширина кнопки по подписи: не меньше min_w и не уже текста с отступами (замер font.size)."""
     return max(min_w, font.size(label)[0] + pad)
@@ -303,6 +322,7 @@ class HUD:
         self.font_md = pygame.font.SysFont("arial", 24, bold=True)
         self.font_lg = pygame.font.SysFont("arial", 46, bold=True)
         self.font_xl = pygame.font.SysFont("arial", 58, bold=True)
+        self.font_tiny = pygame.font.SysFont("arial", 11, bold=True)  # запасной для правой панели HUD
 
         # Прямоугольники кликабельных элементов
         # Ширина кнопок не меньше прежней, но и не уже подписи: шрифт на машине игрока может быть шире
@@ -330,6 +350,36 @@ class HUD:
         self._click_state: Dict[str, Tuple[bool, int]] = {}
         self._release_state: Dict[str, Tuple[bool, bool, int]] = {}  # (нажата, армирован, время)
 
+    def _draw_combo(self, surf: pygame.Surface, mult: float, decay: float, flash: float) -> None:
+        """Строка «КОМБО xN» и полоска затухания. На вехе x2/x3 показатель вспыхивает и увеличивается."""
+        color = (255, 214, 92) if flash <= 0.0 else (255, 255, 255)
+        txt = self.font_md.render(f"КОМБО x{mult:.2f}", True, color)
+        if flash > 0.0:
+            k = 1.0 + 0.35 * flash
+            txt = pygame.transform.smoothscale(txt, (int(txt.get_width() * k), int(txt.get_height() * k)))
+        surf.blit(txt, (18, 132))
+        # полоска затухания: доля оставшихся до сброса секунд
+        bar_w = 230
+        pygame.draw.rect(surf, (38, 32, 20), (18, 166, bar_w, 8), border_radius=3)
+        fill = int(bar_w * max(0.0, min(1.0, decay)))
+        if fill > 0:
+            pygame.draw.rect(surf, (255, 180, 60), (18, 166, fill, 8), border_radius=3)
+
+    def _fit_line(self, text: str, color: Tuple[int, int, int], small_first: bool = False) -> pygame.Surface:
+        """
+        Строка правой панели, не шире PANEL_INNER_W: сначала крупный шрифт, потом мелкий,
+        в крайнем случае обрезка с многоточием. Каждая строка — один текст, наложения нет.
+        """
+        fonts = (self.font_xs, self.font_sm) if small_first else (self.font_sm, self.font_xs)
+        for font in fonts + (self.font_tiny,):
+            surf = font.render(text, True, color)
+            if surf.get_width() <= PANEL_INNER_W and surf.get_height() <= PANEL_ROW_H:
+                return surf
+        cut = text
+        while cut and self.font_tiny.size(cut + "…")[0] > PANEL_INNER_W:
+            cut = cut[:-1]
+        return self.font_tiny.render(cut + "…", True, color)
+
     def draw_hud(
         self,
         surf: pygame.Surface,
@@ -340,8 +390,13 @@ class HUD:
         weapon_sprites: Dict[str, pygame.Surface],
         boss: Optional[Monster] = None,
         next_wave_in: Optional[float] = None,
+        combo_mult: float = 1.0,
+        combo_count: int = 0,
+        combo_decay: float = 0.0,
+        combo_flash: float = 0.0,
     ) -> None:
-        """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная)."""
+        """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная).
+        combo_* — комбо-множитель: множитель, число убийств, доля оставшегося времени (0..1), вспышка вехи (0..1)."""
         # --- Левый верхний угол: HP, XP, Рывок ---
         panel = pygame.Surface((290, 108), pygame.SRCALPHA)
         panel.fill((14, 16, 22, 185))
@@ -369,22 +424,21 @@ class HUD:
         dash_label = f"РЫВОК [Space]: ГОТОВ{charges}" if dash_ready else f"РЫВОК: {max(0.0, player.dash_cd_timer):.1f}с"
         surf.blit(self.font_xs.render(dash_label, True, dash_col), (26, 84))
 
+        # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
+        if combo_count >= COMBO_HUD_MIN_KILLS:
+            self._draw_combo(surf, combo_mult, combo_decay, combo_flash)
+
         # --- Правый верхний угол: уровень, волна, счёт, монеты ---
         rpanel = pygame.Surface((260, 104), pygame.SRCALPHA)
         rpanel.fill((14, 16, 22, 185))
         rx = self.w - 274
         surf.blit(rpanel, (rx, 14))
         pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, 104), 2, border_radius=6)
-        surf.blit(self.font_sm.render(level_name, True, (255, 215, 110)), (rx + 12, 22))
-        surf.blit(self.font_sm.render(f"Волна {wave_num}", True, (215, 225, 240)), (rx + 12, 46))
-        if next_wave_in is not None:
-            nxt = self.font_xs.render(f"след. через {int(math.ceil(next_wave_in))}с", True, (150, 205, 255))
-            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
-        elif wave_num < total_waves:
-            nxt = self.font_xs.render("финальная: зачистите поле", True, (255, 150, 110))
-            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
-        surf.blit(self.font_sm.render(f"Счёт: {player.score}", True, (130, 245, 175)), (rx + 12, 70))
-        surf.blit(self.font_xs.render(f"Монеты: {player.coins}", True, (255, 210, 80)), (rx + 12, 94))
+        surf.blit(self._fit_line(level_name, (255, 215, 110)), (rx + 12, 22))
+        status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
+        surf.blit(self._fit_line(status_text, status_col), (rx + 12, 46))
+        surf.blit(self._fit_line(f"Счёт: {player.score}", (130, 245, 175)), (rx + 12, 70))
+        surf.blit(self._fit_line(f"Монеты: {player.coins}", (255, 210, 80), small_first=True), (rx + 12, 94))
 
         # --- Полоса Босса ---
         if boss is not None and not boss.dead:
@@ -622,8 +676,10 @@ class HUD:
         player: Player,
         icons: Dict[str, pygame.Surface],
         mouse_pos: Tuple[int, int],
+        rerolls_left: int = 0,
+        reroll_enabled: bool = False,
     ) -> None:
-        """Экран выбора одного из 3 улучшений при левел-апе."""
+        """Экран выбора одного из 3 улучшений при левел-апе. Клавиша R — переброс (rerolls_left, reroll_enabled)."""
         overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
         overlay.fill((10, 12, 20, 200))
         surf.blit(overlay, (0, 0))
@@ -664,6 +720,11 @@ class HUD:
 
             key_hint = self.font_xs.render(f"Клавиша [{idx + 1}]", True, (255, 210, 95))
             surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 28))
+
+        # Подсказка переброса: жёлтая, когда доступен; серая, когда потрачен или вариантов меньше трёх
+        reroll_col = (130, 230, 255) if reroll_enabled else (110, 118, 135)
+        reroll_txt = self.font_sm.render(f"[R] Переброс (осталось: {max(0, rerolls_left)})", True, reroll_col)
+        surf.blit(reroll_txt, (self.w // 2 - reroll_txt.get_width() // 2, y0 + card_h + 22))
 
     def draw_level_clear(self, surf: pygame.Surface, level_name: str, player: Player, mouse_pos: Tuple[int, int]) -> None:
         """Короткий экран результата после прохождения уровня."""
