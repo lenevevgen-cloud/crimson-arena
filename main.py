@@ -51,7 +51,28 @@ from damage import (
     Damage,
     HitFx,
 )
-from evolutions import EvolutionDef, is_evolution, offered_card, ready_recipes
+from evolutions import (
+    LAST_WORD_BOUNCES,
+    LAST_WORD_DAMAGE_MULT,
+    LAST_WORD_RANGE,
+    LAST_WORD_STREAK,
+    LAST_WORD_TARGETS,
+    MEAT_BLASTS_PER_SHOT,
+    MEAT_RANGE,
+    MEAT_SHRAPNEL,
+    MEAT_SHRAPNEL_DAMAGE,
+    MEAT_SHRAPNEL_RANGE,
+    MEAT_SHRAPNEL_SPEED,
+    WILDFIRE_DAMAGE,
+    WILDFIRE_INTERVAL,
+    WILDFIRE_RANGE,
+    WILDFIRE_SIDE_OFFSET,
+    EvolutionDef,
+    is_evolution,
+    nearest_targets,
+    offered_card,
+    ready_recipes,
+)
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
@@ -101,8 +122,10 @@ from weapons import (
     ACID_PUDDLE_S,
     ACID_PUDDLE_TICK,
     WEAPON_DROP_POOL,
+    WEAPONS,
     Bullet,
     circle_hit,
+    make_bullet,
     reflect_bullet,
     steer_homing,
 )
@@ -322,6 +345,8 @@ class Game:
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
         self.player_bullets: List[Bullet] = []
+        self._evo_pending: List[Bullet] = []  # пули эволюций, созданные во время цикла пуль (флашатся после него)
+        self._evo_weapon = ""                # оружие прошлого кадра: смена сбрасывает серию Последнего слова
         self.enemy_bullets: List[Bullet] = []
         self.pickups: List[Pickup] = []
         self.upgrade_choices: List[object] = []  # UpgradeDef или EvolutionDef (карточка эволюции)
@@ -502,6 +527,97 @@ class Game:
         if killed:
             self._on_monster_killed(m, lifesteal=d.lifesteal)
         return killed
+
+    # ------------------------------------------------------------------
+    # Эволюции оружия (шаг 24 D). Все удары — через _hit_monster / точку урона.
+    # ------------------------------------------------------------------
+    def _update_evolutions(self, dt: float, moved: bool) -> None:
+        """Смена оружия сбрасывает серию; «Беглый огонь» стреляет на ходу по ближайшему врагу."""
+        p = self.player
+        if p is None:
+            return
+        if p.current_weapon != self._evo_weapon:
+            self._evo_weapon = p.current_weapon
+            p.last_word_streak = 0
+        if p.evolved.get("smg") != "wildfire" or p.current_weapon != "smg" or not moved:
+            p.wildfire_cd = 0.0  # на месте не стреляет и не копит
+            return
+        p.wildfire_cd += dt
+        if p.wildfire_cd < WILDFIRE_INTERVAL:
+            return
+        found = nearest_targets(p.x, p.y, self.monsters, WILDFIRE_RANGE, set(), 1)
+        if not found:
+            p.wildfire_cd = WILDFIRE_INTERVAL  # готов, ждёт цель в радиусе
+            return
+        p.wildfire_cd -= WILDFIRE_INTERVAL
+        t = found[0]
+        ang = math.atan2(t.y - p.y, t.x - p.x)
+        side = p.wildfire_side
+        p.wildfire_side = -side
+        ox = -math.sin(ang) * WILDFIRE_SIDE_OFFSET * side
+        oy = math.cos(ang) * WILDFIRE_SIDE_OFFSET * side
+        spec = WEAPONS["smg"]
+        bullet = make_bullet(spec, p.x + ox, p.y + oy, ang, spec.damage * WILDFIRE_DAMAGE, spec.bullet_speed)
+        bullet.secondary = True  # без крита, вампиризма и цепей; боссам 50%
+        bullet.base_damage = spec.damage
+        self.player_bullets.append(bullet)
+        self.sound.play("shoot_smg", 0.5)
+
+    def _evo_on_hit(self, b: Bullet, m: Monster, killed: bool) -> None:
+        """Эффекты эволюций на попадании: серия и рикошет «Последнего слова», осколки «Мясорубки»."""
+        if self.player is None or not b.evo:
+            return
+        if b.evo == "last_word":
+            if not b.secondary:
+                self.player.last_word_streak += 1
+                if self.player.last_word_streak >= LAST_WORD_STREAK:
+                    self.player.last_word_streak = 0
+                    self.player.last_word_guaranteed = True
+                    self.particles.spawn_damage_text(
+                        self.player.x, self.player.y - 46, "КРИТ ГАРАНТИРОВАН", color=(255, 226, 110)
+                    )
+                if b.is_crit and b.attack is not None:
+                    for t in nearest_targets(m.x, m.y, self.monsters, LAST_WORD_RANGE, b.attack["ids"], LAST_WORD_TARGETS):
+                        self._evo_pending.append(self._evo_bullet(m.x, m.y, t, b, LAST_WORD_BOUNCES))
+            elif b.bounces_left > 0 and b.attack is not None:
+                for t in nearest_targets(m.x, m.y, self.monsters, LAST_WORD_RANGE, b.attack["ids"], 1):
+                    self._evo_pending.append(self._evo_bullet(m.x, m.y, t, b, b.bounces_left - 1))
+        elif b.evo == "meat_grinder" and not b.secondary and killed:
+            self._meat_grinder_burst(m, b)
+
+    def _evo_bullet(self, x: float, y: float, target: Monster, src: Bullet, bounces: int) -> Bullet:
+        """Вторичная пуль «Последнего слова»: 60% некритического урона, летит в цель."""
+        speed = math.hypot(src.vx, src.vy) or 780.0
+        ang = math.atan2(target.y - y, target.x - x)
+        return Bullet(
+            x=x, y=y, vx=math.cos(ang) * speed, vy=math.sin(ang) * speed, angle=ang,
+            radius=src.radius, damage=LAST_WORD_DAMAGE_MULT * src.base_damage,
+            pierce_left=0, explosion_radius=0.0, knockback=0.0,
+            sprite_key=src.sprite_key, color=src.color, is_crit=False,
+            secondary=True, evo=src.evo, attack=src.attack, bounces_left=bounces,
+            base_damage=src.base_damage, source=src.source,
+        )
+
+    def _meat_grinder_burst(self, m: Monster, b: Bullet) -> None:
+        """«Мясорубка»: дробь убила вплотную — 8 осколков по кругу. До 3 взрывов за выстрел."""
+        p = self.player
+        if p is None or b.attack is None or b.attack["blasts"] >= MEAT_BLASTS_PER_SHOT:
+            return
+        if math.hypot(m.x - p.x, m.y - p.y) > MEAT_RANGE:
+            return
+        b.attack["blasts"] += 1
+        life = MEAT_SHRAPNEL_RANGE / MEAT_SHRAPNEL_SPEED
+        for i in range(MEAT_SHRAPNEL):
+            ang = 2.0 * math.pi * i / MEAT_SHRAPNEL
+            self._evo_pending.append(Bullet(
+                x=m.x, y=m.y, vx=math.cos(ang) * MEAT_SHRAPNEL_SPEED, vy=math.sin(ang) * MEAT_SHRAPNEL_SPEED,
+                angle=ang, radius=3.0, damage=MEAT_SHRAPNEL_DAMAGE * b.base_damage,
+                pierce_left=0, explosion_radius=0.0, knockback=0.0,
+                sprite_key=b.sprite_key, color=b.color, is_crit=False, life=life,
+                secondary=True, evo="", attack=b.attack, base_damage=b.base_damage, source=b.source,
+            ))
+        self.particles.spawn_explosion(m.x, m.y, 36.0)
+        self.sound.play("explosion", 0.5)
 
     def _hit_player(self, dmg: Damage, shake: Tuple[float, float]) -> bool:
         """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл."""
@@ -1312,7 +1428,9 @@ class Game:
         obstacles = self.level_rt.obstacle_rects
 
         px0, py0 = self.player.x, self.player.y
+        px_before, py_before = self.player.x, self.player.y
         is_dashing, _, _ = self.player.update(dt, keys, mouse_world, aw, ah, obstacles)
+        self._update_evolutions(dt, math.hypot(self.player.x - px_before, self.player.y - py_before) > 0.05)
         if self.ice_slow_timer > 0.0:
             self.player.x = px0 + (self.player.x - px0) * ICE_SLOW_FACTOR
             self.player.y = py0 + (self.player.y - py0) * ICE_SLOW_FACTOR
@@ -1514,6 +1632,8 @@ class Game:
                 for m in self.monsters:
                     if m.dead or id(m) in b.hit_ids:
                         continue
+                    if b.secondary and b.attack is not None and id(m) in b.attack["ids"]:
+                        continue  # вторичный удар: одна цель один раз за атаку
                     if circle_hit(b.x, b.y, b.radius, m.x, m.y, m.radius):
                         b.hit_ids.add(id(m))
                         if b.explosion_radius > 0:
@@ -1525,7 +1645,7 @@ class Game:
                         kx = (b.vx / ln) * b.knockback
                         ky = (b.vy / ln) * b.knockback
                         self.sound.play("hit")
-                        self._hit_monster(
+                        killed = self._hit_monster(
                             m,
                             Damage(
                                 b.damage,
@@ -1536,6 +1656,9 @@ class Game:
                         )
                         if b.slow_factor > 0.0:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
+                        if b.attack is not None:
+                            b.attack["ids"].add(id(m))
+                        self._evo_on_hit(b, m, killed)
                         # «Цепная молния»: дуга на 2 ближайших монстра (вторичный удар цепей не запускает)
                         chain_rank = self.player.shop_rank("chain_lightning")
                         if chain_rank > 0 and not destroyed and not b.secondary:
@@ -1559,12 +1682,15 @@ class Game:
                             break
                 if removed:
                     break
+            if destroyed and b.evo == "last_word" and not b.secondary and not b.hit_ids:
+                self.player.last_word_streak = 0  # промах сбрасывает серию «Последнего слова»
             if destroyed and b.acid_puddle:
                 # попадание, стена или конец полёта: лужа в точке, где снаряд пропал
                 self._spawn_acid_puddle(b.x, b.y, "acid")
             if not destroyed:
                 alive_pbullets.append(b)
-        self.player_bullets = alive_pbullets
+        self.player_bullets = alive_pbullets + self._evo_pending  # пули эволюций — со следующего кадра
+        self._evo_pending = []
 
         # Пули монстров
         alive_ebullets: List[Bullet] = []

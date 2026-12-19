@@ -137,6 +137,10 @@ class Player:
         self.current_weapon = "pistol"
         self.owned_weapons: List[str] = ["pistol"]
         self.evolved: Dict[str, str] = {}  # базовое оружие -> uid эволюции (лимит 1 за забег)
+        self.last_word_streak = 0          # попаданий подряд без промаха (Последнее слово)
+        self.last_word_guaranteed = False  # следующий выстрел гарантированно критический
+        self.wildfire_cd = 0.0             # накопленное время на ходу (Беглый огонь)
+        self.wildfire_side = 1             # чья очередь: +1 справа, -1 слева
         self.ammo: Dict[str, int] = {
             wid: spec.start_ammo for wid, spec in WEAPONS.items()
         }
@@ -516,13 +520,16 @@ class Player:
         )
         bullets: List[Bullet] = []
         total = spec.pellets + self.upgrades.extra_projectiles()
+        evo = self.evolved.get(spec.wid, "")
+        attack = {"ids": set(), "blasts": 0} if evo else None  # общий контекст залпа эволюции
+        forced_crit = evo == "last_word" and self.last_word_guaranteed
         for i in range(total):
             angle = self.aim_angle
             if total > 1:
                 offset = (i - (total - 1) / 2.0) * max(0.02, spread * 1.4)
                 angle += offset
             angle = spread_angle(angle, spread if total == 1 else spread * 0.5)
-            is_crit = random.random() < crit
+            is_crit = forced_crit or random.random() < crit
             bullet = make_bullet(
                 spec,
                 muzzle[0],
@@ -534,6 +541,10 @@ class Player:
                 knockback_scale=knock_mult,
             )
             bullet.pierce_left += self.upgrades.extra_pierce()
+            bullet.base_damage = spec.damage * dmg_mult
+            if evo:
+                bullet.evo = evo
+                bullet.attack = attack
             if bullet.explosion_radius > 0.0:
                 bullet.explosion_radius *= self.upgrades.explosion_mult()  # «Фугас»
             # Эффекты из магазина
@@ -543,6 +554,8 @@ class Player:
                 bullet.homing = max(bullet.homing, 2.2)
             bullets.append(bullet)
 
+        if forced_crit:
+            self.last_word_guaranteed = False  # гарантированный крит потрачен этим залпом
         if not spec.infinite_ammo:
             self.ammo[spec.wid] = max(0, self.ammo.get(spec.wid, 0) - spec.ammo_per_shot)
         self.muzzle_timer = 0.06

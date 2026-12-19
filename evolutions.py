@@ -88,3 +88,40 @@ def offered_card(ready: List[EvolutionDef], rng: Optional[random.Random] = None)
     if not ready:
         return None
     return (rng or random).choice(ready)
+
+
+# ---------------------------------------------------------------------------
+# Числа эффектов (стартовые, баланс — замерами, см. tests/evo_balance.py)
+# ---------------------------------------------------------------------------
+LAST_WORD_RANGE = 320.0          # радиус рикошета от критического попадания
+LAST_WORD_TARGETS = 2            # сколько ближайших врагов получают рикошет
+LAST_WORD_BOUNCES = 3            # рикошетов на одну вторичную пулю
+LAST_WORD_DAMAGE_MULT = 0.6      # вторичная пуля — 60% некритического урона
+LAST_WORD_STREAK = 5             # попаданий подряд без промаха до гарантированного крита
+
+MEAT_RANGE = 140.0               # убийство дробью ближе этого — взрыв
+MEAT_SHRAPNEL = 8                # осколков по кругу
+MEAT_SHRAPNEL_DAMAGE = 0.65      # урон осколка относительно одной дробинки (без крита)
+MEAT_SHRAPNEL_RANGE = 145.0      # дальность осколка
+MEAT_SHRAPNEL_SPEED = 600.0
+MEAT_BLASTS_PER_SHOT = 3         # взрывов за выстрел
+
+WILDFIRE_INTERVAL = 0.4          # секунд между свободными выстрелами на ходу
+WILDFIRE_RANGE = 420.0           # радиус поиска цели
+WILDFIRE_DAMAGE = 0.35           # доля базового урона автомата
+WILDFIRE_SIDE_OFFSET = 14.0      # выстрел поочерёдно слева и справа от ствола
+
+
+def nearest_targets(x: float, y: float, monsters, radius: float, excluded, count: int) -> list:
+    """Ближайшие живые монстры в радиусе, которых нет в excluded (множество id). Чистая функция."""
+    import math
+
+    found = []
+    for m in monsters:
+        if m.dead or id(m) in excluded:
+            continue
+        d = math.hypot(m.x - x, m.y - y)
+        if d <= radius:
+            found.append((d, m))
+    found.sort(key=lambda t: t[0])
+    return [m for _, m in found[:count]]
