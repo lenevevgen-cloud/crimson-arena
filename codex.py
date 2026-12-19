@@ -1,5 +1,5 @@
 """
-Кодекс (шаг 23): данные вкладок без pygame — что показывать и в каком статусе.
+Кодекс (шаг 23): данные вкладок без отрисовки — что показывать и в каком статусе.
 
 Статусы записи (приоритет сверху вниз):
 - ОТКРЫТО — накопитель в progress.json: получено/куплено хоть раз за историю;
@@ -19,7 +19,10 @@ import rankfx
 import shop
 import skilltree
 import upgrades
+from player import CHARACTER_CLASSES, CLASS_ORDER
+from save_manager import ALWAYS_OPEN_WEAPONS, CLASS_UNLOCK, WEAPON_CAMPAIGN_UNLOCK
 from skilltree import NodeStatus
+from weapons import WEAPON_ORDER, WEAPONS
 
 STATUS_OPEN = "open"
 STATUS_SEEN = "seen"
@@ -126,3 +129,77 @@ def upgrade_tab_sections(save, run_seen_upgrades: Iterable[str], run_seen_shop: 
 
 def count_open(entries: Iterable[CodexEntry]) -> int:
     return sum(1 for e in entries if e.status == STATUS_OPEN)
+
+
+# ----------------------------------------------------------------------
+# Вкладка «Оружие и классы» (шаг 23 E)
+# Эволюции оружия сюда не входят: вкладки-заглушки нет. Место для них — ARSENAL_EXTRA_SECTIONS
+# (пустой кортеж; новый раздел получит вкладка, когда эволюции появятся в игре).
+# ----------------------------------------------------------------------
+ARSENAL_EXTRA_SECTIONS: Tuple = ()
+
+ARSENAL_OPEN = "open"
+ARSENAL_CLOSED = "closed"
+
+
+@dataclass(frozen=True)
+class ArsenalEntry:
+    kind: str          # "weapon" | "class"
+    uid: str
+    name: str
+    status: str        # ARSENAL_OPEN | ARSENAL_CLOSED
+    condition: str     # условие открытия или причина открытия
+    detail: str        # для класса: стартовое оружие и правило; для оружия — пусто
+
+
+def _campaign_text(idx: int) -> str:
+    return f"пройти уровень {idx + 1}"
+
+
+def _class_rule_text(kind: str, idx: int) -> str:
+    return _campaign_text(idx) if kind == "level" else f"победить босса уровня {idx + 1}"
+
+
+def weapon_entries(save) -> List[ArsenalEntry]:
+    out: List[ArsenalEntry] = []
+    for wid in WEAPON_ORDER:
+        spec = WEAPONS[wid]
+        opened = save.weapon_open(wid)
+        if wid in ALWAYS_OPEN_WEAPONS:
+            cond = "открыто с начала"
+        elif save.all_weapons_open:
+            cond = "открыто переключателем «Всё оружие открыто»"
+        elif opened:
+            cond = f"открыто: {_campaign_text(WEAPON_CAMPAIGN_UNLOCK[wid])}"
+        else:
+            cond = f"открывается: {_campaign_text(WEAPON_CAMPAIGN_UNLOCK[wid])}"
+        out.append(ArsenalEntry(
+            kind="weapon", uid=wid, name=spec.name,
+            status=ARSENAL_OPEN if opened else ARSENAL_CLOSED,
+            condition=cond, detail="",
+        ))
+    return out
+
+
+def class_entries(save) -> List[ArsenalEntry]:
+    out: List[ArsenalEntry] = []
+    for cid in CLASS_ORDER:
+        spec = CHARACTER_CLASSES[cid]
+        opened = save.class_unlocked(cid)
+        if cid == "rifleman":
+            cond = "открыт с начала"
+        else:
+            kind, idx = CLASS_UNLOCK[cid]
+            prefix = "открыт" if opened else "открывается"
+            cond = f"{prefix}: {_class_rule_text(kind, idx)}"
+        out.append(ArsenalEntry(
+            kind="class", uid=cid, name=spec.name,
+            status=ARSENAL_OPEN if opened else ARSENAL_CLOSED,
+            condition=cond,
+            detail=f"Стартом: {WEAPONS[spec.weapon].name}. {spec.rule}",
+        ))
+    return out
+
+
+def count_arsenal_open(entries: Iterable[ArsenalEntry]) -> int:
+    return sum(1 for e in entries if e.status == ARSENAL_OPEN)

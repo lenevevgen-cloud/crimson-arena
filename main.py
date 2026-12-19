@@ -1059,9 +1059,13 @@ class Game:
                     self._codex_scroll_by(-ev.y * CODEX_SCROLL_STEP)
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button in (4, 5):
                     self._codex_scroll_by(-CODEX_SCROLL_STEP if ev.button == 4 else CODEX_SCROLL_STEP)
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE) and self.codex_tab == 0:
+                    self._toggle_all_weapons()  # E: переключатель «Всё оружие открыто» с клавиатуры
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     if self.hud.codex_back_rect.collidepoint(ev.pos):
                         self._go_menu()
+                    elif self.codex_tab == 0 and self.hud.codex_toggle_rect.collidepoint(ev.pos):
+                        self._toggle_all_weapons()
                     else:
                         tab = self.hud.codex_tab_at(ev.pos)
                         if tab is not None:
