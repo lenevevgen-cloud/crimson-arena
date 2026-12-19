@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import List
 
+from save_manager import DEFAULT_PLAYER_NAME, sanitize_name
+
 LEADERBOARD_FILE = "leaderboard.txt"
 MAX_ENTRIES = 10
 
@@ -23,6 +25,7 @@ class LeaderboardEntry:
     hero_level: int
     reached_level: int
     date: str  # ISO-формат
+    name: str = DEFAULT_PLAYER_NAME  # имя игрока, старые записи — «Без имени»
 
 
 def load_entries() -> List[LeaderboardEntry]:
@@ -44,6 +47,7 @@ def load_entries() -> List[LeaderboardEntry]:
                         hero_level=int(item.get("hero_level", 1)),
                         reached_level=int(item.get("reached_level", 1)),
                         date=str(item.get("date", "")),
+                        name=sanitize_name(str(item.get("name", DEFAULT_PLAYER_NAME))),
                     )
                 )
             except (TypeError, ValueError):
@@ -54,7 +58,18 @@ def load_entries() -> List[LeaderboardEntry]:
         return []
 
 
-def add_entry(score: int, kills: int, hero_level: int, reached_level: int) -> List[LeaderboardEntry]:
+def qualifies(score: int, kills: int, hero_level: int) -> bool:
+    """True, если результат попадёт в топ-10: таблица не полна или результат строго лучше последнего места."""
+    entries = load_entries()
+    if len(entries) < MAX_ENTRIES:
+        return True
+    worst = entries[-1]
+    return (-int(score), -int(kills), -int(hero_level)) < (-worst.score, -worst.kills, -worst.hero_level)
+
+
+def add_entry(
+    score: int, kills: int, hero_level: int, reached_level: int, name: str = DEFAULT_PLAYER_NAME,
+) -> List[LeaderboardEntry]:
     """Добавляет результат забега и возвращает обновлённый топ-10."""
     entries = load_entries()
     entries.append(
@@ -64,6 +79,7 @@ def add_entry(score: int, kills: int, hero_level: int, reached_level: int) -> Li
             hero_level=max(1, int(hero_level)),
             reached_level=max(1, int(reached_level)),
             date=datetime.now().isoformat(timespec="seconds"),
+            name=sanitize_name(name),
         )
     )
     entries.sort(key=lambda e: (-e.score, -e.kills, -e.hero_level))

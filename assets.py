@@ -11,6 +11,9 @@
 - оружие: детальные иконки 28x28 с металлическими градиентами, стволом и
   рукоятью + вспышки выстрела для каждого ствола;
 - пули: вытянутый след (капсула-трейсер);
+- игрок 44x44: объём (тень, блики, затенение, рюкзак, ботинки), пиксельная обводка;
+- декали пола (трещины, пятна, решётки, руны, кровь) и мелкий реквизит для всех тем,
+  без коллизий: запекаются в тайлы пола, файлы decal_<тема>_<вид>.png / prop_<тема>_<имя>.png;
 - темы арен уровней 6-10 (лаборатория, док, пустошь, криптохрам, тронный зал):
   свои полы и препятствия, выбор через level_tileset(assets, номер_уровня).
 """
@@ -19,7 +22,7 @@ from __future__ import annotations
 import math
 import os
 import random
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pygame
 
@@ -169,46 +172,114 @@ def _metal_gradient_rect(
 # ---------------------------------------------------------------------------
 # Игрок (4 направления x 4 кадра)
 # ---------------------------------------------------------------------------
+PLAYER_SUIT_HI = (112, 182, 250)
+PLAYER_SUIT_SHADE = (34, 84, 150)
+PLAYER_BOOT = (45, 50, 62)
+PLAYER_BOOT_HI = (84, 92, 108)
+PLAYER_BELT = (52, 56, 68)
+PLAYER_PACK = (96, 102, 116)
+PLAYER_PACK_HI = (140, 148, 164)
+PLAYER_HELMET_HI = (150, 205, 255)
+
+
+def _outline_surface(src: pygame.Surface, color: Tuple[int, int, int]) -> pygame.Surface:
+    """Пиксельная обводка: прозрачный пиксель с непрозрачным соседом (4-связность) становится цветом обводки."""
+    w, h = src.get_size()
+    out = src.copy()
+    for y in range(h):
+        for x in range(w):
+            if src.get_at((x, y)).a > 0:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and src.get_at((nx, ny)).a > 0:
+                    out.set_at((x, y), (*color, 255))
+                    break
+    return out
+
+
+def _player_frame(direction: str, frame: int) -> pygame.Surface:
+    """Один кадр игрока 44x44: вид сверху с объёмом, фаза шага frame 0..3."""
+    cx, cy = 22, 22
+    walk = math.sin(frame * math.pi / 2)        # 0, 1, 0, -1 — фаза шага
+    step = int(round(walk * 2))                  # смещение ног и рук, px
+    bob = 1 if frame % 2 == 1 else 0             # корпус чуть поднимается на шаге
+    body = _make_surface((44, 44))
+    shadow = _make_surface((44, 44))
+    pygame.draw.ellipse(shadow, (0, 0, 0, 105), (cx - 10, cy + 12, 20, 8))
+
+    def boot(x: int, y: int) -> None:
+        pygame.draw.rect(body, PLAYER_BOOT, (x, y, 6, 6), border_radius=2)
+        pygame.draw.line(body, PLAYER_BOOT_HI, (x + 1, y + 1), (x + 4, y + 1))
+
+    def helmet(x: int, y: int, r: int = 8) -> None:
+        pygame.draw.circle(body, PLAYER_SUIT_DARK, (x + 1, y + 1), r)   # теневая кромка справа-снизу
+        pygame.draw.circle(body, PLAYER_SUIT, (x, y), r - 1)
+        pygame.draw.circle(body, PLAYER_HELMET_HI, (x - 3, y - 3), 2)
+        pygame.draw.circle(body, (255, 255, 255), (x - 4, y - 4), 1)
+
+    if direction in ("down", "up"):
+        boot(cx - 7, cy + 12 + step)
+        boot(cx + 1, cy + 12 - step)
+        # руки — за корпусом
+        pygame.draw.circle(body, PLAYER_SUIT_DARK, (cx - 10, cy - 2 - bob), 3)
+        pygame.draw.circle(body, PLAYER_SUIT_DARK, (cx + 10, cy - 2 - bob), 3)
+        pygame.draw.circle(body, PLAYER_SKIN, (cx - 10, cy + 5 - step), 2)
+        pygame.draw.circle(body, PLAYER_SKIN, (cx + 10, cy + 5 + step), 2)
+        # корпус: тёмная основа и светлая «верхняя» пластина
+        pygame.draw.rect(body, PLAYER_SUIT_SHADE, (cx - 9, cy - 3 - bob, 18, 16), border_radius=4)
+        pygame.draw.rect(body, PLAYER_SUIT, (cx - 9, cy - 3 - bob, 16, 13), border_radius=4)
+        pygame.draw.line(body, PLAYER_SUIT_HI, (cx - 6, cy - 1 - bob), (cx + 2, cy - 1 - bob))
+        pygame.draw.rect(body, PLAYER_BELT, (cx - 9, cy + 9 - bob, 18, 2))
+        pygame.draw.rect(body, PLAYER_BOOT_HI, (cx, cy + 9 - bob, 2, 2))
+        if direction == "up":
+            # рюкзак на спине и затылок шлема
+            pygame.draw.rect(body, PLAYER_PACK, (cx - 6, cy - 1 - bob, 12, 9), border_radius=2)
+            pygame.draw.line(body, PLAYER_PACK_HI, (cx - 4, cy - 1 - bob), (cx + 3, cy - 1 - bob))
+            pygame.draw.rect(body, (60, 66, 80), (cx - 2, cy + 2 - bob, 4, 5))
+            helmet(cx, cy - 8 - bob)
+            pygame.draw.rect(body, (48, 118, 195), (cx - 5, cy - 12 - bob, 10, 3), border_radius=1)
+        else:
+            helmet(cx, cy - 8 - bob)
+            pygame.draw.rect(body, PLAYER_VISOR, (cx - 6, cy - 8 - bob, 12, 5), border_radius=2)
+            pygame.draw.rect(body, (255, 255, 255), (cx - 4, cy - 7 - bob, 2, 1))
+            # руки поверх корпуса по бокам
+            pygame.draw.circle(body, PLAYER_SKIN, (cx - 10, cy + 5 - step), 2)
+            pygame.draw.circle(body, PLAYER_SKIN, (cx + 10, cy + 5 + step), 2)
+    else:
+        sgn = -1 if direction == "left" else 1
+        boot(cx - 4 + step, cy + 12)
+        boot(cx - 1 - step, cy + 12)
+        # рюкзак — со стороны спины (противоположной взгляду)
+        back_x = cx - 9 if sgn > 0 else cx + 5
+        pygame.draw.rect(body, PLAYER_PACK, (back_x, cy - 2 - bob, 4, 11), border_radius=2)
+        pygame.draw.line(body, PLAYER_PACK_HI, (back_x + 1, cy - 1 - bob), (back_x + 1, cy + 7 - bob))
+        # корпус: тёмная основа и светлая пластина
+        pygame.draw.rect(body, PLAYER_SUIT_SHADE, (cx - 6, cy - 3 - bob, 12, 16), border_radius=4)
+        pygame.draw.rect(body, PLAYER_SUIT, (cx - 6, cy - 3 - bob, 10, 13), border_radius=4)
+        pygame.draw.line(body, PLAYER_SUIT_HI, (cx - 4, cy - 1 - bob), (cx + 1, cy - 1 - bob))
+        pygame.draw.rect(body, PLAYER_BELT, (cx - 6, cy + 9 - bob, 12, 2))
+        # дальняя рука, затем шлем и визор на стороне взгляда
+        pygame.draw.circle(body, PLAYER_SUIT_DARK, (cx + sgn * 2, cy - 1 - bob), 3)
+        pygame.draw.circle(body, PLAYER_SKIN, (cx + sgn * 6, cy + 3 + step), 2)
+        helmet(cx + sgn, cy - 8 - bob)
+        vx = cx + 2 if sgn > 0 else cx - 8
+        pygame.draw.rect(body, PLAYER_VISOR, (vx, cy - 8 - bob, 6, 5), border_radius=2)
+        pygame.draw.rect(body, (255, 255, 255), (vx + 1, cy - 7 - bob, 2, 1))
+
+    out = shadow.copy()
+    out.blit(_outline_surface(body, OUTLINE_COLOR), (0, 0))
+    return out
+
+
 def _generate_player_sprites() -> Dict[str, List[pygame.Surface]]:
+    """Игрок: 4 направления x 4 кадра, 44x44. Имена файлов: player_<направление>_<кадр>.png."""
     directions = ["down", "up", "left", "right"]
     result: Dict[str, List[pygame.Surface]] = {}
-    size = 44
-    cx, cy = size // 2, size // 2
     for d in directions:
         frames: List[pygame.Surface] = []
         for f in range(4):
-            surf = _make_surface((size, size))
-            step = math.sin(f * math.pi / 2) * 3.5
-            if d in ("down", "up"):
-                left_foot = (cx - 6, int(cy + 8 + step))
-                right_foot = (cx + 6, int(cy + 8 - step))
-            else:
-                left_foot = (int(cx - 4 + step), cy + 10)
-                right_foot = (int(cx + 4 - step), cy + 10)
-            _draw_outlined_circle(surf, (45, 50, 62), left_foot, 4, 2)
-            _draw_outlined_circle(surf, (45, 50, 62), right_foot, 4, 2)
-            if d in ("down", "up"):
-                body_rect = pygame.Rect(cx - 10, cy - 7, 20, 15)
-            else:
-                body_rect = pygame.Rect(cx - 8, cy - 8, 16, 16)
-            _draw_outlined_rect(surf, PLAYER_SUIT_DARK, body_rect, 2, 5)
-            _draw_outlined_circle(surf, PLAYER_SUIT, (cx, cy - 2), 9, 2)
-            # блик на шлеме
-            pygame.draw.circle(surf, (150, 205, 255), (cx - 4, cy - 6), 2)
-            if d == "down":
-                pygame.draw.rect(surf, PLAYER_VISOR, (cx - 5, cy - 1, 10, 4), border_radius=2)
-                pygame.draw.circle(surf, PLAYER_SKIN, (cx - 10, cy + 3), 3)
-                pygame.draw.circle(surf, PLAYER_SKIN, (cx + 10, cy + 3), 3)
-            elif d == "up":
-                pygame.draw.rect(surf, (48, 118, 195), (cx - 5, cy - 7, 10, 4), border_radius=2)
-                pygame.draw.circle(surf, PLAYER_SKIN, (cx - 10, cy - 2), 3)
-                pygame.draw.circle(surf, PLAYER_SKIN, (cx + 10, cy - 2), 3)
-            elif d == "left":
-                pygame.draw.rect(surf, PLAYER_VISOR, (cx - 8, cy - 4, 5, 4), border_radius=2)
-                pygame.draw.circle(surf, PLAYER_SKIN, (cx - 7, cy + 4), 3)
-            else:
-                pygame.draw.rect(surf, PLAYER_VISOR, (cx + 3, cy - 4, 5, 4), border_radius=2)
-                pygame.draw.circle(surf, PLAYER_SKIN, (cx + 7, cy + 4), 3)
+            surf = _player_frame(d, f)
             frames.append(_save_and_return(surf, f"player_{d}_{f}.png"))
         result[d] = frames
     return result
@@ -653,15 +724,265 @@ def _obstacle_default_pillar() -> pygame.Surface:
     return pillar
 
 
-def _generate_tiles_and_obstacles() -> Dict[str, pygame.Surface]:
+# ---------------------------------------------------------------------------
+# Декали пола и мелкий реквизит (без коллизий). Запекаются в tile_floor_<тема>_<0|1>.png,
+# поэтому рисуются существующей отрисовкой пола. Отдельные файлы — кеш:
+# decal_<тема>_<вид>.png (24x24), prop_<тема>_<имя>.png (14x14).
+# Цвета приглушённые: без ярких оттенков пикапов и монстров.
+# ---------------------------------------------------------------------------
+DECOR_THEMES: Tuple[str, ...] = ("default", "lab", "dock", "wasteland", "crypt", "throne")  # "default" = DEFAULT_THEME
+
+DECOR_PALETTE: Dict[str, Dict[str, Tuple[int, int, int]]] = {
+    "default": {"crack": (18, 19, 23), "stain": (24, 25, 30), "grate": (30, 32, 38),
+                "grate_bar": (92, 96, 106), "rune": (92, 108, 128), "blood": (78, 20, 24)},
+    "lab": {"crack": (52, 60, 72), "stain": (44, 52, 64), "grate": (60, 68, 82),
+            "grate_bar": (128, 140, 154), "rune": (64, 120, 132), "blood": (104, 28, 32)},
+    "dock": {"crack": (26, 20, 16), "stain": (96, 50, 28), "grate": (34, 30, 28),
+             "grate_bar": (84, 78, 72), "rune": (60, 120, 116), "blood": (80, 20, 20)},
+    "wasteland": {"crack": (88, 64, 42), "stain": (104, 82, 52), "grate": (84, 80, 76),
+                  "grate_bar": (56, 52, 50), "rune": (120, 96, 60), "blood": (108, 26, 22)},
+    "crypt": {"crack": (22, 20, 28), "stain": (36, 34, 44), "grate": (32, 32, 40),
+              "grate_bar": (82, 80, 94), "rune": (74, 112, 140), "blood": (70, 18, 26)},
+    "throne": {"crack": (60, 20, 24), "stain": (68, 22, 28), "grate": (128, 92, 40),
+               "grate_bar": (176, 134, 64), "rune": (150, 110, 48), "blood": (52, 8, 14)},
+}
+
+# Мелкий реквизит по темам: имя -> (основной, светлый, тёмный) цвет
+PROP_PALETTE: Dict[str, Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int], Tuple[int, int, int]]]] = {
+    "default": {"rubble": ((96, 100, 110), (128, 132, 142), (58, 60, 68)),
+                "bone": ((176, 170, 156), (206, 200, 186), (120, 114, 104))},
+    "lab": {"cable": ((50, 54, 62), (84, 90, 102), (26, 28, 32)),
+            "gear": ((120, 128, 140), (156, 164, 176), (70, 76, 86))},
+    "dock": {"rope": ((150, 116, 72), (186, 152, 102), (98, 72, 42)),
+             "shard": ((124, 70, 44), (164, 102, 68), (76, 40, 24))},
+    "wasteland": {"rock": ((126, 112, 92), (160, 146, 120), (82, 72, 58)),
+                  "bottle": ((100, 74, 44), (142, 112, 72), (58, 40, 24))},
+    "crypt": {"skull": ((190, 184, 170), (224, 218, 204), (118, 112, 102)),
+              "bone": ((170, 164, 150), (200, 194, 180), (106, 100, 92))},
+    "throne": {"urn": ((150, 110, 60), (190, 150, 90), (96, 66, 34)),
+               "shard": ((150, 30, 40), (190, 70, 78), (90, 14, 22))},
+}
+
+
+def _decal_crack(pal: Dict[str, Tuple[int, int, int]], rng: random.Random) -> pygame.Surface:
+    surf = _make_surface((24, 24))
+    x, y = float(rng.randint(6, 16)), 2.0
+    pts = [(x, y)]
+    for _ in range(4):
+        x = max(3.0, min(20.0, x + rng.uniform(-4, 4)))
+        y = min(21.0, y + rng.uniform(3, 5))
+        pts.append((x, y))
+    pygame.draw.lines(surf, pal["crack"], False, pts, 1)
+    if rng.random() < 0.6:
+        bx, by = pts[2]
+        pygame.draw.line(surf, pal["crack"], (int(bx), int(by)), (int(bx + rng.uniform(-5, 5)), int(by + 2)), 1)
+    return surf
+
+
+def _decal_stain(pal: Dict[str, Tuple[int, int, int]], rng: random.Random) -> pygame.Surface:
+    surf = _make_surface((24, 24))
+    w, h = rng.randint(10, 15), rng.randint(6, 9)
+    x = (24 - w) // 2 + rng.randint(-2, 2)
+    y = (24 - h) // 2 + rng.randint(-2, 2)
+    pygame.draw.ellipse(surf, (*pal["stain"], 170), (x, y, w, h))
+    pygame.draw.ellipse(surf, (*pal["stain"], 210), (x + 2, y + 2, w - 4, h - 4))
+    return surf
+
+
+def _decal_grate(pal: Dict[str, Tuple[int, int, int]], rng: random.Random) -> pygame.Surface:
+    """Люк / решётка: рама, вертикальные прутья и поперечина."""
+    surf = _make_surface((24, 24))
+    rect = pygame.Rect(4, 4, 16, 16)            # меньше ящика: не путать с препятствием
+    pygame.draw.rect(surf, pal["grate"], rect)
+    for bx in (8, 12, 16):
+        pygame.draw.line(surf, pal["grate_bar"], (bx, 5), (bx, 18))
+    pygame.draw.line(surf, pal["grate_bar"], (5, 12), (18, 12))
+    pygame.draw.rect(surf, pal["grate_bar"], rect, 1)
+    return surf
+
+
+def _decal_rune(pal: Dict[str, Tuple[int, int, int]], rng: random.Random) -> pygame.Surface:
+    """Руна без свечения: приглушённые штрихи."""
+    surf = _make_surface((24, 24))
+    c = (*pal["rune"], 235)
+    cx, cy, s = 12, 12, 5
+    pygame.draw.line(surf, c, (cx - s, cy - s), (cx + s, cy - s), 1)
+    pygame.draw.line(surf, c, (cx, cy - s), (cx, cy + s), 1)
+    pygame.draw.line(surf, c, (cx - s, cy + s // 2), (cx + s, cy - s // 2), 1)
+    pygame.draw.line(surf, c, (cx - s // 2, cy + s), (cx + s // 2, cy), 1)
+    return surf
+
+
+def _decal_blood(pal: Dict[str, Tuple[int, int, int]], rng: random.Random) -> pygame.Surface:
+    surf = _make_surface((24, 24))
+    cx, cy = rng.randint(9, 15), rng.randint(9, 15)
+    for _ in range(5):
+        x = cx + rng.randint(-6, 6)
+        y = cy + rng.randint(-4, 4)
+        pygame.draw.circle(surf, (*pal["blood"], 225), (x, y), rng.randint(1, 3))
+    pygame.draw.circle(surf, (*pal["blood"], 255), (cx, cy), 3)
+    return surf
+
+
+DECAL_BUILDERS = {
+    "crack": _decal_crack,
+    "stain": _decal_stain,
+    "grate": _decal_grate,
+    "rune": _decal_rune,
+    "blood": _decal_blood,
+}
+
+
+def _prop_rubble(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.circle(s, main, (4, 7), 3)
+    pygame.draw.circle(s, main, (9, 6), 2)
+    pygame.draw.circle(s, main, (8, 10), 2)
+    pygame.draw.circle(s, hi, (3, 6), 1)
+    pygame.draw.circle(s, dark, (9, 11), 1)
+    return s
+
+
+def _prop_bone(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.line(s, main, (4, 7), (9, 7), 3)
+    for kx, ky in ((3, 5), (3, 9), (10, 5), (10, 9)):
+        pygame.draw.circle(s, main, (kx, ky), 2)
+    pygame.draw.line(s, hi, (5, 6), (8, 6), 1)
+    return s
+
+
+def _prop_cable(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.ellipse(s, main, (3, 3, 8, 8), 2)
+    pygame.draw.ellipse(s, dark, (5, 5, 4, 4), 1)
+    pygame.draw.line(s, hi, (10, 10), (12, 12), 1)
+    return s
+
+
+def _prop_gear(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.circle(s, main, (7, 7), 4)
+    for rx, ry, rw, rh in ((6, 1, 2, 2), (6, 11, 2, 2), (1, 6, 2, 2), (11, 6, 2, 2)):
+        pygame.draw.rect(s, main, (rx, ry, rw, rh))
+    pygame.draw.circle(s, dark, (7, 7), 1)
+    pygame.draw.circle(s, hi, (5, 5), 1)
+    return s
+
+
+def _prop_rope(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.ellipse(s, main, (2, 2, 10, 10), 2)
+    pygame.draw.ellipse(s, dark, (4, 4, 6, 6), 1)
+    pygame.draw.ellipse(s, hi, (5, 5, 4, 4), 1)
+    return s
+
+
+def _prop_shard(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.polygon(s, main, [(7, 2), (11, 8), (7, 12), (3, 8)])
+    pygame.draw.line(s, hi, (7, 3), (9, 7), 1)
+    pygame.draw.line(s, dark, (7, 12), (3, 8), 1)
+    return s
+
+
+def _prop_rock(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.polygon(s, main, [(3, 9), (4, 5), (8, 3), (11, 6), (10, 10), (6, 11)])
+    pygame.draw.line(s, hi, (4, 6), (8, 4), 1)
+    pygame.draw.line(s, dark, (6, 11), (10, 10), 1)
+    return s
+
+
+def _prop_bottle(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.rect(s, dark, (6, 2, 3, 1))
+    pygame.draw.rect(s, main, (6, 3, 3, 4))
+    pygame.draw.circle(s, main, (7, 9), 3)
+    pygame.draw.circle(s, hi, (5, 8), 1)
+    return s
+
+
+def _prop_skull(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.circle(s, main, (7, 6), 4)
+    pygame.draw.rect(s, main, (4, 8, 6, 3))
+    pygame.draw.circle(s, dark, (5, 6), 1)
+    pygame.draw.circle(s, dark, (9, 6), 1)
+    pygame.draw.circle(s, hi, (5, 4), 1)
+    return s
+
+
+def _prop_urn(main, hi, dark) -> pygame.Surface:
+    s = _make_surface((14, 14))
+    pygame.draw.ellipse(s, main, (2, 5, 10, 7))
+    pygame.draw.rect(s, main, (5, 2, 4, 4))
+    pygame.draw.line(s, dark, (4, 9), (10, 9), 1)
+    pygame.draw.circle(s, hi, (4, 7), 1)
+    return s
+
+
+PROP_BUILDERS = {
+    "rubble": _prop_rubble, "bone": _prop_bone, "cable": _prop_cable, "gear": _prop_gear,
+    "rope": _prop_rope, "shard": _prop_shard, "rock": _prop_rock, "bottle": _prop_bottle,
+    "skull": _prop_skull, "urn": _prop_urn,
+}
+
+
+def _generate_decor() -> Dict[str, Dict[str, pygame.Surface]]:
+    """Декали и реквизит для всех тем: ключи decal_<вид> и prop_<имя>, файлы по схеме темы."""
+    result: Dict[str, Dict[str, pygame.Surface]] = {}
+    for theme in DECOR_THEMES:
+        pal = DECOR_PALETTE[theme]
+        rng = _theme_rng(theme, 300)
+        entry: Dict[str, pygame.Surface] = {}
+        for kind, fn in DECAL_BUILDERS.items():
+            entry[f"decal_{kind}"] = _save_and_return(fn(pal, rng), f"decal_{theme}_{kind}.png")
+        for name, (main, hi, dark) in PROP_PALETTE[theme].items():
+            spr = _outline_surface(PROP_BUILDERS[name](main, hi, dark), OUTLINE_COLOR)
+            entry[f"prop_{name}"] = _save_and_return(spr, f"prop_{theme}_{name}.png")
+        result[theme] = entry
+    return result
+
+
+def _random_flip(spr: pygame.Surface, rng: random.Random) -> pygame.Surface:
+    """Поворот на 90 градусов и отражение: один и тот же декал выглядит по-разному."""
+    out = pygame.transform.rotate(spr, rng.choice((0, 90, 180, 270)))
+    if rng.random() < 0.5:
+        out = pygame.transform.flip(out, True, False)
+    return out
+
+
+def _bake_floor_decor(
+    tile: pygame.Surface, theme: str, idx: int, decor: Dict[str, Dict[str, pygame.Surface]]
+) -> pygame.Surface:
+    """Запекает декали в тайл пола. Вариант 0 — один декал; вариант 1 — два декала и реквизит.
+    Всё внутри края тайла (отступ 4 px), поэтому стыки тайлов не ломаются."""
+    rng = _theme_rng(theme, 400 + idx)
+    kinds = list(DECAL_BUILDERS.keys())
+    for kind in rng.sample(kinds, 1 if idx == 0 else 2):
+        spr = _random_flip(decor[theme][f"decal_{kind}"], rng)
+        tile.blit(spr, (rng.randint(4, 36), rng.randint(4, 36)))
+    if idx == 1:
+        name = rng.choice(list(PROP_PALETTE[theme].keys()))
+        tile.blit(decor[theme][f"prop_{name}"], (rng.randint(6, 44), rng.randint(6, 44)))
+    return tile
+
+
+def _generate_tiles_and_obstacles(
+    decor: Optional[Dict[str, Dict[str, pygame.Surface]]] = None,
+) -> Dict[str, pygame.Surface]:
     """
     Базовая тема (уровни 1-5). Ключи словаря прежние: floor_0, floor_1, crate, pillar.
     Файлы — по схеме тем: tile_floor_default_<0|1>.png, obstacle_default_crate.png,
     obstacle_default_pillar.png. Размеры: пол 64x64, ящик 48x48, колонна 64x64.
     """
+    if decor is None:
+        decor = _generate_decor()
     result: Dict[str, pygame.Surface] = {}
     for idx in range(2):
-        result[f"floor_{idx}"] = _save_and_return(_tile_default_floor(idx), f"tile_floor_default_{idx}.png")
+        floor = _bake_floor_decor(_tile_default_floor(idx), DEFAULT_THEME, idx, decor)
+        result[f"floor_{idx}"] = _save_and_return(floor, f"tile_floor_default_{idx}.png")
     result["crate"] = _save_and_return(_obstacle_default_crate(), "obstacle_default_crate.png")
     result["pillar"] = _save_and_return(_obstacle_default_pillar(), "obstacle_default_pillar.png")
     return result
@@ -900,7 +1221,9 @@ def _obstacle_throne_pillar() -> pygame.Surface:
     return pillar
 
 
-def _generate_theme_tiles() -> Dict[str, Dict[str, pygame.Surface]]:
+def _generate_theme_tiles(
+    decor: Optional[Dict[str, Dict[str, pygame.Surface]]] = None,
+) -> Dict[str, Dict[str, pygame.Surface]]:
     """
     Темы уровней 6-10: {theme_id: {"floor_0", "floor_1", "crate", "pillar"}}.
     Файлы: tile_floor_<theme>_<0|1>.png, obstacle_<theme>_crate.png, obstacle_<theme>_pillar.png.
@@ -912,11 +1235,13 @@ def _generate_theme_tiles() -> Dict[str, Dict[str, pygame.Surface]]:
         "crypt": (_tile_crypt_floor, _obstacle_crypt_crate, _obstacle_crypt_pillar),
         "throne": (_tile_throne_floor, _obstacle_throne_crate, _obstacle_throne_pillar),
     }
+    if decor is None:
+        decor = _generate_decor()
     result: Dict[str, Dict[str, pygame.Surface]] = {}
     for theme, (floor_fn, crate_fn, pillar_fn) in builders.items():
         result[theme] = {
-            "floor_0": _save_and_return(floor_fn(0), f"tile_floor_{theme}_0.png"),
-            "floor_1": _save_and_return(floor_fn(1), f"tile_floor_{theme}_1.png"),
+            "floor_0": _save_and_return(_bake_floor_decor(floor_fn(0), theme, 0, decor), f"tile_floor_{theme}_0.png"),
+            "floor_1": _save_and_return(_bake_floor_decor(floor_fn(1), theme, 1, decor), f"tile_floor_{theme}_1.png"),
             "crate": _save_and_return(crate_fn(), f"obstacle_{theme}_crate.png"),
             "pillar": _save_and_return(pillar_fn(), f"obstacle_{theme}_pillar.png"),
         }
@@ -1176,9 +1501,10 @@ def _generate_shop_frame() -> pygame.Surface:
 def generate_all_assets() -> Dict[str, object]:
     """Генерирует все спрайты, сохраняет их в assets/ и возвращает словарь."""
     os.makedirs(ASSETS_DIR, exist_ok=True)
-    default_tiles = _generate_tiles_and_obstacles()
+    decor = _generate_decor()
+    default_tiles = _generate_tiles_and_obstacles(decor)
     theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}
-    theme_tiles.update(_generate_theme_tiles())
+    theme_tiles.update(_generate_theme_tiles(decor))
     return {
         "player": _generate_player_sprites(),
         "monsters": _generate_monster_sprites(),
