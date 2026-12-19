@@ -13,6 +13,16 @@ import pygame
 import assets
 import rankfx
 import skilltree
+from codex import (
+    KIND_SKILL,
+    KIND_UPGRADE,
+    STATUS_LABEL,
+    STATUS_OPEN,
+    STATUS_SEEN,
+    STATUS_UNKNOWN,
+    count_open,
+    upgrade_tab_sections,
+)
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster
 from player import CHARACTER_CLASSES, CLASS_ORDER, Player
@@ -31,6 +41,9 @@ SKILL_CELL_X = 128
 SKILL_CELL_Y = 78
 SKILL_NODE_W = 118
 CODEX_TABS = ("Оружие и классы", "Улучшения", "Бестиарий")  # вкладки Кодекса (шаг 23 B)
+# сетка вкладки «Улучшения» (шаг 23 C)
+CODEX_CARD_W, CODEX_CARD_H, CODEX_COLS, CODEX_GAP = 262, 112, 4, 10
+CODEX_HEAD_H = 30
 SKILL_NODE_H = 56
 SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
 
@@ -381,6 +394,9 @@ class HUD:
         self.menu_codex_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "КОДЕКС [C]", 260), 48)
         self.codex_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.codex_tab_rects: List[pygame.Rect] = []
+        self.codex_scroll_max = 0                      # предел прокрутки вкладки «Улучшения» (пересчитывает draw)
+        self._codex_badges: Dict[tuple, pygame.Surface] = {}
+        self._codex_silhouettes: Dict[str, pygame.Surface] = {}
         self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 300), 48)
         self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В ГЛАВНОЕ МЕНЮ", 300), 48)
         self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
@@ -1445,7 +1461,16 @@ class HUD:
                 return idx
         return None
 
-    def draw_codex(self, surf: pygame.Surface, save: "SaveManager", tab: int) -> None:
+    def draw_codex(
+        self,
+        surf: pygame.Surface,
+        save: "SaveManager",
+        tab: int,
+        run_seen_upgrades=(),
+        run_seen_shop=(),
+        icons: "Dict[str, pygame.Surface] | None" = None,
+        scroll: int = 0,
+    ) -> None:
         """Экран «Кодекс»: вкладки сверху, панель содержимого, «Назад» внизу (Esc — в меню из любой вкладки)."""
         mouse = pygame.mouse.get_pos()
         surf.fill((16, 19, 27))
@@ -1468,15 +1493,139 @@ class HUD:
         panel_surf.fill((10, 12, 18, 170))
         surf.blit(panel_surf, panel.topleft)
         pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
-        self.draw_codex_body(surf, save, tab, panel)
+        self.draw_codex_body(surf, save, tab, panel, run_seen_upgrades, run_seen_shop, icons or {}, scroll)
 
         self.codex_back_rect.center = (self.w // 2, self.h - 50)
         self._draw_button(surf, self.codex_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78))
 
-    def draw_codex_body(self, surf: pygame.Surface, save: "SaveManager", tab: int, panel: pygame.Rect) -> None:
-        """Содержимое вкладки в панели. Пока — заголовок вкладки; наполняется в следующих коммитах."""
-        head = self.font_md.render(CODEX_TABS[tab], True, (235, 240, 250))
-        surf.blit(head, (panel.centerx - head.get_width() // 2, panel.y + 20))
+    def draw_codex_body(
+        self,
+        surf: pygame.Surface,
+        save: "SaveManager",
+        tab: int,
+        panel: pygame.Rect,
+        run_seen_upgrades=(),
+        run_seen_shop=(),
+        icons: "Dict[str, pygame.Surface]" = None,
+        scroll: int = 0,
+    ) -> None:
+        """Содержимое вкладки в панели. Вкладки 0 и 2 — заголовок (наполняются в коммитах E и D)."""
+        if tab != 1:
+            head = self.font_md.render(CODEX_TABS[tab], True, (235, 240, 250))
+            surf.blit(head, (panel.centerx - head.get_width() // 2, panel.y + 20))
+            self.codex_scroll_max = 0
+            return
+        self._draw_codex_upgrades(surf, save, panel, run_seen_upgrades, run_seen_shop, icons or {}, scroll)
+
+    # ------------------------------------------------------------------
+    # Кодекс, вкладка «Улучшения» (шаг 23 C): сетка с прокруткой, данные — codex.py
+    # ------------------------------------------------------------------
+    def _codex_badge(self, letter: str, color: Tuple[int, int, int]) -> pygame.Surface:
+        """Иконка-заглушка для узлов дерева и товаров магазина (у них нет спрайтов): круг с буквой."""
+        cache = self._codex_badges
+        key = (letter, color)
+        if key not in cache:
+            s = pygame.Surface((40, 40), pygame.SRCALPHA)
+            pygame.draw.circle(s, tuple(c // 3 for c in color), (20, 20), 19)
+            pygame.draw.circle(s, color, (20, 20), 19, 2)
+            txt = self.font_md.render(letter, True, color)
+            s.blit(txt, (20 - txt.get_width() // 2, 20 - txt.get_height() // 2))
+            cache[key] = s
+        return cache[key]
+
+    @staticmethod
+    def _codex_silhouette(src: pygame.Surface) -> pygame.Surface:
+        """Силуэт серым: яркость в оттенки серого, затемнение; альфа и форма сохраняются."""
+        s = pygame.transform.grayscale(src).convert_alpha()
+        s.fill((96, 100, 112), special_flags=pygame.BLEND_RGB_MULT)
+        return s
+
+    def _fit_text(self, text: str, font: pygame.font.Font, max_w: int) -> str:
+        if font.size(text)[0] <= max_w:
+            return text
+        while text and font.size(text + "…")[0] > max_w:
+            text = text[:-1]
+        return text + "…"
+
+    def _codex_icon(self, entry, icons: Dict[str, pygame.Surface]) -> pygame.Surface:
+        if entry.kind == KIND_UPGRADE and entry.uid in icons:
+            base = icons[entry.uid]
+        elif entry.kind == KIND_SKILL:
+            base = self._codex_badge(entry.name[:1].upper(), (235, 195, 95))
+        else:
+            base = self._codex_badge(entry.name[:1].upper(), (110, 215, 140))
+        if entry.status == STATUS_UNKNOWN:
+            cache = self._codex_silhouettes
+            if entry.uid not in cache:
+                cache[entry.uid] = self._codex_silhouette(base)
+            return cache[entry.uid]
+        return base
+
+    def _paint_codex_card(self, surf, rect: pygame.Rect, entry, icon: pygame.Surface) -> None:
+        known = entry.status != STATUS_UNKNOWN
+        status_col = {
+            STATUS_OPEN: (120, 225, 150),
+            STATUS_SEEN: (130, 230, 255),
+        }.get(entry.status, (105, 112, 128))
+        pygame.draw.rect(surf, (28, 33, 46) if known else (20, 22, 29), rect, border_radius=10)
+        pygame.draw.rect(surf, status_col if known else (58, 64, 78), rect, 2, border_radius=10)
+
+        tag = self.font_xs.render(STATUS_LABEL[entry.status], True, status_col)
+        surf.blit(tag, (rect.x + 10, rect.y + 6))
+        surf.blit(icon, (rect.x + 10, rect.y + 24))
+
+        text_x = rect.x + 58
+        text_w = rect.w - 68
+        name_col = (250, 250, 255) if known else (120, 126, 140)
+        name = self.font_sm.render(self._fit_text(entry.name, self.font_sm, text_w), True, name_col)
+        surf.blit(name, (text_x, rect.y + 24))
+        self._draw_wrapped_text(
+            surf, entry.description, text_x, rect.y + 46, text_w,
+            (200, 210, 225) if known else (120, 126, 140), font=self.font_xs, line_h=14, max_lines=2,
+        )
+        pygame.draw.line(surf, (60, 70, 92), (rect.x + 10, rect.y + 82), (rect.right - 10, rect.y + 82))
+        self._draw_wrapped_text(
+            surf, entry.effect, rect.x + 10, rect.y + 86, rect.w - 20,
+            (130, 230, 255) if known else (120, 126, 140), font=self.font_xs, line_h=13, max_lines=2,
+        )
+
+    def _draw_codex_upgrades(self, surf, save, panel, run_seen_upgrades, run_seen_shop, icons, scroll) -> None:
+        sections = upgrade_tab_sections(save, run_seen_upgrades, run_seen_shop)
+        area = pygame.Rect(panel.x + 12, panel.y + 12, panel.w - 24, panel.h - 24)
+        grid_w = CODEX_COLS * CODEX_CARD_W + (CODEX_COLS - 1) * CODEX_GAP
+        x0 = area.x + (area.w - grid_w) // 2
+
+        # раскладка: заголовки разделов и ряды карточек в координатах области (до прокрутки)
+        layout = []
+        y = 0
+        for title, entries in sections:
+            open_n = count_open(entries)
+            met_n = sum(1 for e in entries if e.status != STATUS_UNKNOWN)
+            layout.append(("head", y, f"{title}: открыто {open_n} из {len(entries)}, встречено {met_n}"))
+            y += CODEX_HEAD_H
+            for i in range(0, len(entries), CODEX_COLS):
+                layout.append(("row", y, entries[i:i + CODEX_COLS]))
+                y += CODEX_CARD_H + CODEX_GAP
+            y += 8
+        total_h = y
+        self.codex_scroll_max = max(0, total_h - area.h)
+        off = max(0, min(scroll, self.codex_scroll_max))
+
+        clip_prev = surf.get_clip()
+        surf.set_clip(area)
+        for kind, ry, payload in layout:
+            top = area.y + ry - off
+            if top > area.bottom or top + CODEX_CARD_H < area.y:
+                continue  # вне области: не рисуем
+            if kind == "head":
+                head = self.font_sm.render(payload, True, (255, 215, 90))
+                surf.blit(head, (x0, top + 6))
+                pygame.draw.line(surf, (60, 70, 92), (x0, top + CODEX_HEAD_H - 4), (x0 + grid_w, top + CODEX_HEAD_H - 4))
+            else:
+                for col, entry in enumerate(payload):
+                    rect = pygame.Rect(x0 + col * (CODEX_CARD_W + CODEX_GAP), top, CODEX_CARD_W, CODEX_CARD_H)
+                    self._paint_codex_card(surf, rect, entry, self._codex_icon(entry, icons))
+        surf.set_clip(clip_prev)
 
     def draw_skill_tree_footer(self, surf: pygame.Surface, save: "SaveManager") -> None:
         """Нижняя полоса дерева: очки мастерства, подсказка и кнопка «Назад» (rect — skill_back_rect)."""
