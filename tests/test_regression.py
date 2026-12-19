@@ -112,10 +112,37 @@ def test_hud_status_variants() -> None:
         assert _has_content(g.screen), f"hp {hp}: экран пустой"
 
 
+def test_puddle_colors_distinct() -> None:
+    """Кислотная лужа игрока (ярко-жёлтая) и токсичная лужа Отравителя (тёмная болотная) различимы."""
+    from assets import acid_puddle_surface, toxic_puddle_surface
+
+    def mean(surf: pygame.Surface) -> tuple:
+        w, h = surf.get_size()
+        acc = [0, 0, 0]
+        n = 0
+        for x in range(w):
+            for y in range(h):
+                c = surf.get_at((x, y))
+                if c.a > 0:
+                    acc[0] += c.r
+                    acc[1] += c.g
+                    acc[2] += c.b
+                    n += 1
+        return tuple(v / n for v in acc)
+
+    acid = mean(acid_puddle_surface(40))
+    toxic = mean(toxic_puddle_surface(40))
+    lum = lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]  # noqa: E731
+    assert lum(acid) - lum(toxic) >= 60, f"яркость: кислота {lum(acid):.0f}, токсичная {lum(toxic):.0f}"
+    assert acid[1] > acid[0] and acid[1] > acid[2], f"кислота не жёлто-зелёная: {acid}"
+    assert toxic[1] > toxic[2] and lum(toxic) < 110, f"токсичная не тёмная болотная: {toxic}"
+
+
 def main() -> int:
     failed = 0
     for name, fn in [
         ("eleven_states_draw", test_eleven_states_draw),
+        ("puddle_colors_distinct", test_puddle_colors_distinct),
         ("playing_with_new_content", test_playing_with_new_content),
         ("hud_status_variants", test_hud_status_variants),
     ]:

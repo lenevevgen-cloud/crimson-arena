@@ -28,6 +28,7 @@ from assets import (
     FLOOR_VARIANTS,
     acid_puddle_surface,
     fire_puddle_surface,
+    toxic_puddle_surface,
     generate_all_assets,
     level_tileset,
 )
@@ -583,7 +584,13 @@ class Game:
             return
         for pud in self.puddles:
             radius = int(pud["r"])
-            surf = acid_puddle_surface(radius) if pud["kind"] == "acid" else fire_puddle_surface(radius)
+            kind = pud["kind"]
+            if kind == "acid":
+                surf = acid_puddle_surface(radius)
+            elif kind == "toxic":
+                surf = toxic_puddle_surface(radius)
+            else:
+                surf = fire_puddle_surface(radius)
             fade = min(1.0, float(pud["t"]) / 0.6)
             pulse = 0.85 + 0.15 * math.sin(float(pud["t"]) * 9.0)
             surf.set_alpha(int(255 * fade * pulse))
@@ -595,7 +602,7 @@ class Game:
 
     def _spawn_toxic_puddle(self, x: float, y: float) -> None:
         """Кислотная лужа Отравителя: вред игроку, живёт TOXIC_PUDDLE_S секунд."""
-        self.add_puddle(x, y, "acid", "player", TOXIC_PUDDLE_S, TOXIC_PUDDLE_R, TOXIC_PUDDLE_DAMAGE, TOXIC_PUDDLE_TICK)
+        self.add_puddle(x, y, "toxic", "player", TOXIC_PUDDLE_S, TOXIC_PUDDLE_R, TOXIC_PUDDLE_DAMAGE, TOXIC_PUDDLE_TICK)
 
     def _spawn_acid_puddle(self, x: float, y: float, owner: str) -> None:
         """Кислотная лужа плевателя: бьёт монстров в радиусе, не больше ACID_PUDDLE_MAX от оружия."""
