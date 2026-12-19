@@ -27,7 +27,7 @@ from codex import (
     count_open,
     upgrade_tab_sections,
 )
-from evolutions import EvolutionDef, is_evolution
+from evolutions import EVOLUTION_MAP, EvolutionDef, is_evolution
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster, _hue_shifted
 from player import CHARACTER_CLASSES, CLASS_ORDER, Player
@@ -592,6 +592,9 @@ class HUD:
             active = player.current_weapon == wid and usable
             bg = (40, 52, 72, 225) if active else ((16, 20, 28, 190) if usable else (10, 12, 16, 150))
             border = (255, 210, 80) if active else ((65, 72, 90) if usable else (36, 40, 50))
+            evo_uid = getattr(player, "evolved", {}).get(wid)  # эволюционировавшее оружие: золотая рамка и имя (шаг 24 E)
+            if evo_uid:
+                border = (255, 226, 110)
 
             slot_surf = pygame.Surface((slot_w, slot_h), pygame.SRCALPHA)
             slot_surf.fill(bg)
@@ -614,6 +617,12 @@ class HUD:
                 # Значок замка: оружие закрыто в прогрессе (шаг 22 B)
                 pygame.draw.rect(surf, (140, 145, 155), (x + slot_w - 22, sy0 + 4, 14, 10), 1, border_radius=2)
                 pygame.draw.arc(surf, (140, 145, 155), (x + slot_w - 20, sy0 - 1, 10, 9), 0, math.pi, 2)
+
+            if evo_uid:
+                etxt = self.font_xs.render("ЭВО: " + EVOLUTION_MAP[evo_uid].name, True, (255, 226, 110))
+                if etxt.get_width() > slot_w - 12:
+                    etxt = pygame.transform.smoothscale(etxt, (slot_w - 12, etxt.get_height()))
+                surf.blit(etxt, (x + 6, sy0 + slot_h - etxt.get_height() - 3))
 
             if not owned:
                 ammo_str, ammo_col = "—", (95, 100, 112)
