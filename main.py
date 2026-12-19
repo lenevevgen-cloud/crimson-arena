@@ -964,7 +964,6 @@ class Game:
             self._apply_difficulty(new_m)
         if boss_spawned:
             self.sound.play("boss_roar")
-            self.sound.play("boss_alarm")  # стингер появления босса
             self.particles.add_shake(10.0, 0.45)
         # Стингер старта волны: только таймерная волна (на волне с боссом звучит сирена босса)
         rel = self.level_rt.released
