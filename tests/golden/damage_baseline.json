@@ -1,0 +1,282 @@
+{
+ "acid_puddle": {
+  "trace": [
+   [
+    170.0,
+    27.0
+   ],
+   [
+    170.0,
+    27.0
+   ],
+   [
+    170.0,
+    27.0
+   ],
+   [
+    170.0,
+    22.0
+   ],
+   [
+    170.0,
+    17.0
+   ]
+  ]
+ },
+ "berserker": {
+  "kills": 10,
+  "player_hp_trace": [
+   60.0,
+   60.0,
+   60.0,
+   60.0,
+   60.0,
+   60.0,
+   60.0,
+   60.0,
+   60.0,
+   60.0
+  ]
+ },
+ "blood_harvest": {
+  "kills": 10,
+  "player_hp_trace": [
+   68.0,
+   76.0,
+   84.0,
+   92.0,
+   100.0,
+   108.0,
+   116.0,
+   124.0,
+   132.0,
+   140.0
+  ]
+ },
+ "bomber_blast": {
+  "dead": true,
+  "player_hp_lost": 14.0
+ },
+ "chain_lightning": {
+  "hp": [
+   24.0,
+   39.6,
+   39.6,
+   48.0
+  ]
+ },
+ "contact.bomber": {
+  "monster_hp": 38.0,
+  "player_hp_lost": 54.0
+ },
+ "contact.buffer": {
+  "monster_hp": 34.0,
+  "player_hp_lost": 80.0
+ },
+ "contact.shield": {
+  "monster_hp": 90.0,
+  "player_hp_lost": 208.0
+ },
+ "contact.spitter": {
+  "monster_hp": 42.0,
+  "player_hp_lost": 120.0
+ },
+ "contact.sprinter": {
+  "monster_hp": 26.0,
+  "player_hp_lost": 0.0
+ },
+ "contact.tank": {
+  "monster_hp": 185.0,
+  "player_hp_lost": 256.0
+ },
+ "contact.toxic": {
+  "monster_hp": 46.0,
+  "player_hp_lost": 112.0
+ },
+ "contact.zombie": {
+  "monster_hp": 48.0,
+  "player_hp_lost": 160.0
+ },
+ "drone": {
+  "dead": [
+   true,
+   true,
+   true
+  ],
+  "hp": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "enemy_bullets.spitter": {
+  "player_hp_lost": 140.0
+ },
+ "enemy_bullets.toxic": {
+  "player_hp_lost": 156.0
+ },
+ "explosion": {
+  "dead": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "hp": [
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "orbital": {
+  "dead": [
+   true,
+   true,
+   true
+  ],
+  "hp": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "ttk.bomber": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 4,
+  "ttk_frames": 24
+ },
+ "ttk.boss1": {
+  "dead": true,
+  "player_hp_lost": 488.0,
+  "shots": 71,
+  "ttk_frames": 421
+ },
+ "ttk.boss10": {
+  "dead": true,
+  "player_hp_lost": 1084.0,
+  "shots": 117,
+  "ttk_frames": 697
+ },
+ "ttk.boss2": {
+  "dead": true,
+  "player_hp_lost": 620.0,
+  "shots": 80,
+  "ttk_frames": 475
+ },
+ "ttk.boss3": {
+  "dead": true,
+  "player_hp_lost": 772.0,
+  "shots": 84,
+  "ttk_frames": 499
+ },
+ "ttk.boss4": {
+  "dead": true,
+  "player_hp_lost": 796.0,
+  "shots": 96,
+  "ttk_frames": 571
+ },
+ "ttk.boss5": {
+  "dead": true,
+  "player_hp_lost": 1168.0,
+  "shots": 110,
+  "ttk_frames": 655
+ },
+ "ttk.boss6": {
+  "dead": true,
+  "player_hp_lost": 1124.0,
+  "shots": 105,
+  "ttk_frames": 625
+ },
+ "ttk.boss7": {
+  "dead": true,
+  "player_hp_lost": 880.0,
+  "shots": 109,
+  "ttk_frames": 649
+ },
+ "ttk.boss8": {
+  "dead": true,
+  "player_hp_lost": 1120.0,
+  "shots": 114,
+  "ttk_frames": 679
+ },
+ "ttk.boss9": {
+  "dead": true,
+  "player_hp_lost": 1168.0,
+  "shots": 109,
+  "ttk_frames": 653
+ },
+ "ttk.buffer": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 5,
+  "ttk_frames": 28
+ },
+ "ttk.shield": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 15,
+  "ttk_frames": 89
+ },
+ "ttk.spitter": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 9,
+  "ttk_frames": 52
+ },
+ "ttk.sprinter": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 4,
+  "ttk_frames": 23
+ },
+ "ttk.tank": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 10,
+  "ttk_frames": 60
+ },
+ "ttk.toxic": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 5,
+  "ttk_frames": 29
+ },
+ "ttk.zombie": {
+  "dead": true,
+  "player_hp_lost": 0.0,
+  "shots": 5,
+  "ttk_frames": 25
+ },
+ "vampirism": {
+  "kills": 25,
+  "player_hp_trace": [
+   62.0,
+   62.0,
+   62.0,
+   62.0,
+   64.0,
+   64.0,
+   66.0,
+   68.0,
+   70.0,
+   70.0,
+   70.0,
+   70.0,
+   72.0,
+   72.0,
+   74.0,
+   74.0,
+   74.0,
+   76.0,
+   76.0,
+   78.0,
+   78.0,
+   78.0,
+   78.0,
+   78.0,
+   78.0
+  ]
+ }
+}
