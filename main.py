@@ -33,7 +33,8 @@ from assets import (
     level_tileset,
 )
 import hud as hud_module
-from hud import HUD
+import bestiary
+from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
     ELITE_AFFIX_COLORS,
@@ -182,6 +183,8 @@ STATE_LEVEL_SELECT = "LEVEL_SELECT"
 STATE_SKILL_TREE = "SKILL_TREE"
 STATE_NAME_ENTRY = "NAME_ENTRY"  # ввод имени для таблицы рекордов
 STATE_SETTINGS = "SETTINGS"      # настройки громкости: из главного меню и из паузы
+STATE_CODEX = "CODEX"            # Кодекс: оружие и классы, улучшения, бестиарий (шаг 23 B)
+CODEX_SCROLL_STEP = 122          # прокрутка Кодекса за шаг: высота ряда карточек с зазором (шаг 23 C)
 SETTINGS_STEP = 0.05             # шаг ползунка стрелками (5 %)
 _BASE_DASH_SPEED = player_module.DASH_SPEED
 
@@ -285,6 +288,11 @@ class Game:
         self._apply_volumes()
         self.settings_return = STATE_MENU          # куда вернуться по Esc из настроек
         self.settings_row = 0                      # активный ползунок: 0 — музыка, 1 — звуки
+        self.codex_tab = 0                         # вкладка Кодекса (шаг 23 B)
+        self.codex_scroll = 0                      # прокрутка вкладки «Улучшения» в пикселях (шаг 23 C)
+        # «встречено в этом забеге» (шаг 23 C): сбрасывается при старте нового забега, не при выходе в меню
+        self.run_seen_upgrades: set = set()
+        self.run_seen_shop: set = set()
         self.settings_drag: Optional[int] = None   # ряд, за который тянут мышью
         self.state = STATE_MENU
         self.level_idx = 0
@@ -374,6 +382,8 @@ class Game:
         # выставляем значение модуля на время забега (столкновения с препятствиями не меняются)
         player_module.DASH_SPEED = _BASE_DASH_SPEED * self.tree_bonuses["dash_speed_mult"]
         self.shop = ShopState()
+        self.run_seen_upgrades = set()    # Кодекс (C): новый забег — новое «встречено»
+        self.run_seen_shop = set()
         self.records_open = False
         self.entries = []
         self.drone_x = self.player.x
@@ -637,6 +647,8 @@ class Game:
             self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
         if m.mtype == "boss":
             self.save.register_boss_kill(self.level_idx)  # открывает Берсерка на уровне 7 (шаг 22 D)
+        # бестиарий (D): накопитель «встречен» — тип или босс уровня пишутся при первом убийстве
+        self.save.record_monster_killed(bestiary.kill_key(m.mtype, self.level_rt.level_def.level_num))
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
@@ -764,10 +776,24 @@ class Game:
             random.shuffle(rest)
             self.upgrade_choices = (fresh + rest)[:UPGRADE_CHOICES]
         self.rerolls_left -= 1
+        self._mark_upgrades_seen()
         self.sound.play("pickup")
         self.particles.spawn_damage_text(
             self.player.x, self.player.y - 40, "ПЕРЕБРОС", color=(130, 230, 255)
         )
+
+    def _codex_switch_tab(self, tab: int) -> None:
+        """Кодекс: переход на вкладку (по кругу для Tab и стрелок); прокрутка сбрасывается."""
+        self.codex_tab = tab % len(CODEX_TABS)
+        self.codex_scroll = 0
+
+    def _codex_scroll_by(self, delta: int) -> None:
+        """Кодекс: прокрутка вкладки, зажата в пределах содержимого (максимум сообщает hud)."""
+        self.codex_scroll = max(0, min(self.hud.codex_scroll_max, self.codex_scroll + delta))
+
+    def _mark_upgrades_seen(self) -> None:
+        """Кодекс (C): карточки, которые выпали в этом забеге, — «встречено»."""
+        self.run_seen_upgrades.update(u.uid for u in self.upgrade_choices)
 
     def _select_upgrade(self, index: int) -> None:
         assert self.player is not None
@@ -776,6 +802,7 @@ class Game:
             if self.player.upgrades.is_banished(chosen.uid):
                 return  # исключённая карточка перечёркнута и не выбирается
             self.player.apply_upgrade(chosen.uid)
+            self.save.record_upgrade_taken(chosen.uid)  # накопитель Кодекса (C)
             self._announce_synergies()
             self._finish_choice()
 
@@ -810,6 +837,7 @@ class Game:
         self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
         if self.player.pending_level_ups > 0:
             self.upgrade_choices = self.player.upgrades.get_choices(3)
+            self._mark_upgrades_seen()
             if not self.upgrade_choices:
                 self.player.pending_level_ups = 0
                 self.state = STATE_PLAYING
@@ -1001,6 +1029,8 @@ class Game:
                         self.state = STATE_LEVEL_SELECT
                     elif self.hud.menu_skills_rect.collidepoint(mouse_pos):
                         self.state = STATE_SKILL_TREE
+                    elif self.hud.menu_codex_rect.collidepoint(mouse_pos):
+                        self.state = STATE_CODEX
                     elif self.hud.menu_records_rect.collidepoint(mouse_pos):
                         self.records_open = True
                     elif self.hud.menu_settings_rect.collidepoint(mouse_pos):
@@ -1011,6 +1041,35 @@ class Game:
                         sys.exit(0)
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     self.state = STATE_LEVEL_SELECT
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_c:
+                    self.state = STATE_CODEX
+            elif self.state == STATE_CODEX:
+                # Esc — в меню из любой вкладки; Tab / стрелки / клик переключают вкладки
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                    self._go_menu()
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_TAB, pygame.K_RIGHT):
+                    self._codex_switch_tab(self.codex_tab + 1)
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_LEFT:
+                    self._codex_switch_tab(self.codex_tab - 1)
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_UP:
+                    self._codex_scroll_by(-CODEX_SCROLL_STEP)
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_DOWN:
+                    self._codex_scroll_by(CODEX_SCROLL_STEP)
+                elif ev.type == pygame.MOUSEWHEEL:
+                    self._codex_scroll_by(-ev.y * CODEX_SCROLL_STEP)
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button in (4, 5):
+                    self._codex_scroll_by(-CODEX_SCROLL_STEP if ev.button == 4 else CODEX_SCROLL_STEP)
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE) and self.codex_tab == 0:
+                    self._toggle_all_weapons()  # E: переключатель «Всё оружие открыто» с клавиатуры
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if self.hud.codex_back_rect.collidepoint(ev.pos):
+                        self._go_menu()
+                    elif self.codex_tab == 0 and self.hud.codex_toggle_rect.collidepoint(ev.pos):
+                        self._toggle_all_weapons()
+                    else:
+                        tab = self.hud.codex_tab_at(ev.pos)
+                        if tab is not None:
+                            self._codex_switch_tab(tab)
             elif self.state == STATE_LEVEL_SELECT:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -1133,6 +1192,7 @@ class Game:
                         if rect.collidepoint(mouse_pos):
                             bought_uid = SHOP_POOL[idx].uid
                             if self.shop.buy_index(idx) is not None:
+                                self.save.record_shop_bought(bought_uid)  # накопитель Кодекса (C)
                                 if bought_uid == "reroll_pack":
                                     self.rerolls_left += 1
                                 self.sound.play("coin")
@@ -1507,6 +1567,7 @@ class Game:
 
         if self.player.pending_level_ups > 0:
             self.upgrade_choices = self.player.upgrades.get_choices(3)
+            self._mark_upgrades_seen()
             if self.upgrade_choices:
                 self.sound.play("level_up")
                 self.state = STATE_UPGRADE
@@ -1534,6 +1595,14 @@ class Game:
         if self.state == STATE_SKILL_TREE:
             self.hud.draw_skill_tree(self.screen, self.save, None)
             self.hud.draw_skill_tree_footer(self.screen, self.save)
+            pygame.display.flip()
+            return
+        if self.state == STATE_CODEX:
+            self.hud.draw_codex(
+                self.screen, self.save, self.codex_tab,
+                self.run_seen_upgrades, self.run_seen_shop, self.assets["icons"], self.codex_scroll,
+                self.assets["monsters"],
+            )
             pygame.display.flip()
             return
         if self.state == STATE_SETTINGS:
@@ -1674,6 +1743,7 @@ class Game:
                 banish_left=self.player.upgrades.banish_left,
             )
         elif self.state == STATE_LEVEL_CLEAR:
+            self.run_seen_shop.update(s.uid for s in SHOP_POOL)  # Кодекс (C): магазин показан в забеге
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
         elif self.state == STATE_GAME_OVER:
             self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries)

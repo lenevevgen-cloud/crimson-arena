@@ -15,6 +15,11 @@
   "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
 }
 
+Версия (шаг 23 A): поле "version" — текущая PROGRESS_VERSION. Файл без поля — версия 0
+(старый формат): миграция заполняет отсутствующие поля дефолтами, существующие не трогает.
+Файл новее текущей версии загружается как есть, с предупреждением в лог.
+Сохранение всегда пишет текущую версию.
+
 Отсутствующий или битый файл переживается так же, как BEST_FILE в main.py:
 молча берутся значения по умолчанию, игра не падает.
 Запись атомарная (временный файл + os.replace), чтобы обрыв записи не
@@ -23,6 +28,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 from typing import Dict, Tuple
@@ -103,6 +109,10 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
+PROGRESS_VERSION = 3          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D)
+_log = logging.getLogger("crimson_arena.save")
+
+
 def _default_data() -> Dict[str, object]:
     return {
         "unlocked_levels": 1,
@@ -111,8 +121,52 @@ def _default_data() -> Dict[str, object]:
         "skill_tree": {},
         "best_score": 0,
         "player_name": "",
-        "settings": {"music_volume": DEFAULT_MUSIC_VOLUME, "sound_volume": DEFAULT_SOUND_VOLUME},
+        "weapons_unlocked": [],
+        "last_class": "rifleman",
+        "bosses_defeated": [],
+        # Накопители Кодекса (шаг 23 C): что получали/покупали хоть раз за историю
+        "codex_upgrades": [],
+        "codex_shop": [],
+        "codex_skills": [],
+        "codex_monsters": [],   # бестиарий (D): типы монстров и боссы (boss:N), убитые хоть раз
+        "settings": {
+            "music_volume": DEFAULT_MUSIC_VOLUME,
+            "sound_volume": DEFAULT_SOUND_VOLUME,
+            "all_weapons_open": False,
+        },
     }
+
+
+def _file_version(raw: Dict[str, object]) -> int:
+    """Версия из файла; поля нет или она не число — 0 (старый формат)."""
+    v = raw.get("version")
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+
+
+def _migrate(raw: Dict[str, object]) -> Dict[str, object]:
+    """Приводит словарь файла к текущей версии. Существующие значения не меняются:
+    миграция только добавляет отсутствующие поля дефолтами."""
+    version = _file_version(raw)
+    data = dict(raw)
+    if version > PROGRESS_VERSION:
+        _log.warning(
+            "progress.json: версия %s новее поддерживаемой (%s); загружено как есть",
+            version, PROGRESS_VERSION,
+        )
+    if version < PROGRESS_VERSION:
+        # старый формат (без version или версия ниже текущей): новые поля — дефолтами,
+        # существующие значения не трогаем
+        for key, default in _default_data().items():
+            data.setdefault(key, default)
+    data["version"] = version
+    return data
+
+
+def _str_set(raw: object) -> set:
+    """Список строк из файла (накопители Кодекса); мусор отбрасывается."""
+    if not isinstance(raw, list):
+        return set()
+    return {s for s in raw if isinstance(s, str) and 0 < len(s) <= 40}
 
 
 class SaveManager:
@@ -131,6 +185,10 @@ class SaveManager:
         self.all_weapons_open = False         # переключатель «Всё оружие открыто» (settings)
         self.last_class = "rifleman"          # последний выбранный класс (валидирует main.py)
         self.bosses_defeated: set = set()     # уровни (0-based), где побеждён босс (шаг 22 D)
+        self.codex_upgrades: set = set()      # uid улучшений из пула, полученных хоть раз (Кодекс, C)
+        self.codex_shop: set = set()          # uid товаров магазина, купленных хоть раз (Кодекс, C)
+        self.codex_skills: set = set()        # uid узлов дерева, купленных хоть раз (Кодекс, C)
+        self.codex_monsters: set = set()      # ключи бестиария, убитые хоть раз: "zombie", "boss:6" (D)
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -146,10 +204,9 @@ class SaveManager:
                 raw = json.load(f)
         except (OSError, ValueError):
             raw = None
-        data = _default_data()
-        if isinstance(raw, dict):
-            data.update(raw)
-        self._apply(data)
+        if not isinstance(raw, dict):
+            raw = {}
+        self._apply(_migrate(raw))
 
     def _apply(self, data: Dict[str, object]) -> None:
         """Валидирует и применяет словарь (защита от ручной правки файла)."""
@@ -196,6 +253,10 @@ class SaveManager:
             for idx in bosses_raw:
                 if isinstance(idx, int) and 0 <= idx < self.total_levels:
                     self.bosses_defeated.add(idx)
+        self.codex_upgrades = _str_set(data.get("codex_upgrades"))
+        self.codex_shop = _str_set(data.get("codex_shop"))
+        self.codex_skills = _str_set(data.get("codex_skills"))
+        self.codex_monsters = _str_set(data.get("codex_monsters"))
         lc = data.get("last_class")
         self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
         # Согласованность: пройденный уровень открывает следующий
@@ -211,8 +272,13 @@ class SaveManager:
             "best_score": self.best_score,
             "player_name": self.player_name,
             "weapons_unlocked": sorted(self.weapons_unlocked),
+            "version": PROGRESS_VERSION,
             "last_class": self.last_class,
             "bosses_defeated": sorted(self.bosses_defeated),
+            "codex_upgrades": sorted(self.codex_upgrades),
+            "codex_shop": sorted(self.codex_shop),
+            "codex_skills": sorted(self.codex_skills),
+            "codex_monsters": sorted(self.codex_monsters),
             "settings": {
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
@@ -389,8 +455,30 @@ class SaveManager:
             return False
         self.skill_points -= cost
         self.skill_tree[uid] = rank + 1
+        self.codex_skills.add(uid)  # накопитель Кодекса: пишется при первой покупке (C)
         self.save()
         return True
+
+    # ------------------------------------------------------------------
+    # Накопители Кодекса (шаг 23 C): «открыто» = получено/куплено хоть раз
+    # ------------------------------------------------------------------
+    def _record_codex(self, group: set, uid: str) -> bool:
+        """Добавляет uid в накопитель и пишет файл только при первом получении. True — новая запись."""
+        if uid in group:
+            return False
+        group.add(uid)
+        self.save()
+        return True
+
+    def record_upgrade_taken(self, uid: str) -> bool:
+        return self._record_codex(self.codex_upgrades, uid)
+
+    def record_shop_bought(self, uid: str) -> bool:
+        return self._record_codex(self.codex_shop, uid)
+
+    def record_monster_killed(self, key: str) -> bool:
+        """Бестиарий (D): ключ типа («zombie») или босса («boss:6»); пишется при первом убийстве."""
+        return self._record_codex(self.codex_monsters, key)
 
     def reset_skills_refund(self, costs_spent: int) -> None:
         """Служебный сброс дерева с возвратом очков (в игре не используется, нужен для отладки)."""
