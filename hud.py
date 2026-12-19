@@ -312,6 +312,11 @@ class HUD:
         self.menu_skills_rect = pygame.Rect(0, 0, 260, 48)
         self.skill_back_rect = pygame.Rect(0, 0, 200, 48)
         self.level_back_rect = pygame.Rect(0, 0, 260, 48)
+        # Настройки и пауза: кнопка настроек в главном меню, кнопки паузы, «Назад» в настройках
+        self.menu_settings_rect = pygame.Rect(0, 0, 260, 48)
+        self.pause_settings_rect = pygame.Rect(0, 0, 300, 48)
+        self.pause_menu_rect = pygame.Rect(0, 0, 300, 48)
+        self.settings_back_rect = pygame.Rect(0, 0, 260, 48)
         self.skill_node_rects: Dict[str, pygame.Rect] = {}
         self.level_card_rects: List[pygame.Rect] = []
         self.level_diff_rects: List[Tuple[pygame.Rect, int, int]] = []  # (кнопка, level_idx, diff_idx)
@@ -485,10 +490,12 @@ class HUD:
         self.menu_start_rect.center = (self.w // 2, 356)
         self.menu_skills_rect.center = (self.w // 2 - 150, 428)
         self.menu_records_rect.center = (self.w // 2 + 150, 428)
-        self.menu_quit_rect.center = (self.w // 2, 500)
+        self.menu_settings_rect.center = (self.w // 2 - 150, 500)
+        self.menu_quit_rect.center = (self.w // 2 + 150, 500)
         self._draw_menu_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60), primary=True)
         self._draw_menu_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78))
         self._draw_menu_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78))
+        self._draw_menu_button(surf, self.menu_settings_rect, "НАСТРОЙКИ", mouse_pos, (55, 62, 78))
         self._draw_menu_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78))
 
     def _draw_menu_button(
@@ -515,7 +522,7 @@ class HUD:
         surf.blit(txt, (rect.centerx - txt.get_width() // 2 + shift, rect.centery - txt.get_height() // 2))
 
     def draw_pause(self, surf: pygame.Surface) -> None:
-        """Оверлей паузы."""
+        """Оверлей паузы с кнопками «Настройки» и «В главное меню» (rect — pause_settings_rect, pause_menu_rect)."""
         overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
         overlay.fill((10, 12, 18, 175))
         surf.blit(overlay, (0, 0))
@@ -523,6 +530,76 @@ class HUD:
         t2 = self.font_sm.render("Нажмите Esc или P чтобы продолжить • R — рестарт", True, (190, 200, 220))
         surf.blit(t1, (self.w // 2 - t1.get_width() // 2, self.h // 2 - 50))
         surf.blit(t2, (self.w // 2 - t2.get_width() // 2, self.h // 2 + 16))
+        mouse = pygame.mouse.get_pos()
+        self.pause_settings_rect.center = (self.w // 2, self.h // 2 + 84)
+        self.pause_menu_rect.center = (self.w // 2, self.h // 2 + 144)
+        self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78))
+
+    def settings_track_rect(self, row: int) -> pygame.Rect:
+        """Шкала ползунка громкости: row 0 — «Музыка», row 1 — «Звуки»."""
+        return pygame.Rect(self.w // 2 - 300, 300 + row * 100, 600, 18)
+
+    def draw_settings(
+        self,
+        surf: pygame.Surface,
+        music_v: float,
+        sound_v: float,
+        active: int,
+        mouse_pos: Tuple[int, int],
+    ) -> None:
+        """Экран настроек в стиле главного меню: два ползунка (0..1), кнопка «Назад» — settings_back_rect."""
+        size = surf.get_size()
+        bg = _menu_background(size)
+        if bg is not None:
+            surf.blit(bg, (0, 0))
+            surf.blit(_menu_overlay(size), (0, 0))
+        else:
+            surf.fill((18, 21, 28))
+
+        title = self.font_lg.render("НАСТРОЙКИ", True, (235, 65, 75))
+        title_shadow = self.font_lg.render("НАСТРОЙКИ", True, (0, 0, 0))
+        tx = self.w // 2 - title.get_width() // 2
+        surf.blit(title_shadow, (tx + 3, 113))
+        surf.blit(title, (tx, 110))
+        sub = self.font_md.render("Громкость сохраняется в прогрессе", True, (185, 195, 215))
+        surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
+
+        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 252)
+        panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
+        panel_surf.fill((10, 12, 18, 150))
+        surf.blit(panel_surf, panel.topleft)
+        pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
+
+        gold = (255, 215, 85)
+        for row, (label, value) in enumerate((("Музыка", music_v), ("Звуки", sound_v))):
+            track = self.settings_track_rect(row)
+            is_active = row == active
+            label_col = gold if is_active else (235, 240, 250)
+            if is_active:
+                pygame.draw.rect(surf, gold, (panel.x + 16, track.y - 44, 5, 72), border_radius=2)
+            lab = self.font_md.render(label, True, label_col)
+            surf.blit(lab, (track.x, track.y - 40))
+            pct = self.font_md.render(f"{round(value * 100)}%", True, (235, 240, 250))
+            surf.blit(pct, (track.right - pct.get_width(), track.y - 40))
+
+            pygame.draw.rect(surf, (40, 46, 60), track, border_radius=9)
+            fill_w = int(track.w * max(0.0, min(1.0, value)))
+            if fill_w > 0:
+                pygame.draw.rect(surf, (195, 48, 60), (track.x, track.y, fill_w, track.h), border_radius=9)
+            pygame.draw.rect(surf, (70, 78, 98), track, 1, border_radius=9)
+            knob_x = track.x + int(track.w * max(0.0, min(1.0, value)))
+            pygame.draw.circle(surf, (235, 240, 250), (knob_x, track.centery), 13)
+            pygame.draw.circle(surf, gold if is_active else (150, 160, 182), (knob_x, track.centery), 13, 3)
+
+        hint = self.font_xs.render(
+            "Влево/вправо — шаг 5%   |   Вверх/вниз — выбор ползунка   |   ЛКМ по шкале — задать громкость",
+            True,
+            (150, 165, 190),
+        )
+        surf.blit(hint, (self.w // 2 - hint.get_width() // 2, panel.bottom - 30))
+
+        self.settings_back_rect.center = (self.w // 2, self.h - 60)
+        self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))
 
     def draw_upgrade_screen(
         self,
