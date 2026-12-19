@@ -223,6 +223,7 @@ class Bullet:
     prev_x: float = 0.0
     prev_y: float = 0.0
     hit_ids: Set[int] = field(default_factory=set)
+    acid_puddle: bool = False  # кислотный снаряд: лужа в точке попадания или падения
 
     def update(self, dt: float) -> bool:
         """Двигает пулю. False — пора удалять (время жизни вышло)."""

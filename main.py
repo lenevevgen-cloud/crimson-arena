@@ -17,16 +17,36 @@ from __future__ import annotations
 import math
 import random
 import sys
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import pygame
 
 import skilltree
 from appdir import data_path
-from assets import FLOOR_CLEAN_VARIANTS, FLOOR_VARIANTS, fire_puddle_surface, generate_all_assets, level_tileset
+from assets import (
+    FLOOR_CLEAN_VARIANTS,
+    FLOOR_VARIANTS,
+    acid_puddle_surface,
+    fire_puddle_surface,
+    generate_all_assets,
+    level_tileset,
+)
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
-from monsters import ELITE_AFFIX_COLORS, ELITE_AFFIX_XP_MULT, Monster, Pickup, burst_color, separate_monsters, roll_drops
+from monsters import (
+    ELITE_AFFIX_COLORS,
+    ELITE_AFFIX_XP_MULT,
+    TOXIC_PUDDLE_DAMAGE,
+    TOXIC_PUDDLE_R,
+    TOXIC_PUDDLE_S,
+    TOXIC_PUDDLE_TICK,
+    Monster,
+    Pickup,
+    burst_color,
+    roll_drops,
+    separate_monsters,
+    update_buffers,
+)
 from shop import (
     GRENADE_BELT_RADIUS,
     SHOP_POOL,
@@ -265,7 +285,8 @@ class Game:
         self.pending_victory = False     # чем закончится забег после записи
         self.hitstop_frames = 0          # оставшиеся кадры замирания мира после убийства
         self.combo = ComboMeter()        # комбо-множитель очков (сбрасывается при старте уровня и забега)
-        self.fire_puddles: List[Dict[str, float]] = []  # огненные лужи Пылающих элит: x, y, t, tick
+        # Лужи одного движка: огонь/кислота; target — "player" (вред игроку) или "monsters" (вред врагам)
+        self.puddles: List[Dict[str, Union[float, str]]] = []
         self.ice_slow_timer = 0.0        # секунд замедления от Ледяной элиты
         self._last_released = 0          # для стингера старта волны
         self.super_flash_timer = 0.0     # лёгкая вспышка экрана при активации супера
@@ -347,7 +368,7 @@ class Game:
         self.player_bullets.clear()
         self.hitstop_frames = 0
         self.combo.reset()
-        self.fire_puddles = []
+        self.puddles = []
         self.ice_slow_timer = 0.0
         self.super_flash_timer = 0.0
         self.enemy_bullets.clear()
@@ -424,7 +445,9 @@ class Game:
                     ky = (dy / d) * 340.0
                     killed = m.take_damage(damage * falloff, kx, ky)
                     self.particles.spawn_blood(m.x, m.y, math.atan2(dy, dx), 7, killed)
-                    self.particles.spawn_hit_number(m.x, m.y, int(m.incoming_damage(damage * falloff)), radius=m.radius)
+                    self.particles.spawn_hit_number(
+                        m.x, m.y, int(m.incoming_damage(damage * falloff, kx, ky)), radius=m.radius
+                    )
                     if killed:
                         self._on_monster_killed(m)
         if hurt_player and self.player is not None:
@@ -456,7 +479,9 @@ class Game:
                 dy = m.y - wy
                 dd = d or 1.0
                 killed = m.take_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)
-                self.particles.spawn_hit_number(m.x, m.y, int(m.incoming_damage(damage)), radius=m.radius)
+                self.particles.spawn_hit_number(
+                    m.x, m.y, int(m.incoming_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)), radius=m.radius
+                )
                 if killed:
                     self._on_monster_killed(m)
         # Визуал активации: кольцо в цвете луча, пакет частиц, лёгкая вспышка, сильная тряска
@@ -484,40 +509,79 @@ class Game:
         self.particles.add_shake(16.0, 0.35)  # супер: сильная тряска
         self.sound.play("level_up")
 
-    def _update_fire_puddles(self, dt: float) -> None:
-        """Лужи горят FIRE_PUDDLE_S секунд; игрок в луже получает урон раз в FIRE_PUDDLE_TICK."""
-        alive: List[Dict[str, float]] = []
-        for pud in self.fire_puddles:
+    def add_puddle(
+        self,
+        x: float,
+        y: float,
+        kind: str,
+        target: str,
+        life: float,
+        radius: float,
+        damage: float,
+        period: float,
+        owner: str = "",
+    ) -> None:
+        """Одна лужа на движке луж: огонь/кислота, вред игроку или монстрам."""
+        self.puddles.append(
+            {
+                "x": x, "y": y, "t": life, "tick": 0.0, "r": radius, "dmg": damage,
+                "period": period, "kind": kind, "target": target, "owner": owner,
+            }
+        )
+
+    def _update_puddles(self, dt: float) -> None:
+        """Лужи живут t секунд; внутри каждые period секунд — урон цели (игроку или монстрам)."""
+        alive: List[Dict[str, Union[float, str]]] = []
+        for pud in self.puddles:
             pud["t"] -= dt
             if pud["t"] <= 0.0:
                 continue
             pud["tick"] -= dt
-            if self.player is not None and pud["tick"] <= 0.0:
-                if math.hypot(self.player.x - pud["x"], self.player.y - pud["y"]) < FIRE_PUDDLE_R + self.player.radius:
-                    pud["tick"] = FIRE_PUDDLE_TICK
-                    if self.player.take_damage(FIRE_PUDDLE_DAMAGE):
-                        self.sound.play("player_hurt")
-                        self.particles.add_shake(4.0, 0.12)
+            r = float(pud["r"])
+            dmg = float(pud["dmg"])
+            if pud["target"] == "player":
+                if self.player is not None and pud["tick"] <= 0.0:
+                    if math.hypot(self.player.x - pud["x"], self.player.y - pud["y"]) < r + self.player.radius:
+                        pud["tick"] = float(pud["period"])
+                        if self.player.take_damage(dmg):
+                            self.sound.play("player_hurt")
+                            self.particles.add_shake(4.0, 0.12)
+            elif pud["tick"] <= 0.0:
+                pud["tick"] = float(pud["period"])
+                for m in self.monsters:
+                    if m.dead:
+                        continue
+                    if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
+                        if m.take_damage(dmg):
+                            self._on_monster_killed(m)
             alive.append(pud)
-        self.fire_puddles = alive
+        self.puddles = alive
 
-    def _draw_fire_puddles(self, cx: float, cy: float) -> None:
-        """Огненные лужи: кэшированная поверхность, яркость пульсирует и гаснет за последние 0.6 с."""
-        if not self.fire_puddles:
+    def _draw_puddles(self, cx: float, cy: float) -> None:
+        """Лужи: кэшированная поверхность по виду; яркость пульсирует и гаснет за последние 0.6 с."""
+        if not self.puddles:
             return
-        surf = fire_puddle_surface(int(FIRE_PUDDLE_R))
-        for pud in self.fire_puddles:
-            fade = min(1.0, pud["t"] / 0.6)
-            pulse = 0.85 + 0.15 * math.sin(pud["t"] * 9.0)
+        for pud in self.puddles:
+            radius = int(pud["r"])
+            surf = acid_puddle_surface(radius) if pud["kind"] == "acid" else fire_puddle_surface(radius)
+            fade = min(1.0, float(pud["t"]) / 0.6)
+            pulse = 0.85 + 0.15 * math.sin(float(pud["t"]) * 9.0)
             surf.set_alpha(int(255 * fade * pulse))
-            self.screen.blit(surf, (int(pud["x"] - cx - surf.get_width() / 2), int(pud["y"] - cy - surf.get_height() / 2)))
-        surf.set_alpha(255)
+            self.screen.blit(
+                surf,
+                (int(float(pud["x"]) - cx - surf.get_width() / 2), int(float(pud["y"]) - cy - surf.get_height() / 2)),
+            )
+            surf.set_alpha(255)
+
+    def _spawn_toxic_puddle(self, x: float, y: float) -> None:
+        """Кислотная лужа Отравителя: вред игроку, живёт TOXIC_PUDDLE_S секунд."""
+        self.add_puddle(x, y, "acid", "player", TOXIC_PUDDLE_S, TOXIC_PUDDLE_R, TOXIC_PUDDLE_DAMAGE, TOXIC_PUDDLE_TICK)
 
     def _on_monster_killed(self, m: Monster) -> None:
         """Награда, дроп и вампиризм при смерти монстра."""
         assert self.player is not None
         if m.elite and m.affix == "fire":
-            self.fire_puddles.append({"x": m.x, "y": m.y, "t": FIRE_PUDDLE_S, "tick": 0.0})
+            self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
@@ -748,7 +812,7 @@ class Game:
         self.player = None
         self.level_rt = None
         self.combo.reset()
-        self.fire_puddles = []
+        self.puddles = []
         self.ice_slow_timer = 0.0
         self.monsters = []
         self.player_bullets = []
@@ -925,7 +989,7 @@ class Game:
         self.super_flash_timer = max(0.0, self.super_flash_timer - dt)
         self.combo.update(dt)
         self.ice_slow_timer = max(0.0, self.ice_slow_timer - dt)
-        self._update_fire_puddles(dt)
+        self._update_puddles(dt)
         keys = pygame.key.get_pressed()
         mx, my = pygame.mouse.get_pos()
         mouse_world = (mx + self.cam_x, my + self.cam_y)
@@ -1003,6 +1067,7 @@ class Game:
             self.particles.add_shake(14.0, 0.5)
             self.particles.spawn_damage_text(self.player.x, self.player.y - 30, "ФАЗА II: ЯРОСТЬ", color=(255, 120, 60))
 
+        update_buffers(self.monsters, dt * time_scale)
         for m in self.monsters:
             m.update(
                 dt=dt * time_scale,
@@ -1072,7 +1137,9 @@ class Game:
                 dy = self.player.y - m.y
                 d = math.hypot(dx, dy) or 1.0
                 nx, ny = dx / d, dy / d
-                if self.player.take_damage(m.spec.contact_damage * dmg_scale, nx * m.spec.push_force, ny * m.spec.push_force):
+                if self.player.take_damage(
+                    m.spec.contact_damage * dmg_scale * m.dmg_mult(), nx * m.spec.push_force, ny * m.spec.push_force
+                ):
                     self.sound.play("player_hurt")
                     self.particles.add_shake(6.0, 0.16)
                     if m.elite and m.affix == "ice":
@@ -1144,7 +1211,9 @@ class Game:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         self.sound.play("hit")
                         self.particles.spawn_blood(b.x, b.y, b.angle, 6, killed)
-                        self.particles.spawn_hit_number(m.x, m.y, int(m.incoming_damage(b.damage)), b.is_crit, radius=m.radius)
+                        self.particles.spawn_hit_number(
+                            m.x, m.y, int(m.incoming_damage(b.damage, kx, ky)), b.is_crit, radius=m.radius
+                        )
                         if killed:
                             self._on_monster_killed(m)
                         # «Цепная молния»: дуга на 2 ближайших монстра
@@ -1179,6 +1248,8 @@ class Game:
         alive_ebullets: List[Bullet] = []
         for b in self.enemy_bullets:
             if not b.update(dt * time_scale):
+                if b.acid_puddle:  # плевок долетел до точки: лужа там, где был игрок
+                    self._spawn_toxic_puddle(b.x, b.y)
                 continue
             if b.x < 0 or b.x > aw or b.y < 0 or b.y > ah:
                 continue
@@ -1189,6 +1260,8 @@ class Game:
                 if self.player.take_damage(b.damage, (b.vx / ln) * b.knockback, (b.vy / ln) * b.knockback):
                     self.sound.play("player_hurt")
                     self.particles.add_shake(5.0, 0.14)
+                if b.acid_puddle:
+                    self._spawn_toxic_puddle(b.x, b.y)
                 continue
             alive_ebullets.append(b)
         self.enemy_bullets = alive_ebullets
@@ -1355,7 +1428,7 @@ class Game:
         for rect, kind in self.level_rt.obstacles:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
 
-        self._draw_fire_puddles(cx, cy)
+        self._draw_puddles(cx, cy)
 
         boss_ref: Optional[Monster] = None
         for m in self.monsters:

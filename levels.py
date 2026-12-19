@@ -118,9 +118,9 @@ LEVELS: List[LevelDef] = [
             ObstacleDef(1160, 600, "crate"),
         ],
         waves=[
-            WaveDef({"zombie": 14, "sprinter": 10, "bomber": 4, "spitter": 4}, 0.52),
-            WaveDef({"zombie": 14, "sprinter": 12, "bomber": 6, "tank": 3, "spitter": 5}, 0.44),
-            WaveDef({"sprinter": 16, "bomber": 8, "tank": 4, "spitter": 7}, 0.38, has_boss=True),
+            WaveDef({"zombie": 12, "sprinter": 9, "bomber": 4, "spitter": 4, "shield": 3}, 0.52),
+            WaveDef({"zombie": 12, "sprinter": 11, "bomber": 6, "tank": 3, "spitter": 5, "shield": 3}, 0.44),
+            WaveDef({"sprinter": 14, "bomber": 8, "tank": 4, "spitter": 7, "shield": 2}, 0.38, has_boss=True),
         ],
     ),
     LevelDef(
@@ -142,9 +142,9 @@ LEVELS: List[LevelDef] = [
             ObstacleDef(1230, 650, "crate"),
         ],
         waves=[
-            WaveDef({"zombie": 16, "sprinter": 14, "tank": 4, "spitter": 6, "bomber": 6}, 0.40),
-            WaveDef({"zombie": 18, "sprinter": 16, "tank": 5, "spitter": 8, "bomber": 8}, 0.34),
-            WaveDef({"sprinter": 20, "tank": 7, "spitter": 10, "bomber": 10}, 0.30, has_boss=True),
+            WaveDef({"zombie": 14, "sprinter": 14, "tank": 4, "spitter": 4, "bomber": 6, "toxic": 4}, 0.40),
+            WaveDef({"zombie": 16, "sprinter": 16, "tank": 5, "spitter": 6, "bomber": 8, "toxic": 2, "shield": 2}, 0.34),
+            WaveDef({"sprinter": 18, "tank": 7, "spitter": 8, "bomber": 10, "toxic": 4}, 0.30, has_boss=True),
         ],
     ),
     LevelDef(
@@ -162,8 +162,8 @@ LEVELS: List[LevelDef] = [
             ObstacleDef(1256, 876, "pillar"),
         ],
         waves=[
-            WaveDef({"zombie": 14, "sprinter": 14, "tank": 4, "spitter": 6, "bomber": 6}, 0.38),
-            WaveDef({"sprinter": 16, "tank": 5, "spitter": 8, "bomber": 8}, 0.34),
+            WaveDef({"zombie": 12, "sprinter": 14, "tank": 4, "spitter": 6, "bomber": 4, "buffer": 4}, 0.38),
+            WaveDef({"sprinter": 14, "tank": 5, "spitter": 6, "bomber": 6, "buffer": 3, "toxic": 3}, 0.34),
             WaveDef({"zombie": 8, "sprinter": 8, "spitter": 4}, 0.55, has_boss=True),
         ],
     ),
@@ -188,8 +188,8 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 6, "sprinter": 3}, 0.60),
             WaveDef({"zombie": 6, "sprinter": 4, "spitter": 2}, 0.55),
-            WaveDef({"zombie": 6, "sprinter": 5, "spitter": 4, "tank": 3}, 0.50),
-            WaveDef({"sprinter": 4, "spitter": 4, "bomber": 4, "tank": 4}, 0.46, has_boss=True),
+            WaveDef({"zombie": 5, "sprinter": 5, "spitter": 3, "tank": 3, "shield": 2}, 0.50),
+            WaveDef({"sprinter": 4, "spitter": 3, "bomber": 4, "tank": 3, "toxic": 2}, 0.46, has_boss=True),
         ],
     ),
     LevelDef(
@@ -213,8 +213,8 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 6, "sprinter": 5, "spitter": 3}, 0.44),
             WaveDef({"zombie": 6, "sprinter": 6, "bomber": 3}, 0.41),
-            WaveDef({"zombie": 5, "sprinter": 6, "spitter": 4, "tank": 3}, 0.38),
-            WaveDef({"sprinter": 5, "spitter": 4, "bomber": 4, "tank": 3}, 0.36, has_boss=True),
+            WaveDef({"zombie": 5, "sprinter": 6, "spitter": 3, "tank": 2, "shield": 2}, 0.38),
+            WaveDef({"sprinter": 5, "spitter": 3, "bomber": 4, "tank": 3, "toxic": 1}, 0.36, has_boss=True),
         ],
     ),
     LevelDef(
@@ -236,10 +236,10 @@ LEVELS: List[LevelDef] = [
             ObstacleDef(1026, 1102, "crate"),
         ],
         waves=[
-            WaveDef({"zombie": 7, "sprinter": 6, "spitter": 4}, 0.34),
+            WaveDef({"zombie": 7, "sprinter": 6, "spitter": 3, "toxic": 1}, 0.34),
             WaveDef({"zombie": 6, "sprinter": 7, "bomber": 4}, 0.32),
-            WaveDef({"zombie": 6, "sprinter": 6, "spitter": 5, "tank": 4}, 0.30),
-            WaveDef({"sprinter": 6, "spitter": 5, "bomber": 3, "tank": 3}, 0.29, has_boss=True),
+            WaveDef({"zombie": 6, "sprinter": 6, "spitter": 3, "tank": 4, "shield": 2}, 0.30),
+            WaveDef({"sprinter": 6, "spitter": 4, "bomber": 3, "tank": 3, "buffer": 1}, 0.29, has_boss=True),
         ],
     ),
     LevelDef(
@@ -261,10 +261,10 @@ LEVELS: List[LevelDef] = [
             ObstacleDef(1292, 726, "crate"),
         ],
         waves=[
-            WaveDef({"zombie": 7, "sprinter": 6, "spitter": 4}, 0.31),
+            WaveDef({"zombie": 7, "sprinter": 6, "spitter": 3, "buffer": 1}, 0.31),
             WaveDef({"zombie": 6, "sprinter": 6, "bomber": 4}, 0.29),
-            WaveDef({"zombie": 6, "sprinter": 7, "spitter": 4, "tank": 3}, 0.28),
-            WaveDef({"sprinter": 6, "spitter": 5, "bomber": 4, "tank": 3}, 0.27),
+            WaveDef({"zombie": 6, "sprinter": 7, "spitter": 3, "tank": 3, "toxic": 1}, 0.28),
+            WaveDef({"sprinter": 6, "spitter": 4, "bomber": 4, "tank": 3, "shield": 1}, 0.27),
             WaveDef({"zombie": 5, "sprinter": 4, "spitter": 3}, 0.26, has_boss=True),
         ],
     ),
@@ -287,10 +287,10 @@ LEVELS: List[LevelDef] = [
             ObstacleDef(1352, 726, "crate"),
         ],
         waves=[
-            WaveDef({"zombie": 9, "sprinter": 8, "spitter": 5}, 0.30),
-            WaveDef({"zombie": 8, "sprinter": 8, "bomber": 5}, 0.28),
-            WaveDef({"zombie": 7, "sprinter": 9, "spitter": 5, "tank": 4}, 0.27),
-            WaveDef({"zombie": 8, "sprinter": 8, "spitter": 4}, 0.26, has_boss=True),
+            WaveDef({"zombie": 9, "sprinter": 8, "spitter": 3, "toxic": 2}, 0.30),
+            WaveDef({"zombie": 8, "sprinter": 8, "bomber": 3, "buffer": 2}, 0.28),
+            WaveDef({"zombie": 7, "sprinter": 9, "spitter": 3, "tank": 4, "shield": 2}, 0.27),
+            WaveDef({"zombie": 8, "sprinter": 8, "spitter": 2, "toxic": 2}, 0.26, has_boss=True),
         ],
     ),
 ]
