@@ -5,7 +5,8 @@
 секвенсор в ля-миноре, 124 BPM, единый темп и лад для всех слоёв.
 
 Слои (каждый — зацикленный буфер на своём канале микшера):
-    menu    — спокойный эмбиент-пад для меню (4 такта);
+    menu    — эмбиент меню: дрон с дыханием, пэд Am<->F, колокольчики
+              (24 такта ≈ 46 с, зацикленный без стыка, тише эффектов);
     combat  — драйвовый ритм: бочка на четвертях, хэт на 16-х,
               бас-линия 8 шагов, арпеджио в минорной гамме (2 такта);
     tension — напряжённый слой для волн с танками/боссом: дрон с тритоном,
@@ -49,7 +50,8 @@ BEAT = 60.0 / BPM    # четверть ~0.4839 с
 STEP = BEAT / 4.0    # 16-я доля
 BAR = BEAT * 4.0     # такт ~1.9355 с
 LOOP_BARS = 2        # лупы combat/tension — 2 такта
-MENU_BARS = 4        # эмбиент-луп меню — 4 такта
+MENU_BARS = 24      # эмбиент-луп меню — 24 такта ≈ 46 с (30–60 с по ТЗ)
+MENU_LEVEL = 0.20   # пиковая громкость слоя меню при синтезе: тише эффектов (RMS ≈ 40 % от SFX)
 
 # Частоты нот (ля-минор; Ds3 — тритон для слоя напряжения, Cs* — пикардийская
 # терция финального мажорного аккорда победы)
@@ -68,14 +70,17 @@ BASS_LINE: List[str] = ["A2", "A2", "C3", "A2", "G2", "G2", "E2", "G2"]
 ARP_BAR1: List[str] = ["A3", "C4", "E4", "G4"]
 ARP_BAR2: List[str] = ["F3", "A3", "C4", "F4"]
 
-# Пэды меню: Am(add9) -> Fmaj7, по 2 такта каждый
-MENU_PAD_AM = ["A2", "E3", "A3", "B3"]
-MENU_PAD_F = ["F2", "C3", "F3", "A3"]
+# Меню: пэд Am в первой половине петли, F — во второй (плавный переход по всей петле)
+MENU_CHORD_AM: List[str] = ["A3", "C4", "E4"]
+MENU_CHORD_F: List[str] = ["F3", "A3", "C4"]
 
-# Колокольчики меню: (такт 0..3, доля 0..15, нота)
-MENU_BELLS: List[Tuple[int, int, str]] = [
-    (0, 0, "E5"), (1, 8, "A4"), (2, 0, "C5"), (3, 8, "E5"),
+# Редкие колокольчики меню: (такт, нота) — неравномерно, чтобы не было ритма
+MENU_ACCENTS: List[Tuple[float, str]] = [
+    (1.5, "E5"), (4.25, "A4"), (7.0, "C5"), (9.5, "G4"), (12.75, "E5"),
+    (15.0, "A4"), (17.5, "C5"), (20.25, "A5"), (22.0, "E5"),
 ]
+# Глухие удары-акценты меню: такты, на которых звучит низкий том
+MENU_TOM_BARS: List[int] = [0, 8, 16]
 
 # Томы слоя напряжения: (такт 0/1, доля, частота)
 TENSION_TOMS: List[Tuple[int, int, float]] = [
@@ -243,10 +248,10 @@ def _riser(dur: float) -> np.ndarray:
     return (hp * ramp * 0.14).astype(np.float32)
 
 
-def _to_sound(mono: np.ndarray) -> "pygame.mixer.Sound":
-    """Нормализует моно-буфер и превращает в стерео-Sound (int16)."""
+def _to_sound(mono: np.ndarray, level: float = 0.85) -> "pygame.mixer.Sound":
+    """Нормализует моно-буфер до пика level и превращает в стерео-Sound (int16)."""
     peak = float(np.max(np.abs(mono))) if len(mono) else 1.0
-    mono = mono / max(1e-6, peak) * 0.85
+    mono = mono / max(1e-6, peak) * level
     pcm = (mono * 32767.0).astype(np.int16)
     stereo = np.column_stack((pcm, pcm))
     return _sndarray.make_sound(np.ascontiguousarray(stereo))
@@ -255,18 +260,67 @@ def _to_sound(mono: np.ndarray) -> "pygame.mixer.Sound":
 # ----------------------------------------------------------------------
 # Сборка лупов секвенсора (ля-минор, 124 BPM — единые для всех слоёв)
 # ----------------------------------------------------------------------
+def _periodic_freq(freq: float, loop_s: float) -> float:
+    """Частота, кратная 1/длине петли: синус ровно укладывается в петлю без щелчка на стыке."""
+    return round(freq * loop_s) / loop_s
+
+
+def _wrap_mix(buf: np.ndarray, offset_s: float, sample: np.ndarray, vol: float = 1.0) -> None:
+    """Подмешивает sample в циклический буфер: хвост события переходит в начало петли."""
+    size = len(buf)
+    i0 = int(round(offset_s * SAMPLE_RATE)) % size
+    idx = (i0 + np.arange(len(sample))) % size
+    buf[idx] += sample * vol
+
+
 def _build_menu_mono() -> np.ndarray:
-    """Эмбиент меню: пэды Am->F по 2 такта + редкие колокольчики."""
-    dur = MENU_BARS * BAR
-    buf = np.zeros(_sr(dur), dtype=np.float32)
-    _mix(buf, 0.0, _pad([N[n] for n in MENU_PAD_AM], 2 * BAR, 0.55), 1.0)
-    _mix(buf, 2 * BAR, _pad([N[n] for n in MENU_PAD_F], 2 * BAR, 0.5), 1.0)
-    # мягкое «сердцебиение» на границах тактов
-    for bar in range(MENU_BARS):
-        _mix(buf, bar * BAR, _tom(55.0), 0.16)
-    for bar, step, note in MENU_BELLS:
-        _mix(buf, bar * BAR + step * STEP, _bell(N[note]), 0.20)
-    return buf
+    """
+    Эмбиент меню, MENU_BARS тактов (≈46 с), зацикленный без стыка:
+      - дрон A1 + E2 + A2 с медленным «дыханием» (3 периода на петлю);
+      - пэд Am <-> F: плавный переход по всей петле, мягкое тремоло;
+      - тихий «воздух» — шум, сглаженный в FFT (циклически);
+      - редкие колокольчики и глухие удары-акценты.
+    Все синусы кратны длине петли, огибающие периодичны, события подмешиваются
+    циклически — поэтому конец петли стыкуется с её началом.
+    """
+    size = _sr(MENU_BARS * BAR)
+    loop_s = size / SAMPLE_RATE
+    t = np.arange(size, dtype=np.float64) / SAMPLE_RATE
+    cyc = 2.0 * math.pi / loop_s  # угловая скорость одного цикла петли
+
+    def sine(freq: float, vol: float) -> np.ndarray:
+        return vol * np.sin(2.0 * math.pi * _periodic_freq(freq, loop_s) * t)
+
+    buf = np.zeros(size, dtype=np.float64)
+
+    # 1) дрон с дыханием: 3 периода огибающей за петлю
+    breath = 0.72 + 0.28 * np.sin(3.0 * cyc * t)
+    drone = sine(N["A1"], 0.30) + sine(N["E2"], 0.15) + sine(N["A2"], 0.07)
+    buf += drone * breath
+
+    # 2) пэд Am <-> F: g_am = 1 в начале петли, 0 в середине, снова 1 в конце
+    g_am = 0.5 + 0.5 * np.cos(cyc * t)
+    g_f = 1.0 - g_am
+    shimmer = 0.88 + 0.12 * np.sin(5.0 * cyc * t)
+    pad_am = sum(sine(N[n], 0.05) for n in MENU_CHORD_AM)
+    pad_f = sum(sine(N[n], 0.05) for n in MENU_CHORD_F)
+    buf += (pad_am * g_am + pad_f * g_f) * shimmer
+
+    # 3) «воздух»: шум с низкочастотным фильтром в спектре (стык цикличен по построению)
+    rng = np.random.default_rng(777)  # свой генератор: слои боя и напряжения не меняются
+    spec = np.fft.rfft(rng.uniform(-1.0, 1.0, size))
+    freqs = np.fft.rfftfreq(size, d=1.0 / SAMPLE_RATE)
+    spec *= 1.0 / (1.0 + (freqs / 320.0) ** 4)
+    air = np.fft.irfft(spec, n=size)
+    air /= max(1e-9, float(np.max(np.abs(air))))
+    buf += air * (0.5 + 0.5 * np.sin(2.0 * cyc * t)) * 0.10
+
+    # 4) редкие акценты: колокольчики и глухие удары
+    for bar, note in MENU_ACCENTS:
+        _wrap_mix(buf, bar * BAR, _bell(N[note], 2.2), 0.16)
+    for bar in MENU_TOM_BARS:
+        _wrap_mix(buf, bar * BAR, _tom(55.0), 0.12)
+    return buf.astype(np.float32)
 
 
 def _build_combat_mono() -> np.ndarray:
@@ -349,7 +403,7 @@ class MusicManager:
         try:
             pygame.mixer.set_reserved(RESERVED_CHANNELS)
             sounds = {
-                CH_MENU: _to_sound(_build_menu_mono()),
+                CH_MENU: _to_sound(_build_menu_mono(), MENU_LEVEL),
                 CH_COMBAT: _to_sound(_build_combat_mono()),
                 CH_TENSION: _to_sound(_build_tension_mono()),
             }
