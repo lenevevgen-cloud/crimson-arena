@@ -245,6 +245,24 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
     return _UI_CACHE[key]
 
 
+PANEL_INNER_W = 236  # внутренняя ширина правой панели HUD (260 минус отступы)
+PANEL_ROW_H = 24     # шаг строк правой панели (y = 22, 46, 70, 94)
+WAVE_COLOR = (150, 205, 255)
+FINAL_COLOR = (255, 150, 110)
+
+
+def wave_status(wave_num: int, total_waves: int, next_wave_in: Optional[float]) -> Tuple[str, Tuple[int, int, int]]:
+    """
+    Одна строка статуса волны для правой панели. Номер «Волна N» — только для таймерных волн.
+    При финальной волне строки с номером нет: либо «зачистите поле», либо «Финальная волна».
+    """
+    if next_wave_in is not None:
+        return f"Волна {wave_num} • след. через {int(math.ceil(next_wave_in))}с", WAVE_COLOR
+    if wave_num < total_waves:
+        return "Финальная волна: зачистите поле", FINAL_COLOR
+    return "Финальная волна", FINAL_COLOR
+
+
 def _btn_w(font: pygame.font.Font, label: str, min_w: int, pad: int = 40) -> int:
     """Ширина кнопки по подписи: не меньше min_w и не уже текста с отступами (замер font.size)."""
     return max(min_w, font.size(label)[0] + pad)
@@ -303,6 +321,7 @@ class HUD:
         self.font_md = pygame.font.SysFont("arial", 24, bold=True)
         self.font_lg = pygame.font.SysFont("arial", 46, bold=True)
         self.font_xl = pygame.font.SysFont("arial", 58, bold=True)
+        self.font_tiny = pygame.font.SysFont("arial", 11, bold=True)  # запасной для правой панели HUD
 
         # Прямоугольники кликабельных элементов
         # Ширина кнопок не меньше прежней, но и не уже подписи: шрифт на машине игрока может быть шире
@@ -329,6 +348,21 @@ class HUD:
         self._skill_selected: Optional[str] = None
         self._click_state: Dict[str, Tuple[bool, int]] = {}
         self._release_state: Dict[str, Tuple[bool, bool, int]] = {}  # (нажата, армирован, время)
+
+    def _fit_line(self, text: str, color: Tuple[int, int, int], small_first: bool = False) -> pygame.Surface:
+        """
+        Строка правой панели, не шире PANEL_INNER_W: сначала крупный шрифт, потом мелкий,
+        в крайнем случае обрезка с многоточием. Каждая строка — один текст, наложения нет.
+        """
+        fonts = (self.font_xs, self.font_sm) if small_first else (self.font_sm, self.font_xs)
+        for font in fonts + (self.font_tiny,):
+            surf = font.render(text, True, color)
+            if surf.get_width() <= PANEL_INNER_W and surf.get_height() <= PANEL_ROW_H:
+                return surf
+        cut = text
+        while cut and self.font_tiny.size(cut + "…")[0] > PANEL_INNER_W:
+            cut = cut[:-1]
+        return self.font_tiny.render(cut + "…", True, color)
 
     def draw_hud(
         self,
@@ -375,16 +409,11 @@ class HUD:
         rx = self.w - 274
         surf.blit(rpanel, (rx, 14))
         pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, 104), 2, border_radius=6)
-        surf.blit(self.font_sm.render(level_name, True, (255, 215, 110)), (rx + 12, 22))
-        surf.blit(self.font_sm.render(f"Волна {wave_num}", True, (215, 225, 240)), (rx + 12, 46))
-        if next_wave_in is not None:
-            nxt = self.font_xs.render(f"след. через {int(math.ceil(next_wave_in))}с", True, (150, 205, 255))
-            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
-        elif wave_num < total_waves:
-            nxt = self.font_xs.render("финальная: зачистите поле", True, (255, 150, 110))
-            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
-        surf.blit(self.font_sm.render(f"Счёт: {player.score}", True, (130, 245, 175)), (rx + 12, 70))
-        surf.blit(self.font_xs.render(f"Монеты: {player.coins}", True, (255, 210, 80)), (rx + 12, 94))
+        surf.blit(self._fit_line(level_name, (255, 215, 110)), (rx + 12, 22))
+        status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
+        surf.blit(self._fit_line(status_text, status_col), (rx + 12, 46))
+        surf.blit(self._fit_line(f"Счёт: {player.score}", (130, 245, 175)), (rx + 12, 70))
+        surf.blit(self._fit_line(f"Монеты: {player.coins}", (255, 210, 80), small_first=True), (rx + 12, 94))
 
         # --- Полоса Босса ---
         if boss is not None and not boss.dead:
