@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple
 
 import pygame
 
-from monsters import Monster
+from monsters import BOSS_PROFILES, Monster
 
 MIN_SPAWN_DIST_TO_PLAYER = 320.0
 SPAWN_CLEAR_RADIUS = 48.0
@@ -69,7 +69,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 10}, 0.85),
             WaveDef({"zombie": 12, "sprinter": 4}, 0.70),
-            WaveDef({"zombie": 14, "sprinter": 8}, 0.60),
+            WaveDef({"zombie": 14, "sprinter": 8}, 0.60, has_boss=True),
         ],
     ),
     LevelDef(
@@ -91,7 +91,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 12, "sprinter": 6, "spitter": 3}, 0.65),
             WaveDef({"zombie": 14, "sprinter": 8, "spitter": 5, "tank": 2}, 0.55),
-            WaveDef({"zombie": 16, "sprinter": 10, "spitter": 6, "tank": 3}, 0.48),
+            WaveDef({"zombie": 16, "sprinter": 10, "spitter": 6, "tank": 3}, 0.48, has_boss=True),
         ],
     ),
     LevelDef(
@@ -115,7 +115,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 14, "sprinter": 10, "bomber": 4, "spitter": 4}, 0.52),
             WaveDef({"zombie": 14, "sprinter": 12, "bomber": 6, "tank": 3, "spitter": 5}, 0.44),
-            WaveDef({"sprinter": 16, "bomber": 8, "tank": 4, "spitter": 7}, 0.38),
+            WaveDef({"sprinter": 16, "bomber": 8, "tank": 4, "spitter": 7}, 0.38, has_boss=True),
         ],
     ),
     LevelDef(
@@ -139,7 +139,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 16, "sprinter": 14, "tank": 4, "spitter": 6, "bomber": 6}, 0.40),
             WaveDef({"zombie": 18, "sprinter": 16, "tank": 5, "spitter": 8, "bomber": 8}, 0.34),
-            WaveDef({"sprinter": 20, "tank": 7, "spitter": 10, "bomber": 10}, 0.30),
+            WaveDef({"sprinter": 20, "tank": 7, "spitter": 10, "bomber": 10}, 0.30, has_boss=True),
         ],
     ),
     LevelDef(
@@ -184,7 +184,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 6, "sprinter": 3}, 0.60),
             WaveDef({"zombie": 6, "sprinter": 4, "spitter": 2}, 0.55),
             WaveDef({"zombie": 6, "sprinter": 5, "spitter": 4, "tank": 3}, 0.50),
-            WaveDef({"sprinter": 4, "spitter": 4, "bomber": 4, "tank": 4}, 0.46),
+            WaveDef({"sprinter": 4, "spitter": 4, "bomber": 4, "tank": 4}, 0.46, has_boss=True),
         ],
     ),
     LevelDef(
@@ -209,7 +209,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 6, "sprinter": 5, "spitter": 3}, 0.44),
             WaveDef({"zombie": 6, "sprinter": 6, "bomber": 3}, 0.41),
             WaveDef({"zombie": 5, "sprinter": 6, "spitter": 4, "tank": 3}, 0.38),
-            WaveDef({"sprinter": 5, "spitter": 4, "bomber": 4, "tank": 3}, 0.36),
+            WaveDef({"sprinter": 5, "spitter": 4, "bomber": 4, "tank": 3}, 0.36, has_boss=True),
         ],
     ),
     LevelDef(
@@ -234,7 +234,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 7, "sprinter": 6, "spitter": 4}, 0.34),
             WaveDef({"zombie": 6, "sprinter": 7, "bomber": 4}, 0.32),
             WaveDef({"zombie": 6, "sprinter": 6, "spitter": 5, "tank": 4}, 0.30),
-            WaveDef({"sprinter": 6, "spitter": 5, "bomber": 3, "tank": 3}, 0.29),
+            WaveDef({"sprinter": 6, "spitter": 5, "bomber": 3, "tank": 3}, 0.29, has_boss=True),
         ],
     ),
     LevelDef(
@@ -260,7 +260,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 6, "sprinter": 6, "bomber": 4}, 0.29),
             WaveDef({"zombie": 6, "sprinter": 7, "spitter": 4, "tank": 3}, 0.28),
             WaveDef({"sprinter": 6, "spitter": 5, "bomber": 4, "tank": 3}, 0.27),
-            WaveDef({"zombie": 5, "sprinter": 4, "spitter": 3}, 0.26),
+            WaveDef({"zombie": 5, "sprinter": 4, "spitter": 3}, 0.26, has_boss=True),
         ],
     ),
     LevelDef(
@@ -445,7 +445,10 @@ class LevelRuntime:
         if cur_wave is not None and cur_wave.has_boss and not self.boss_spawned:
             self.boss_spawned = True
             bx, by = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
-            boss = Monster("boss", bx, by, hp_scale=1.0, speed_scale=1.0)
+            boss = Monster(
+                "boss", bx, by, hp_scale=1.0, speed_scale=1.0,
+                boss_profile=BOSS_PROFILES.get(self.level_def.level_num, BOSS_PROFILES[5]),
+            )
             boss.wave_id = self.wave_idx
             monsters.append(boss)
             boss_just_spawned = True

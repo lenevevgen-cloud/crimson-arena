@@ -398,7 +398,7 @@ class HUD:
             pygame.draw.rect(surf, (45, 20, 28), (bx, by + 16, bw, 14), border_radius=3)
             pygame.draw.rect(surf, bar_col, (bx, by + 16, int(bw * bratio), 14), border_radius=3)
             phase_txt = "ФАЗА II: ЯРОСТЬ" if boss.phase == 2 else "ФАЗА I"
-            btitle = self.font_xs.render(f"{boss.spec.name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
+            btitle = self.font_xs.render(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
             surf.blit(btitle, (bx + 4, by - 1))
 
         # --- Нижняя панель оружия (слоты 1-9) ---
