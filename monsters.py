@@ -146,6 +146,176 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
     ),
 }
 
+_HUE_CACHE: Dict[Tuple[int, float], Tuple[pygame.Surface, pygame.Surface]] = {}
+
+
+def _hue_shifted(frame: pygame.Surface, hue_deg: float) -> pygame.Surface:
+    """
+    Кадр спрайта со сдвинутым оттенком (HSV по пикселям, альфа не меняется). Кэш по кадру и углу:
+    сдвиг считается один раз, в бою только берётся готовый кадр.
+    """
+    key = (id(frame), float(hue_deg))
+    hit = _HUE_CACHE.get(key)
+    if hit is not None and hit[0] is frame:
+        return hit[1]
+    import numpy as np
+    out = frame.copy()
+    rgb = pygame.surfarray.pixels3d(out)
+    x = rgb.astype(np.float32) / 255.0
+    r, g, b = x[..., 0], x[..., 1], x[..., 2]
+    mx = x.max(axis=2)
+    mn = x.min(axis=2)
+    d = mx - mn
+    h = np.zeros_like(mx)
+    m = d > 1e-6
+    rm = m & (mx == r)
+    gm = m & ~rm & (mx == g)
+    bm = m & ~rm & ~gm
+    dd = np.maximum(d, 1e-6)
+    h[rm] = (((g - b) / dd) % 6.0)[rm]
+    h[gm] = (((b - r) / dd) + 2.0)[gm]
+    h[bm] = (((r - g) / dd) + 4.0)[bm]
+    h = (h / 6.0 + hue_deg / 360.0) % 1.0
+    s_ = np.where(mx > 1e-6, d / np.maximum(mx, 1e-6), 0.0)
+    v = mx
+    hi = np.floor(h * 6.0)
+    f = h * 6.0 - hi
+    i = hi.astype(np.int32) % 6
+    p = v * (1.0 - s_)
+    q = v * (1.0 - f * s_)
+    t = v * (1.0 - (1.0 - f) * s_)
+    conds = [i == 0, i == 1, i == 2, i == 3, i == 4, i == 5]
+    R = np.select(conds, [v, q, p, p, t, v])
+    G = np.select(conds, [t, v, v, q, p, p])
+    B = np.select(conds, [p, p, t, v, v, q])
+    rgb[...] = np.clip(np.stack([R, G, B], axis=2) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    del rgb
+    _HUE_CACHE[key] = (frame, out)
+    return out
+
+
+@dataclass(frozen=True)
+class BossProfile:
+    """
+    Параметры босса уровня. Значения по умолчанию — прежний «Кровавый Владыка» (уровень 5):
+    поведение без изменений. Множители HP и скорости уровня применяет main.py при спавне.
+    """
+    name: str = "Кровавый Владыка"
+    hp: float = 2600.0
+    speed: float = 88.0
+    radius: float = 42.0
+    hue: float = 0.0               # сдвиг оттенка спрайта, градусы (0 — прежний красный)
+    fan_count_1: int = 5
+    fan_count_2: int = 7
+    fan_spread: float = 0.9
+    fan_cd_1: float = 2.0
+    fan_cd_2: float = 1.35
+    fan_speed_1: float = 300.0
+    fan_speed_2: float = 360.0
+    fan_damage: float = 24.0
+    nova_count: int = 12           # 0 — новы нет
+    nova_phase: int = 2
+    nova_cd: float = 3.4
+    nova_cd_start: float = 3.2
+    nova_speed: float = 280.0
+    nova_damage: float = 22.0
+    charge_phase: int = 2          # 0 — рывков нет
+    charge_cd: float = 4.2
+    charge_cd_start: float = 5.0
+    summon_cd_1: float = 6.5
+    summon_cd_2: float = 4.5
+    summon_cd_start: float = 4.5
+    summon_count_1: int = 2
+    summon_count_2: int = 3
+    summon_pool_1: Tuple[str, ...] = ("zombie", "sprinter")
+    summon_pool_2: Tuple[str, ...] = ("sprinter", "bomber", "spitter")
+
+
+BOSS_PROFILES: Dict[int, BossProfile] = {
+    1: BossProfile(
+        name="Костолом", hp=1700.0, speed=70.0, radius=40.0, hue=35,
+        fan_count_1=3, fan_count_2=5, fan_spread=0.6, fan_cd_1=2.2, fan_cd_2=1.7,
+        fan_speed_1=260.0, fan_speed_2=300.0,
+        nova_count=0, charge_phase=0,
+        summon_cd_1=7.5, summon_cd_2=5.5, summon_cd_start=5.0, summon_count_1=2, summon_count_2=2,
+        summon_pool_1=("zombie",), summon_pool_2=("zombie",),
+    ),
+    2: BossProfile(
+        name="Плевунья-матка", hp=1900.0, speed=66.0, radius=44.0, hue=85,
+        fan_count_1=5, fan_count_2=7, fan_spread=1.2, fan_cd_1=2.4, fan_cd_2=1.8,
+        fan_speed_1=260.0, fan_speed_2=300.0,
+        nova_count=6, nova_phase=2, nova_cd=4.0, nova_speed=240.0, nova_damage=20.0,
+        charge_phase=0,
+        summon_cd_1=7.0, summon_cd_2=5.0, summon_count_1=2, summon_count_2=2,
+        summon_pool_1=("zombie", "spitter"), summon_pool_2=("spitter", "sprinter"),
+    ),
+    3: BossProfile(
+        name="Подрывник-прототип", hp=2000.0, speed=80.0, radius=42.0, hue=330,
+        fan_count_1=5, fan_count_2=7, fan_spread=0.9, fan_cd_1=2.0, fan_cd_2=1.4,
+        fan_speed_1=300.0, fan_speed_2=340.0,
+        nova_count=8, nova_phase=2, nova_cd=3.8, nova_speed=260.0, nova_damage=22.0,
+        charge_phase=2, charge_cd=4.6,
+        summon_cd_1=6.5, summon_cd_2=4.5, summon_count_1=2, summon_count_2=3,
+        summon_pool_1=("bomber", "sprinter"), summon_pool_2=("bomber", "bomber", "sprinter"),
+    ),
+    4: BossProfile(
+        name="Колосс", hp=2300.0, speed=60.0, radius=50.0, hue=215,
+        fan_count_1=7, fan_count_2=9, fan_spread=0.7, fan_cd_1=2.6, fan_cd_2=1.9,
+        fan_speed_1=280.0, fan_speed_2=320.0, fan_damage=24.0,
+        nova_count=12, nova_phase=2, nova_cd=4.2, nova_speed=250.0, nova_damage=20.0,
+        charge_phase=1, charge_cd=5.5,
+        summon_cd_1=7.0, summon_cd_2=5.0, summon_count_1=2, summon_count_2=2,
+        summon_pool_1=("tank", "zombie"), summon_pool_2=("tank", "spitter"),
+    ),
+    5: BossProfile(),  # прежний «Кровавый Владыка» без изменений
+    6: BossProfile(
+        name="Ледяной лорд", hp=2500.0, speed=84.0, radius=42.0, hue=180,
+        fan_count_1=6, fan_count_2=8, fan_spread=1.0, fan_cd_1=2.2, fan_cd_2=1.6,
+        fan_speed_1=300.0, fan_speed_2=340.0,
+        nova_count=10, nova_phase=2, nova_cd=3.6, nova_speed=260.0, nova_damage=22.0,
+        charge_phase=2, charge_cd=4.0,
+        summon_cd_1=6.0, summon_cd_2=4.5, summon_count_1=2, summon_count_2=2,
+        summon_pool_1=("zombie", "sprinter"), summon_pool_2=("sprinter", "spitter"),
+    ),
+    7: BossProfile(
+        name="Ныряльщик", hp=2600.0, speed=96.0, radius=40.0, hue=250,
+        fan_count_1=4, fan_count_2=6, fan_spread=0.5, fan_cd_1=1.6, fan_cd_2=1.2,
+        fan_speed_1=340.0, fan_speed_2=380.0, fan_damage=22.0,
+        nova_count=0,
+        charge_phase=1, charge_cd=3.6,
+        summon_cd_1=7.0, summon_cd_2=5.0, summon_count_1=2, summon_count_2=3,
+        summon_pool_1=("sprinter", "sprinter", "zombie"), summon_pool_2=("sprinter", "bomber"),
+    ),
+    8: BossProfile(
+        name="Пустотный жнец", hp=2700.0, speed=78.0, radius=46.0, hue=290,
+        fan_count_1=6, fan_count_2=10, fan_spread=1.6, fan_cd_1=2.6, fan_cd_2=1.5,
+        fan_speed_1=280.0, fan_speed_2=330.0, fan_damage=22.0,
+        nova_count=14, nova_phase=1, nova_cd=3.0, nova_cd_start=2.0, nova_speed=240.0, nova_damage=20.0,
+        charge_phase=2, charge_cd=4.4,
+        summon_cd_1=7.0, summon_cd_2=5.0, summon_count_1=2, summon_count_2=3,
+        summon_pool_1=("zombie", "spitter"), summon_pool_2=("zombie", "spitter", "bomber"),
+    ),
+    9: BossProfile(
+        name="Криптоматерь", hp=2600.0, speed=84.0, radius=48.0, hue=130,
+        fan_count_1=5, fan_count_2=7, fan_spread=0.9, fan_cd_1=2.0, fan_cd_2=1.4,
+        fan_speed_1=300.0, fan_speed_2=340.0,
+        nova_count=12, nova_phase=2, nova_cd=3.4, nova_speed=280.0, nova_damage=22.0,
+        charge_phase=2, charge_cd=4.4,
+        summon_cd_1=5.5, summon_cd_2=4.0, summon_count_1=3, summon_count_2=3,
+        summon_pool_1=("spitter", "zombie"), summon_pool_2=("spitter", "zombie", "sprinter"),
+    ),
+    10: BossProfile(
+        name="Владыка тронного зала", hp=2800.0, speed=92.0, radius=50.0, hue=60,
+        fan_count_1=7, fan_count_2=11, fan_spread=1.1, fan_cd_1=1.9, fan_cd_2=1.3,
+        fan_speed_1=300.0, fan_speed_2=380.0, fan_damage=24.0,
+        nova_count=16, nova_phase=2, nova_cd=2.8, nova_speed=300.0, nova_damage=22.0,
+        charge_phase=1, charge_cd=4.0,
+        summon_cd_1=5.0, summon_cd_2=3.5, summon_count_1=2, summon_count_2=3,
+        summon_pool_1=("sprinter", "bomber", "spitter"), summon_pool_2=("sprinter", "bomber", "spitter"),
+    ),
+}
+
+
 # --- Дроп монет и оружия ---
 COIN_DROP_CHANCE = 0.18        # обычные монстры
 TANK_COIN_DROP_CHANCE = 0.40   # танк
@@ -189,8 +359,11 @@ class Monster:
         hp_scale: float = 1.0,
         speed_scale: float = 1.0,
         elite: "bool | None" = None,
+        boss_profile: "BossProfile | None" = None,
     ) -> None:
         self.spec = MONSTER_SPECS[mtype]
+        # Профиль босса: у каждого уровня свой (BOSS_PROFILES); для остальных типов не нужен
+        self.profile = (boss_profile or BOSS_PROFILES[5]) if mtype == "boss" else None
         self.mtype = mtype
         self.x = x
         self.y = y
@@ -205,10 +378,12 @@ class Monster:
         self.elite = elite and mtype != "boss"
         elite_hp = ELITE_HP_MULT if self.elite else 1.0
         elite_speed = ELITE_SPEED_MULT if self.elite else 1.0
-        self.max_hp = self.spec.hp * hp_scale * elite_hp
+        base_hp = self.profile.hp if self.profile is not None else self.spec.hp
+        self.max_hp = base_hp * hp_scale * elite_hp
         self.hp = self.max_hp
-        self.speed = self.spec.speed * speed_scale * elite_speed
-        self.radius = self.spec.radius
+        base_speed = self.profile.speed if self.profile is not None else self.spec.speed
+        self.speed = base_speed * speed_scale * elite_speed
+        self.radius = self.profile.radius if self.profile is not None else self.spec.radius
         self.anim_timer = random.uniform(0.0, 1.0)
         self.hit_flash = 0.0
         self.hit_flash_crit = False
@@ -226,16 +401,23 @@ class Monster:
         self.fuse_armed = False
         self.fuse_timer = 0.55
 
-        # Для Босса (2 фазы)
+        # Для Босса (2 фазы): стартовые таймеры из профиля
         self.phase = 1
-        self.summon_cd = 4.5
-        self.charge_cd = 5.0
+        self.summon_cd = self.profile.summon_cd_start if self.profile is not None else 4.5
+        self.charge_cd = self.profile.charge_cd_start if self.profile is not None else 5.0
         self.charge_timer = 0.0
         self.charge_dir = (0.0, 0.0)
-        self.nova_cd = 3.2
+        self.nova_cd = self.profile.nova_cd_start if self.profile is not None else 3.2
 
         self.dead = False
         self.exploded = False
+
+    @property
+    def display_name(self) -> str:
+        """Имя для HUD: у босса — имя его уровня, у остальных — из спецификации."""
+        if self.profile is not None:
+            return self.profile.name
+        return self.spec.name
 
     def apply_slow(self, factor: float, duration: float) -> None:
         self.slow_factor = min(0.5, self.slow_factor + factor)
@@ -358,15 +540,18 @@ class Monster:
                     return
 
         elif self.mtype == "boss":
-            # Проверка перехода во 2 фазу
+            p = self.profile
+            # Переход во 2 фазу
             if self.phase == 1 and self.hp <= self.max_hp * 0.5:
                 self.phase = 2
                 self.speed *= 1.38
                 if on_boss_phase2_cb is not None:
                     on_boss_phase2_cb()
+            ph2 = self.phase == 2
 
-            # Рывок во 2 фазе
-            if self.phase == 2:
+            # Движение к игроку; рывок — с фазы p.charge_phase (0 — рывков нет)
+            move_x, move_y = nx * self.speed, ny * self.speed
+            if p.charge_phase and self.phase >= p.charge_phase:
                 if self.charge_timer > 0.0:
                     self.charge_timer -= dt
                     move_x = self.charge_dir[0] * (self.speed * 2.6)
@@ -374,23 +559,20 @@ class Monster:
                 else:
                     self.charge_cd -= dt
                     if self.charge_cd <= 0.0 and dist < 500:
-                        self.charge_cd = 4.2
+                        self.charge_cd = p.charge_cd
                         self.charge_timer = 0.55
                         self.charge_dir = (nx, ny)
-                    move_x, move_y = nx * self.speed, ny * self.speed
-            else:
-                move_x, move_y = nx * self.speed, ny * self.speed
 
-            # Веерная стрельба
+            # Веерная стрельба по игроку
             self.attack_cd -= dt
             if self.attack_cd <= 0.0:
-                self.attack_cd = 2.0 if self.phase == 1 else 1.35
+                self.attack_cd = p.fan_cd_2 if ph2 else p.fan_cd_1
                 base_ang = math.atan2(dy, dx)
-                count = 5 if self.phase == 1 else 7
+                count = max(2, p.fan_count_2 if ph2 else p.fan_count_1)
+                spd = p.fan_speed_2 if ph2 else p.fan_speed_1
                 for i in range(count):
                     frac = (i / (count - 1)) - 0.5
-                    ang = base_ang + frac * 0.9
-                    spd = 300.0 if self.phase == 1 else 360.0
+                    ang = base_ang + frac * p.fan_spread
                     enemy_bullets.append(
                         Bullet(
                             x=self.x,
@@ -399,7 +581,7 @@ class Monster:
                             vy=math.sin(ang) * spd,
                             angle=ang,
                             radius=7.0,
-                            damage=24.0,
+                            damage=p.fan_damage,
                             pierce_left=1,
                             explosion_radius=0.0,
                             knockback=120.0,
@@ -410,22 +592,22 @@ class Monster:
                         )
                     )
 
-            # Круговая нова во 2 фазе
-            if self.phase == 2:
+            # Круговая нова (с фазы p.nova_phase; nova_count 0 — новы нет)
+            if p.nova_count and self.phase >= p.nova_phase:
                 self.nova_cd -= dt
                 if self.nova_cd <= 0.0:
-                    self.nova_cd = 3.4
-                    for i in range(12):
-                        ang = (i / 12.0) * math.tau
+                    self.nova_cd = p.nova_cd
+                    for i in range(p.nova_count):
+                        ang = (i / p.nova_count) * math.tau
                         enemy_bullets.append(
                             Bullet(
                                 x=self.x,
                                 y=self.y,
-                                vx=math.cos(ang) * 280.0,
-                                vy=math.sin(ang) * 280.0,
+                                vx=math.cos(ang) * p.nova_speed,
+                                vy=math.sin(ang) * p.nova_speed,
                                 angle=ang,
                                 radius=7.0,
-                                damage=22.0,
+                                damage=p.nova_damage,
                                 pierce_left=1,
                                 explosion_radius=0.0,
                                 knockback=100.0,
@@ -439,9 +621,10 @@ class Monster:
             # Призыв миньонов (не элитные — elite=False по умолчанию)
             self.summon_cd -= dt
             if self.summon_cd <= 0.0 and spawn_minion_cb is not None:
-                self.summon_cd = 6.5 if self.phase == 1 else 4.5
-                pool = ["zombie", "sprinter"] if self.phase == 1 else ["sprinter", "bomber", "spitter"]
-                for _ in range(2 if self.phase == 1 else 3):
+                self.summon_cd = p.summon_cd_2 if ph2 else p.summon_cd_1
+                pool = p.summon_pool_2 if ph2 else p.summon_pool_1
+                count = p.summon_count_2 if ph2 else p.summon_count_1
+                for _ in range(count):
                     ang = random.uniform(0, math.tau)
                     sx = max(40, min(arena_w - 40, self.x + math.cos(ang) * 90))
                     sy = max(40, min(arena_h - 40, self.y + math.sin(ang) * 90))
@@ -520,6 +703,8 @@ class Monster:
                 frame = frames
             else:
                 frame = frames[int(self.anim_timer) % len(frames)]
+            if self.profile is not None and self.profile.hue:
+                frame = _hue_shifted(frame, self.profile.hue)  # альфа не меняется
             if self.hit_flash > 0.0:
                 # BLEND_RGB_ADD меняет только цвет пикселей спрайта; альфа фона не трогаем,
                 # иначе прозрачный фон становится серым квадратом вокруг монстра

@@ -342,7 +342,7 @@ class Game:
                     ky = (dy / d) * 340.0
                     killed = m.take_damage(damage * falloff, kx, ky)
                     self.particles.spawn_blood(m.x, m.y, math.atan2(dy, dx), 7, killed)
-                    self.particles.spawn_hit_number(m.x, m.y, int(damage * falloff))
+                    self.particles.spawn_hit_number(m.x, m.y, int(damage * falloff), radius=m.radius)
                     if killed:
                         self._on_monster_killed(m)
         if hurt_player and self.player is not None:
@@ -374,7 +374,7 @@ class Game:
                 dy = m.y - wy
                 dd = d or 1.0
                 killed = m.take_damage(damage, (dx / dd) * 340.0, (dy / dd) * 340.0)
-                self.particles.spawn_hit_number(m.x, m.y, int(damage))
+                self.particles.spawn_hit_number(m.x, m.y, int(damage), radius=m.radius)
                 if killed:
                     self._on_monster_killed(m)
         # Визуал активации: кольцо в цвете луча, пакет частиц, лёгкая вспышка, сильная тряска
@@ -804,7 +804,8 @@ class Game:
         spawn_dt = dt * self._diff().spawn_mult if self.level_rt.spawn_queue else dt
         n_before = len(self.monsters)
         level_cleared, boss_spawned = self.level_rt.update(
-            spawn_dt, self.monsters, self.cam_x, self.cam_y, SCREEN_W, SCREEN_H, self.player.x, self.player.y
+            spawn_dt, self.monsters, self.cam_x, self.cam_y, SCREEN_W, SCREEN_H, self.player.x, self.player.y,
+            wave_dt=dt,  # таймеры волн 20–35 с не сжимаются множителем сложности
         )
         for new_m in self.monsters[n_before:]:
             self._apply_difficulty(new_m)
@@ -962,7 +963,7 @@ class Game:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         self.sound.play("hit")
                         self.particles.spawn_blood(b.x, b.y, b.angle, 6, killed)
-                        self.particles.spawn_hit_number(m.x, m.y, int(b.damage), b.is_crit)
+                        self.particles.spawn_hit_number(m.x, m.y, int(b.damage), b.is_crit, radius=m.radius)
                         if killed:
                             self._on_monster_killed(m)
                         # «Цепная молния»: дуга на 2 ближайших монстра
@@ -1216,6 +1217,7 @@ class Game:
             self.level_rt.total_waves,
             self.assets["weapons"],
             boss_ref,
+            next_wave_in=self.level_rt.next_wave_in,
         )
 
         if self.state == STATE_PAUSED:

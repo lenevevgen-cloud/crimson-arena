@@ -1314,7 +1314,7 @@ def _generate_upgrade_icons() -> Dict[str, pygame.Surface]:
         "armor": ((150, 165, 190), "shield"),
         "vampirism": ((190, 40, 75), "drop"),
         "pierce": ((90, 220, 255), "pierce"),
-        "ammo_pickup": ((120, 185, 95), "bullets"),
+        "ammo_pack": ((120, 185, 95), "bullets"),  # uid апгрейда «Запасливость» (upgrades.py)
         "accuracy": ((220, 220, 235), "scope"),
         "knockback": ((235, 155, 80), "wave"),
         "luck": ((245, 205, 70), "clover"),

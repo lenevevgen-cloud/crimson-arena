@@ -245,6 +245,11 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
     return _UI_CACHE[key]
 
 
+def _btn_w(font: pygame.font.Font, label: str, min_w: int, pad: int = 40) -> int:
+    """Ширина кнопки по подписи: не меньше min_w и не уже текста с отступами (замер font.size)."""
+    return max(min_w, font.size(label)[0] + pad)
+
+
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
 
@@ -300,23 +305,24 @@ class HUD:
         self.font_xl = pygame.font.SysFont("arial", 58, bold=True)
 
         # Прямоугольники кликабельных элементов
-        self.menu_start_rect = pygame.Rect(0, 0, 260, 56)
-        self.menu_quit_rect = pygame.Rect(0, 0, 260, 48)
-        self.restart_rect = pygame.Rect(0, 0, 260, 54)
-        self.gameover_menu_rect = pygame.Rect(0, 0, 260, 48)
-        self.next_level_rect = pygame.Rect(0, 0, 340, 54)
+        # Ширина кнопок не меньше прежней, но и не уже подписи: шрифт на машине игрока может быть шире
+        self.menu_start_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ИГРАТЬ", 260), 56)
+        self.menu_quit_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ВЫХОД", 260), 48)
+        self.restart_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ИГРАТЬ СНОВА", 260), 54)
+        self.gameover_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В МЕНЮ", 260), 48)
+        self.next_level_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", 340), 54)
         self.upgrade_rects: List[pygame.Rect] = []
-        self.menu_records_rect = pygame.Rect(0, 0, 260, 48)
+        self.menu_records_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "РЕКОРДЫ", 260), 48)
         self.shop_rects: List[pygame.Rect] = []
         # Экраны дерева умений и выбора уровня
-        self.menu_skills_rect = pygame.Rect(0, 0, 260, 48)
-        self.skill_back_rect = pygame.Rect(0, 0, 200, 48)
-        self.level_back_rect = pygame.Rect(0, 0, 260, 48)
+        self.menu_skills_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ДЕРЕВО УМЕНИЙ", 260), 48)
+        self.skill_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 200), 48)
+        self.level_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         # Настройки и пауза: кнопка настроек в главном меню, кнопки паузы, «Назад» в настройках
-        self.menu_settings_rect = pygame.Rect(0, 0, 260, 48)
-        self.pause_settings_rect = pygame.Rect(0, 0, 300, 48)
-        self.pause_menu_rect = pygame.Rect(0, 0, 300, 48)
-        self.settings_back_rect = pygame.Rect(0, 0, 260, 48)
+        self.menu_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 260), 48)
+        self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 300), 48)
+        self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В ГЛАВНОЕ МЕНЮ", 300), 48)
+        self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.skill_node_rects: Dict[str, pygame.Rect] = {}
         self.level_card_rects: List[pygame.Rect] = []
         self.level_diff_rects: List[Tuple[pygame.Rect, int, int]] = []  # (кнопка, level_idx, diff_idx)
@@ -333,8 +339,9 @@ class HUD:
         total_waves: int,
         weapon_sprites: Dict[str, pygame.Surface],
         boss: Optional[Monster] = None,
+        next_wave_in: Optional[float] = None,
     ) -> None:
-        """Рисует боевой HUD поверх экрана."""
+        """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная)."""
         # --- Левый верхний угол: HP, XP, Рывок ---
         panel = pygame.Surface((290, 108), pygame.SRCALPHA)
         panel.fill((14, 16, 22, 185))
@@ -369,7 +376,13 @@ class HUD:
         surf.blit(rpanel, (rx, 14))
         pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, 104), 2, border_radius=6)
         surf.blit(self.font_sm.render(level_name, True, (255, 215, 110)), (rx + 12, 22))
-        surf.blit(self.font_sm.render(f"Волна: {wave_num} / {total_waves}", True, (215, 225, 240)), (rx + 12, 46))
+        surf.blit(self.font_sm.render(f"Волна {wave_num}", True, (215, 225, 240)), (rx + 12, 46))
+        if next_wave_in is not None:
+            nxt = self.font_xs.render(f"след. через {int(math.ceil(next_wave_in))}с", True, (150, 205, 255))
+            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
+        elif wave_num < total_waves:
+            nxt = self.font_xs.render("финальная: зачистите поле", True, (255, 150, 110))
+            surf.blit(nxt, (rx + 260 - 12 - nxt.get_width(), 50))
         surf.blit(self.font_sm.render(f"Счёт: {player.score}", True, (130, 245, 175)), (rx + 12, 70))
         surf.blit(self.font_xs.render(f"Монеты: {player.coins}", True, (255, 210, 80)), (rx + 12, 94))
 
@@ -385,7 +398,7 @@ class HUD:
             pygame.draw.rect(surf, (45, 20, 28), (bx, by + 16, bw, 14), border_radius=3)
             pygame.draw.rect(surf, bar_col, (bx, by + 16, int(bw * bratio), 14), border_radius=3)
             phase_txt = "ФАЗА II: ЯРОСТЬ" if boss.phase == 2 else "ФАЗА I"
-            btitle = self.font_xs.render(f"{boss.spec.name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
+            btitle = self.font_xs.render(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
             surf.blit(btitle, (bx + 4, by - 1))
 
         # --- Нижняя панель оружия (слоты 1-9) ---

@@ -18,6 +18,10 @@ MAX_BLOOD_DECALS = 320
 HIT_NUMBER_LIFE_S = 0.5
 HIT_NORMAL_COLOR = (245, 245, 250)
 HIT_CRIT_COLOR = (255, 64, 56)
+# Старт числа выше HP-полоски монстра (полоска на sy - r - 10 .. sy - r - 6): низ текста ниже не опускается.
+# Высота текста ~19 px (обычный, 16 pt) и ~28 px (крит, 24 pt) плюс зазор до полоски.
+HIT_NUMBER_NORMAL_LIFT = 32.0
+HIT_NUMBER_CRIT_LIFT = 42.0
 
 # Тряска: амплитуда в пикселях = intensity * SHAKE_PX_PER_UNIT, но не больше SHAKE_MAX_PX.
 # Тряска только смещает отрисовку сцены, логика и позиции объектов ею не затрагиваются.
@@ -215,12 +219,16 @@ class ParticleSystem:
             FloatingText(x=x + random.uniform(-8, 8), y=y - 16, text=text, color=col, life=0.65, max_life=0.65)
         )
 
-    def spawn_hit_number(self, x: float, y: float, value: int, is_crit: bool = False) -> None:
-        """Число урона над монстром: белое — обычный удар, красное и крупнее — крит."""
+    def spawn_hit_number(self, x: float, y: float, value: int, is_crit: bool = False, radius: float = 0.0) -> None:
+        """
+        Число урона над монстром: белое — обычный удар, красное и крупнее — крит.
+        radius — радиус монстра: число стартует над его HP-полоской, а не внутри неё.
+        """
         col = HIT_CRIT_COLOR if is_crit else HIT_NORMAL_COLOR
+        lift = HIT_NUMBER_CRIT_LIFT if is_crit else HIT_NUMBER_NORMAL_LIFT
         self.texts.append(
             FloatingText(
-                x=x + random.uniform(-10, 10), y=y - 18,
+                x=x + random.uniform(-10, 10), y=y - radius - lift,
                 text=f"{value}{'!' if is_crit else ''}", color=col,
                 life=HIT_NUMBER_LIFE_S, max_life=HIT_NUMBER_LIFE_S, vy=-70.0,
                 big=is_crit, outlined=True,
