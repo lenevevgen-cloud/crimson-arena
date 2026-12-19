@@ -30,10 +30,27 @@ MINIGUN_SPIN_DOWN_S = 0.35  # спад разгона минигана, как �
 # --- Магазин и активные способности (Q/E) ---
 TITAN_REDUCTION = [1.0, 0.75, 0.60, 0.50]   # входящий урон по рангу «Титановой кожи»
 TITAN_HP_PER_RANK = 50.0
+MEDKIT_HEAL_FRAC = 0.40                          # «Аптечка» из магазина: доля макс. HP
+HURT_FLASH_S = 0.18                               # окно «Ярости боли» после ранения (код: hurt_flash)
 DASH_CHARGES_MAX = 2
 ORBITAL_COOLDOWN = 30.0
 TIME_DILATION_COOLDOWN = 20.0
 SLOWMO_DURATION = 3.0
+
+
+def orbital_cooldown_for(rank: int) -> float:
+    """Кулдаун Q «Орбитального удара» по рангу (8% быстрее за ранг, не ниже 70%)."""
+    return ORBITAL_COOLDOWN * max(0.7, 1.0 - (max(1, rank) - 1) * 0.08)
+
+
+def slowmo_cooldown_for(rank: int) -> float:
+    """Кулдаун E «Замедления времени» по рангу (8% быстрее за ранг, не ниже 72%)."""
+    return TIME_DILATION_COOLDOWN * max(0.72, 1.0 - (max(1, rank) - 1) * 0.08)
+
+
+def slowmo_duration_for(rank: int) -> float:
+    """Длительность «Замедления времени»: +0.35 с за ранг сверх первого."""
+    return SLOWMO_DURATION + (max(1, rank) - 1) * 0.35
 
 
 HURT_BLINK_S = 0.06  # видимая вспышка спрайта при уроне: ~4 кадра при 60 FPS (окно «Ярости боли» не трогаем)
@@ -81,6 +98,8 @@ class Player:
         self.dash_charges = 1
         self.max_dash_charges = 1
         self.dash_cd_timer = 0.0
+        self.medkits = 0           # аптечки из магазина (клавиша H), на весь забег
+        self.shield_charges = 0    # заряды «Щита» из магазина, на весь забег
 
         # --- урон/защита (из контрольного проекта) ---
         self.invuln_timer = 0.0    # неуязвимость (и на рывке)
@@ -134,6 +153,19 @@ class Player:
         elif uid == "double_dash":
             self.max_dash_charges = DASH_CHARGES_MAX
             self.dash_charges = min(self.max_dash_charges, self.dash_charges + 1)
+        elif uid == "medkit_pack":
+            self.medkits += 1
+        elif uid == "shield_pack":
+            self.shield_charges += 1
+        # reroll_pack учитывает Game (бюджет переброса вариантов на экране улучшений)
+
+    def use_medkit(self) -> bool:
+        """Клавиша H: аптечка из магазина, 40% макс. HP. Возвращает True, если аптечка потрачена."""
+        if self.medkits <= 0 or self.hp <= 0.0 or self.hp >= self.max_hp:
+            return False
+        self.medkits -= 1
+        self.heal(self.max_hp * MEDKIT_HEAL_FRAC)
+        return True
 
     def shop_damage_taken_mult(self) -> float:
         return TITAN_REDUCTION[min(3, self.shop_rank("titanium_skin"))]
@@ -170,10 +202,14 @@ class Player:
         """Наносит урон игроку. Возвращает True, если урон прошёл."""
         if self.invuln_timer > 0.0:
             return False
+        if self.shield_charges > 0 and amount > 0.0:
+            self.shield_charges -= 1          # «Щит»: один удар поглощён полностью
+            self.hurt_flash = HURT_FLASH_S
+            return False
         dmg = amount * self.upgrades.damage_taken_mult() * self.shop_damage_taken_mult()
         self.hp = max(0.0, self.hp - dmg)
         self.invuln_timer = 0.28
-        self.hurt_flash = 0.18
+        self.hurt_flash = HURT_FLASH_S
         self.hurt_blink = HURT_BLINK_S
         self.kvx += kx
         self.kvy += ky
@@ -443,7 +479,7 @@ class Player:
         if not self.can_cast_orbital():
             return False
         rank = self.shop_rank("orbital_strike")
-        self.orbital_cd = ORBITAL_COOLDOWN * max(0.7, 1.0 - (rank - 1) * 0.08)
+        self.orbital_cd = orbital_cooldown_for(rank)
         self.orbital_cd_total = self.orbital_cd
         return True
 
@@ -451,9 +487,9 @@ class Player:
         if not self.can_cast_slowmo():
             return False
         rank = self.shop_rank("time_dilation")
-        self.slowmo_cd = TIME_DILATION_COOLDOWN * max(0.72, 1.0 - (rank - 1) * 0.08)
+        self.slowmo_cd = slowmo_cooldown_for(rank)
         self.slowmo_cd_total = self.slowmo_cd
-        self.slowmo_timer = SLOWMO_DURATION + (rank - 1) * 0.35
+        self.slowmo_timer = slowmo_duration_for(rank)
         return True
 
     # ------------------------------------------------------------------

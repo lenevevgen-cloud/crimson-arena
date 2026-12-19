@@ -26,6 +26,11 @@ import pygame
 from assets import elite_aura_surface
 from weapons import Bullet
 
+# Обход препятствий: монстр, который упёрся в препятствие и не сдвигается, уходит вбок на UNSTICK_DETOUR_S
+UNSTICK_BLOCK_S = 0.35     # сколько секунд упираться, прежде чем обходить
+UNSTICK_DETOUR_S = 1.1     # длительность обхода вбок
+UNSTICK_MIN_DIST = 40.0    # ближе этого к игроку (контакт) обход не нужен
+
 BOSS_TELEGRAPH_S = 1.0  # предупреждение перед особой атакой босса (рывок, нова, призыв)
 
 # --- Константы элиты (сборка арены) ---
@@ -448,6 +453,11 @@ class Monster:
         self.dead = False
         self.exploded = False
 
+        # Обход препятствий (см. UNSTICK_*): время упора, остаток обхода, сторона обхода
+        self.stuck_t = 0.0
+        self.detour_t = 0.0
+        self.detour_side = random.choice((-1.0, 1.0))
+
     @property
     def display_name(self) -> str:
         """Имя для HUD: у босса — имя его уровня, у остальных — из спецификации."""
@@ -703,9 +713,17 @@ class Monster:
                     self.affix_dash_timer = ELITE_DASH_TIME
                     self.affix_dash_dir = (nx, ny)
 
+        # Обход препятствия вбок, пока монстр застрял (не для босса и не на контакте с игроком)
+        if self.detour_t > 0.0:
+            self.detour_t -= dt
+            # перпендикуляр к направлению на игрока с учётом стороны обхода, плюс немного вперёд
+            move_x = (nx * 0.3 - ny * self.detour_side * 0.95) * self.speed
+            move_y = (ny * 0.3 + nx * self.detour_side * 0.95) * self.speed
+
         # Замедление применяется к итоговому движению
         move_x *= speed_mult
         move_y *= speed_mult
+        intended = (move_x * nx + move_y * ny) * dt  # ожидаемый прогресс к игроку за шаг
 
         # Применяем движение + затухание отбрасывания
         self.vx = move_x + self.kvx
@@ -714,6 +732,7 @@ class Monster:
         self.kvx *= damp
         self.kvy *= damp
 
+        start_x, start_y = self.x, self.y
         self.x += self.vx * dt
         self.y += self.vy * dt
 
@@ -739,6 +758,18 @@ class Monster:
                 push = self.radius - d
                 self.x += (ox / d) * push
                 self.y += (oy / d) * push
+
+        # Упор: монстр хотел пройти заметный путь, а прошёл почти ноль — он застрял за препятствием
+        if self.mtype != "boss" and dist > UNSTICK_MIN_DIST:
+            progress = (self.x - start_x) * nx + (self.y - start_y) * ny  # фактический прогресс к игроку
+            if intended > 0.5 and progress < 0.3 * intended:
+                self.stuck_t += dt
+                if self.stuck_t >= UNSTICK_BLOCK_S and self.detour_t <= 0.0:
+                    self.detour_t = UNSTICK_DETOUR_S
+                    self.stuck_t = 0.0
+                    self.detour_side = -self.detour_side  # следующий обход — с другой стороны, если снова застрянет
+            else:
+                self.stuck_t = max(0.0, self.stuck_t - dt)
 
     def _draw_telegraph(self, surf: pygame.Surface, sx: int, sy: int) -> None:
         """Знаки особых атак: progress 0→1 за последнюю секунду до срабатывания каждой атаки."""

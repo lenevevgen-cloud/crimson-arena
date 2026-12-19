@@ -34,6 +34,28 @@ TIME_DILATION_DURATION = 3.0
 GRENADE_BELT_INTERVAL = 4.0
 DRONE_FIRE_INTERVAL = 1.0
 DRONE_DAMAGE = 20.0
+ORBITAL_RADIUS_PER_RANK = 12.0
+GRENADE_BELT_DAMAGE = 30.0          # урон взрыва пояса на 1 ранге
+GRENADE_BELT_DAMAGE_PER_RANK = 10.0
+GRENADE_BELT_RADIUS = 90.0
+DRONE_DAMAGE_PER_RANK = 10.0
+
+
+# Формулы рангов: игра (main.py) и подписи в магазине берут их отсюда
+def belt_damage(rank: int) -> float:
+    return GRENADE_BELT_DAMAGE + GRENADE_BELT_DAMAGE_PER_RANK * (max(1, rank) - 1)
+
+
+def drone_damage(rank: int) -> float:
+    return DRONE_DAMAGE + DRONE_DAMAGE_PER_RANK * (max(1, rank) - 1)
+
+
+def orbital_damage(rank: int) -> float:
+    return ORBITAL_DAMAGE + ORBITAL_DAMAGE_PER_RANK * (max(1, rank) - 1)
+
+
+def orbital_radius(rank: int) -> float:
+    return ORBITAL_RADIUS + ORBITAL_RADIUS_PER_RANK * (max(1, rank) - 1)
 
 
 @dataclass(frozen=True)
@@ -45,6 +67,7 @@ class ShopUpgradeDef:
     base_price: int
     max_rank: int = MAX_RANK
     requires: Optional[str] = None   # uid улучшения-«врат»
+    consumable: bool = False         # расходник: покупается без предела, эффект разовый
     # Легаси-поле сборки арены: в новой цене не участвует, оставлено для hud.py
     price_growth: float = 1.0
 
@@ -56,7 +79,7 @@ SHOP_POOL: List[ShopUpgradeDef] = [
                    "Q: небесный луч, 300 урона по площади, кд 30 с.", 15,
                    requires="grenadier_belt"),
     ShopUpgradeDef("double_dash", "Двойной рывок",
-                   "Рывок получает второй заряд.", 9),
+                   "Рывок получает второй заряд.", 9, max_rank=1),
     ShopUpgradeDef("combat_drone", "Боевой дрон",
                    "Дрон-союзник стреляет по ближайшему монстру.", 15,
                    requires="double_dash"),
@@ -66,22 +89,32 @@ SHOP_POOL: List[ShopUpgradeDef] = [
                    "E: враги и их пули x0.35 на 3 секунды, кд 20 с.", 13,
                    requires="titanium_skin"),
     ShopUpgradeDef("ricochet", "Рикошет",
-                   "Пули отскакивают от препятствий один раз.", 12,
+                   "Пули отскакивают от препятствий один раз.", 12, max_rank=1,
                    requires="titanium_skin"),
     ShopUpgradeDef("homing", "Самонаводящиеся пули",
-                   "Пули подруливают к ближайшему монстру.", 14,
+                   "Пули подруливают к ближайшему монстру.", 14, max_rank=1,
                    requires="ricochet"),
     ShopUpgradeDef("chain_lightning", "Цепная молния",
-                   "Попадание бьёт дугой до 2 целей на 35% урона.", 16,
+                   "Попадание бьёт дугой до 2 целей на 35% урона.", 16, max_rank=1,
                    requires="homing"),
     ShopUpgradeDef("ice_aura", "Ледяная аура",
-                   "Монстры в радиусе 140 px замедлены на 30%.", 14,
+                   "Монстры в радиусе 140 px замедлены на 30%.", 14, max_rank=1,
                    requires="time_dilation"),
     ShopUpgradeDef("blood_harvest", "Кровавая жатва",
                    "+4 HP за каждое убийство за ранг.", 11),
     ShopUpgradeDef("pain_fury", "Ярость боли",
-                   "После ранения: +60% скорострельности на 4 с.", 13,
+                   "После ранения: +60% скорострельности на 0.18 с.", 13, max_rank=1,
                    requires="blood_harvest"),
+    # Расходники: покупаются без предела, эффект разовый, цена растёт на PRICE_PER_RANK за покупку
+    ShopUpgradeDef("reroll_pack", "Переброс",
+                   "+1 переброс вариантов улучшения на этом забеге (клавиша R).", 6,
+                   max_rank=999, consumable=True),
+    ShopUpgradeDef("medkit_pack", "Аптечка",
+                   "Запас на бой: клавиша H восстанавливает 40% макс. HP.", 10,
+                   max_rank=999, consumable=True),
+    ShopUpgradeDef("shield_pack", "Щит",
+                   "Поглотит один удар полностью. Хранится до использования.", 12,
+                   max_rank=999, consumable=True),
 ]
 
 SHOP_MAP = {u.uid: u for u in SHOP_POOL}

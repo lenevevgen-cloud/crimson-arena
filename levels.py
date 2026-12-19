@@ -24,6 +24,9 @@ MAX_ACTIVE_WAVES = 3      # одновременно активных волн
 MAX_ALIVE_MONSTERS = 40   # кап живых монстров на поле (лишние спавны ждут)
 CLEAR_RELEASE_MIN = 1.5  # поле зачищено — следующая таймерная волна через 1.5–2.0 с, не по интервалу
 CLEAR_RELEASE_MAX = 2.0
+CATCH_UP_FRACTION = 0.20  # догоняющая волна: живых меньше 20% от типичного размера таймерной волны
+CATCH_UP_MIN_TIMER = 10.0  # ...и до следующей волны больше 10 с; таймер идёт в CATCH_UP_SPEED раз быстрее
+CATCH_UP_SPEED = 2.0
 
 
 @dataclass(frozen=True)
@@ -409,6 +412,18 @@ class LevelRuntime:
             return False
         return not any(self.wave_queues[k] for k in range(self.released))
 
+    def _typical_wave(self) -> float:
+        """Средний размер таймерной волны уровня (без финальной)."""
+        timed = self.level_def.waves[: self.total_waves - 1]
+        return sum(sum(w.counts.values()) for w in timed) / max(1, len(timed))
+
+    def _catch_up(self, monsters: List[Monster]) -> bool:
+        """Поле почти пусто, а до таймерной волны больше CATCH_UP_MIN_TIMER с: ускорить таймер."""
+        if self.release_timer <= CATCH_UP_MIN_TIMER:
+            return False
+        alive = sum(1 for m in monsters if not m.dead)
+        return alive < CATCH_UP_FRACTION * self._typical_wave()
+
     def _active_waves(self, monsters: List[Monster]) -> int:
         """Сколько таймерных волн ещё активны: есть монстры в очереди или живые из этой волны."""
         timed = min(self.released, self.total_waves - 1)
@@ -447,7 +462,8 @@ class LevelRuntime:
             self.release_timer = random.uniform(CLEAR_RELEASE_MIN, CLEAR_RELEASE_MAX)
         self._field_was_clear = field_clear
         if self.released < n - 1:
-            self.release_timer -= wdt
+            step = wdt * CATCH_UP_SPEED if self._catch_up(monsters) else wdt
+            self.release_timer -= step
             if self.release_timer <= 0.0 and self._active_waves(monsters) < MAX_ACTIVE_WAVES:
                 self._release(self.released)
                 self.release_timer = random.uniform(WAVE_INTERVAL_MIN, WAVE_INTERVAL_MAX)

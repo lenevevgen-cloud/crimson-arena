@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 import pygame
 
 import assets
+import rankfx
 import skilltree
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster
@@ -42,7 +43,7 @@ ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
 # Магазин: сетка 4 x 3, карточка 210 x 132 (как раньше), окно и нижняя полоса
 SHOP_CARD_W = 210
 SHOP_CARD_H = 132
-SHOP_COLS = 4
+SHOP_COLS = 5
 SHOP_GAP_X = 24
 SHOP_GAP_Y = 14
 SHOP_WIN_PAD_X = 24
@@ -247,9 +248,19 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
 
 PANEL_INNER_W = 236  # внутренняя ширина правой панели HUD (260 минус отступы)
 PANEL_ROW_H = 24     # шаг строк правой панели (y = 22, 46, 70, 94)
+RIGHT_ROW_Y = (22, 46, 70, 94)  # y строк правой панели: уровень, волна, счёт, монеты
 COMBO_HUD_MIN_KILLS = 3  # строка комбо показывается, начиная с трёх убийств подряд
 WAVE_COLOR = (150, 205, 255)
 FINAL_COLOR = (255, 150, 110)
+
+
+def _shrink_to_cell(surf: pygame.Surface, max_w: int, max_h: int) -> pygame.Surface:
+    """Уменьшает готовую строку, если она шире max_w или выше max_h (крайний случай при очень большом шрифте)."""
+    w, h = surf.get_size()
+    k = min(1.0, max_w / max(1, w), max_h / max(1, h))
+    if k >= 1.0:
+        return surf
+    return pygame.transform.smoothscale(surf, (max(1, int(w * k)), max(1, int(h * k))))
 
 
 def wave_status(wave_num: int, total_waves: int, next_wave_in: Optional[float]) -> Tuple[str, Tuple[int, int, int]]:
@@ -367,18 +378,41 @@ class HUD:
 
     def _fit_line(self, text: str, color: Tuple[int, int, int], small_first: bool = False) -> pygame.Surface:
         """
-        Строка правой панели, не шире PANEL_INNER_W: сначала крупный шрифт, потом мелкий,
-        в крайнем случае обрезка с многоточием. Каждая строка — один текст, наложения нет.
+        Строка правой панели, не шире PANEL_INNER_W и не выше PANEL_ROW_H: сначала крупный шрифт,
+        потом мелкий, в крайнем случае обрезка с многоточием. Если даже мелкий шрифт выше строки
+        (очень большой масштаб), готовая строка уменьшается до размеров ячейки: соседние строки не наезжают.
         """
         fonts = (self.font_xs, self.font_sm) if small_first else (self.font_sm, self.font_xs)
         for font in fonts + (self.font_tiny,):
             surf = font.render(text, True, color)
             if surf.get_width() <= PANEL_INNER_W and surf.get_height() <= PANEL_ROW_H:
                 return surf
+        # Сначала уменьшаем всю строку (число таймера не теряется); обрезка — только если сжатие слишком сильное
+        whole = _shrink_to_cell(self.font_tiny.render(text, True, color), PANEL_INNER_W, PANEL_ROW_H)
+        if whole.get_width() * 2 >= self.font_tiny.size(text)[0]:
+            return whole
         cut = text
         while cut and self.font_tiny.size(cut + "…")[0] > PANEL_INNER_W:
             cut = cut[:-1]
-        return self.font_tiny.render(cut + "…", True, color)
+        return _shrink_to_cell(self.font_tiny.render(cut + "…", True, color), PANEL_INNER_W, PANEL_ROW_H)
+
+    def right_panel_rows(
+        self,
+        level_name: str,
+        wave_num: int,
+        total_waves: int,
+        next_wave_in: Optional[float],
+        score: int,
+        coins: int,
+    ) -> List[Tuple[int, pygame.Surface]]:
+        """Строки правой панели HUD: (y относительно панели, поверхность). Тот же код рисует игра и тесты."""
+        status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
+        return [
+            (RIGHT_ROW_Y[0], self._fit_line(level_name, (255, 215, 110))),
+            (RIGHT_ROW_Y[1], self._fit_line(status_text, status_col)),
+            (RIGHT_ROW_Y[2], self._fit_line(f"Счёт: {score}", (130, 245, 175))),
+            (RIGHT_ROW_Y[3], self._fit_line(f"Монеты: {coins}", (255, 210, 80), small_first=True)),
+        ]
 
     def draw_hud(
         self,
@@ -423,6 +457,9 @@ class HUD:
         charges = f" x{player.dash_charges}" if player.max_dash_charges > 1 else ""
         dash_label = f"РЫВОК [Space]: ГОТОВ{charges}" if dash_ready else f"РЫВОК: {max(0.0, player.dash_cd_timer):.1f}с"
         surf.blit(self.font_xs.render(dash_label, True, dash_col), (26, 84))
+        if player.medkits > 0 or player.shield_charges > 0:
+            cons = f"[H] аптечка: {player.medkits}    щит: {player.shield_charges}"
+            surf.blit(self.font_xs.render(cons, True, (150, 235, 170)), (26, 102))
 
         # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
         if combo_count >= COMBO_HUD_MIN_KILLS:
@@ -434,11 +471,8 @@ class HUD:
         rx = self.w - 274
         surf.blit(rpanel, (rx, 14))
         pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, 104), 2, border_radius=6)
-        surf.blit(self._fit_line(level_name, (255, 215, 110)), (rx + 12, 22))
-        status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
-        surf.blit(self._fit_line(status_text, status_col), (rx + 12, 46))
-        surf.blit(self._fit_line(f"Счёт: {player.score}", (130, 245, 175)), (rx + 12, 70))
-        surf.blit(self._fit_line(f"Монеты: {player.coins}", (255, 210, 80), small_first=True), (rx + 12, 94))
+        for row_y, row in self.right_panel_rows(level_name, wave_num, total_waves, next_wave_in, player.score, player.coins):
+            surf.blit(row, (rx + 12, row_y))
 
         # --- Полоса Босса ---
         if boss is not None and not boss.dead:
@@ -689,7 +723,7 @@ class HUD:
         surf.blit(title, (self.w // 2 - title.get_width() // 2, 95))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 158))
 
-        card_w, card_h = 250, 240
+        card_w, card_h = 250, 280
         gap = 24
         total = len(choices) * card_w + max(0, len(choices) - 1) * gap
         x0 = (self.w - total) // 2
@@ -718,8 +752,15 @@ class HUD:
 
             self._draw_wrapped_text(surf, upg.description, rect.x + 16, rect.y + 140, card_w - 32, (200, 210, 225))
 
+            # Что даёт следующий ранг (значения из тех же формул, что и в игре)
+            pygame.draw.line(surf, (60, 70, 92), (rect.x + 16, rect.y + 206), (rect.right - 16, rect.y + 206))
+            self._draw_wrapped_text(
+                surf, rankfx.upgrade_next_rank(upg.uid, cur_lvl), rect.x + 16, rect.y + 212,
+                card_w - 32, (130, 230, 255), font=self.font_xs, line_h=15, max_lines=3,
+            )
+
             key_hint = self.font_xs.render(f"Клавиша [{idx + 1}]", True, (255, 210, 95))
-            surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 28))
+            surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 22))
 
         # Подсказка переброса: жёлтая, когда доступен; серая, когда потрачен или вариантов меньше трёх
         reroll_col = (130, 230, 255) if reroll_enabled else (110, 118, 135)
@@ -843,6 +884,27 @@ class HUD:
         hint = self.font_xs.render("ЛКМ по карточке — купить следующий ранг", True, (170, 180, 200))
         surf.blit(hint, (self.w - 24 - hint.get_width(), strip.centery - hint.get_height() // 2))
 
+        # Что даёт следующая покупка: строка над футером для карточки под курсором
+        for idx, item in enumerate(SHOP_POOL):
+            rect = self.shop_rects[idx]
+            if not rect.collidepoint(mouse_pos):
+                continue
+            rank = player.shop_rank(item.uid)
+            locked = item.requires is not None and player.shop_rank(item.requires) <= 0
+            if locked:
+                break
+            line = rankfx.shop_next_rank(item.uid, rank, item.max_rank)
+            t = self.font_xs.render(line, True, (130, 230, 255))
+            if t.get_width() > self.w - 48:
+                break
+            bg = pygame.Surface((t.get_width() + 20, t.get_height() + 6), pygame.SRCALPHA)
+            bg.fill((10, 12, 20, 210))
+            bx = self.w // 2 - bg.get_width() // 2
+            by = strip.y - bg.get_height() - 6
+            surf.blit(bg, (bx, by))
+            surf.blit(t, (bx + 10, by + 3))
+            break
+
         self.next_level_rect.center = (self.w // 2, self.h - 44)
         self._draw_button(surf, self.next_level_rect, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", mouse_pos, (48, 155, 95))
 
@@ -877,7 +939,7 @@ class HUD:
         name_room = rect.w - 2 * pad - (26 if rank > 0 else 0)
         name_font = self.font_sm if self.font_sm.size(item.name)[0] <= name_room else self.font_xs
         surf.blit(name_font.render(item.name, True, name_col), (rect.x + pad, rect.y + 9))
-        if rank > 0:
+        if rank > 0 and not item.consumable:
             self._draw_owned_badge(surf, (rect.right - 18, rect.y + 18))
         pygame.draw.line(
             surf, (50, 52, 60) if locked else (74, 84, 106),
@@ -894,7 +956,7 @@ class HUD:
         if locked:
             req_name = SHOP_MAP[item.requires].name
             self._draw_wrapped_text(
-                surf, f"Требуется: {req_name}", rect.x + pad, rect.bottom - 30, rect.w - 2 * pad,
+                surf, f"Требуется: {req_name}", rect.x + pad, rect.bottom - 38, rect.w - 2 * pad,
                 (235, 130, 90), font=self.font_xs, line_h=13, max_lines=2,
             )
         elif maxed:
@@ -906,7 +968,8 @@ class HUD:
             surf.blit(self.font_sm.render(str(price), True, price_col), (rect.x + pad + 18, bottom - 2))
 
         if not locked:
-            rank_t = self.font_sm.render(f"ранг {rank}/{item.max_rank}", True, (170, 180, 200))  # sm: в 13 px слеш пропадает на тусклом фоне
+            label = f"куплено {rank}" if item.consumable else f"ранг {rank}/{item.max_rank}"
+            rank_t = self.font_sm.render(label, True, (170, 180, 200))  # sm: в 13 px слеш пропадает на тусклом фоне
             surf.blit(rank_t, (rect.right - pad - rank_t.get_width(), bottom + 2))
 
     def _draw_owned_badge(self, surf, center: Tuple[int, int]) -> None:
@@ -1183,6 +1246,14 @@ class HUD:
             surf, parent_text, x, panel.y + 270, w, (160, 170, 190),
             font=self.font_xs, line_h=15, max_lines=2,
         )
+
+        next_text = rankfx.skill_next_rank(node.uid, rank)
+        if next_text:
+            pygame.draw.line(surf, (60, 70, 92), (x, panel.y + 318), (x + w, panel.y + 318))
+            self._draw_wrapped_text(
+                surf, next_text, x, panel.y + 326, w, (130, 230, 255),
+                font=self.font_xs, line_h=15, max_lines=6,
+            )
 
     def _draw_bonus_summary(self, surf: pygame.Surface, save: "SaveManager") -> None:
         """Сводка суммарных бонусов героя по дереву (только статы, отличающиеся от базы)."""
