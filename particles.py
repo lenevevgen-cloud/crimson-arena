@@ -19,6 +19,11 @@ HIT_NUMBER_LIFE_S = 0.5
 HIT_NORMAL_COLOR = (245, 245, 250)
 HIT_CRIT_COLOR = (255, 64, 56)
 
+# Тряска: амплитуда в пикселях = intensity * SHAKE_PX_PER_UNIT, но не больше SHAKE_MAX_PX.
+# Тряска только смещает отрисовку сцены, логика и позиции объектов ею не затрагиваются.
+SHAKE_PX_PER_UNIT = 0.4
+SHAKE_MAX_PX = 6.0
+
 
 @dataclass
 class Particle:
@@ -82,8 +87,9 @@ class ParticleSystem:
     def get_shake_offset(self) -> Tuple[int, int]:
         if self.shake_timer <= 0.0 or self.shake_intensity <= 0.1:
             return (0, 0)
-        ox = int(random.uniform(-self.shake_intensity, self.shake_intensity))
-        oy = int(random.uniform(-self.shake_intensity, self.shake_intensity))
+        amp = min(SHAKE_MAX_PX, self.shake_intensity * SHAKE_PX_PER_UNIT)
+        ox = int(random.uniform(-amp, amp))
+        oy = int(random.uniform(-amp, amp))
         return (ox, oy)
 
     def spawn_blood(self, x: float, y: float, angle: float, count: int = 8, is_kill: bool = False) -> None:

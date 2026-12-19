@@ -41,6 +41,7 @@ SCREEN_W = 1280
 SCREEN_H = 720
 FPS = 60
 CHEAT_COINS = 5000  # чит Alt+1: монеты в активном забеге
+HITSTOP_KILL_FRAMES = 3  # hit-stop при убийстве: мир замирает на 3 кадра (игрок и таймеры не замирают)
 
 BOMBER_BLAST_RADIUS = 95.0
 BOMBER_BLAST_DAMAGE = 26.0
@@ -156,6 +157,7 @@ class Game:
         self.name_buf = ""               # имя, которое вводят на STATE_NAME_ENTRY
         self.pending_record: Optional[Dict[str, int]] = None  # забег, ждущий записи в таблицу
         self.pending_victory = False     # чем закончится забег после записи
+        self.hitstop_frames = 0          # оставшиеся кадры замирания мира после убийства
         # Боевой дрон
         self.drone_x = 0.0
         self.drone_y = 0.0
@@ -228,6 +230,7 @@ class Game:
         self.player.heal(self.player.max_hp * self.tree_bonuses["level_start_heal_add"])
         self.monsters.clear()
         self.player_bullets.clear()
+        self.hitstop_frames = 0
         self.enemy_bullets.clear()
         self.pickups.clear()
         self.particles.clear()
@@ -338,7 +341,7 @@ class Game:
                 if killed:
                     self._on_monster_killed(m)
         self.particles.spawn_explosion(wx, wy, radius)
-        self.particles.add_shake(12.0, 0.4)
+        self.particles.add_shake(16.0, 0.4)  # супер: сильная тряска
         self.sound.play("explosion")
 
     def _cast_slowmo(self) -> None:
@@ -354,6 +357,9 @@ class Game:
         assert self.player is not None
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0))
         self.player.kills += 1
+        self.hitstop_frames = max(self.hitstop_frames, HITSTOP_KILL_FRAMES)
+        if m.mtype == "boss":
+            self.particles.add_shake(16.0, 0.5)  # убийство босса: сильная тряска
         self.sound.play("monster_die")
         if m.elite:
             # Отдельная надпись и звук за элитного монстра
@@ -651,6 +657,14 @@ class Game:
 
         # spawn_mult сложности: пока очередь волны не пуста, LevelRuntime тикает только таймер спавна,
         # поэтому ускоряем dt только в этом случае (пауза между волнами не меняется)
+        # Hit-stop: после убийства мир замирает на несколько кадров. Игрок и его таймеры
+        # (кулдауны, неуязвимость) уже обновлены реальным dt выше, поэтому пауза их не ускоряет
+        # и не сдвигает. Эффекты продолжают идти, чтобы удар читался.
+        if self.hitstop_frames > 0:
+            self.hitstop_frames -= 1
+            self.particles.update(dt)
+            return
+
         spawn_dt = dt * self._diff().spawn_mult if self.level_rt.spawn_queue else dt
         n_before = len(self.monsters)
         level_cleared, boss_spawned = self.level_rt.update(
