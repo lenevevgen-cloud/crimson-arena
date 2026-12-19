@@ -17,19 +17,19 @@ from __future__ import annotations
 import math
 import random
 import sys
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import pygame
 
 import skilltree
-from assets import generate_all_assets, level_tileset
+from assets import FLOOR_CLEAN_VARIANTS, FLOOR_VARIANTS, generate_all_assets, level_tileset
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import Monster, Pickup, burst_color, separate_monsters, roll_drops
 from shop import ShopState
 import leaderboard
 import music
-from particles import ParticleSystem
+from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 import player as player_module
 from player import DASH_CHARGES_MAX, Player
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
@@ -117,6 +117,27 @@ class TreeUpgrades(UpgradeManager):
         return super().regen_per_sec() + self.b["regen_add"]
 
 
+# Доля чистых вариантов пола при выборе по координатам (остальное — декоративные)
+FLOOR_CLEAN_CHANCE_PCT = 60
+
+
+def floor_variant_index(gx: int, gy: int, level_number: int) -> int:
+    """Вариант пола для клетки (gx, gy) уровня: детерминированный хеш, одинаковый от запуска к запуску.
+
+    Чистые варианты (0..2) выпадают примерно в 60% клеток, декоративные (3..7) — в 40%.
+    Не используем hash(): для строк он меняется между запусками, поэтому только целочисленная смесь.
+    """
+    h = ((gx * 0x9E3779B1) ^ (gy * 0x85EBCA77) ^ (level_number * 0xC2B2AE3D)) & 0xFFFFFFFF
+    h ^= h >> 16
+    h = (h * 0x7FEB352D) & 0xFFFFFFFF
+    h ^= h >> 15
+    h = (h * 0x846CA68B) & 0xFFFFFFFF
+    h ^= h >> 16
+    if h % 100 < FLOOR_CLEAN_CHANCE_PCT:
+        return (h >> 8) % FLOOR_CLEAN_VARIANTS
+    return FLOOR_CLEAN_VARIANTS + (h >> 8) % (FLOOR_VARIANTS - FLOOR_CLEAN_VARIANTS)
+
+
 class Game:
     """Главный класс игры, связывающий все модули."""
 
@@ -158,6 +179,10 @@ class Game:
         self.pending_record: Optional[Dict[str, int]] = None  # забег, ждущий записи в таблицу
         self.pending_victory = False     # чем закончится забег после записи
         self.hitstop_frames = 0          # оставшиеся кадры замирания мира после убийства
+        self.super_flash_timer = 0.0     # лёгкая вспышка экрана при активации супера
+        self.super_flash_dur = 0.25
+        self.super_flash_color = (255, 255, 255)
+        self.super_flash_alpha = 0
         # Боевой дрон
         self.drone_x = 0.0
         self.drone_y = 0.0
@@ -231,6 +256,7 @@ class Game:
         self.monsters.clear()
         self.player_bullets.clear()
         self.hitstop_frames = 0
+        self.super_flash_timer = 0.0
         self.enemy_bullets.clear()
         self.pickups.clear()
         self.particles.clear()
@@ -340,9 +366,18 @@ class Game:
                 self.particles.spawn_hit_number(m.x, m.y, int(damage))
                 if killed:
                     self._on_monster_killed(m)
-        self.particles.spawn_explosion(wx, wy, radius)
+        # Визуал активации: кольцо в цвете луча, пакет частиц, лёгкая вспышка, сильная тряска
+        self.particles.spawn_explosion(wx, wy, radius, SUPER_ORBITAL_COLOR)
+        self.particles.spawn_super_burst(wx, wy, SUPER_ORBITAL_COLOR, 44)
+        self._super_flash(SUPER_ORBITAL_COLOR, 85)
         self.particles.add_shake(16.0, 0.4)  # супер: сильная тряска
         self.sound.play("explosion")
+
+    def _super_flash(self, color: Tuple[int, int, int], alpha: int) -> None:
+        """Лёгкая вспышка экрана при активации супера (затухает за super_flash_dur)."""
+        self.super_flash_color = color
+        self.super_flash_alpha = alpha
+        self.super_flash_timer = self.super_flash_dur
 
     def _cast_slowmo(self) -> None:
         if self.player is None or not self.player.cast_slowmo():
@@ -350,6 +385,10 @@ class Game:
         self.particles.spawn_damage_text(
             self.player.x, self.player.y - 20, "ЗАМЕДЛЕНИЕ ВРЕМЕНИ", color=(150, 220, 255)
         )
+        # Визуал активации: пакет частиц вокруг игрока, лёгкая холодная вспышка, сильная тряска
+        self.particles.spawn_super_burst(self.player.x, self.player.y, SUPER_SLOWMO_COLOR, 36)
+        self._super_flash(SUPER_SLOWMO_COLOR, 60)
+        self.particles.add_shake(16.0, 0.35)  # супер: сильная тряска
         self.sound.play("level_up")
 
     def _on_monster_killed(self, m: Monster) -> None:
@@ -626,6 +665,7 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
+        self.super_flash_timer = max(0.0, self.super_flash_timer - dt)
         keys = pygame.key.get_pressed()
         mx, my = pygame.mouse.get_pos()
         mouse_world = (mx + self.cam_x, my + self.cam_y)
@@ -995,7 +1035,8 @@ class Game:
         end_row = min(len(self.floor_map), int((cy + SCREEN_H) // 64) + 2)
         for r in range(start_row, end_row):
             for c in range(start_col, end_col):
-                self.screen.blit(tiles[f"floor_{self.floor_map[r][c]}"], (int(c * 64 - cx), int(r * 64 - cy)))
+                variant = floor_variant_index(c, r, self.level_idx + 1)
+                self.screen.blit(tiles[f"floor_{variant}"], (int(c * 64 - cx), int(r * 64 - cy)))
 
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
@@ -1055,6 +1096,13 @@ class Game:
             b.draw(self.screen, cx, cy, bspr)
 
         self.particles.draw_particles(self.screen, cx, cy)
+
+        if self.super_flash_timer > 0.0 and self.state in (STATE_PLAYING, STATE_PAUSED):
+            k = self.super_flash_timer / self.super_flash_dur
+            flash = pygame.Surface((SCREEN_W, SCREEN_H))
+            flash.fill(self.super_flash_color)
+            flash.set_alpha(int(self.super_flash_alpha * k))
+            self.screen.blit(flash, (0, 0))
 
         if self.state == STATE_PLAYING:
             mx, my = mouse_pos
