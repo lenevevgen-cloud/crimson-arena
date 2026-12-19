@@ -29,7 +29,7 @@ MAX_DIFFICULTIES = 5       # верхняя граница расширяемо�
 STARS_SHOWN = 3            # сколько звёзд рисуется на карточке
 
 POINTS_PER_CLEAR = 2       # очки мастерства за прохождение уровня
-POINTS_PER_EXTRA_DIFF = 1  # +1 за каждую сложность выше I
+POINTS_PER_EXTRA_DIFF = 2  # +2 за каждую сложность выше I
 
 
 def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None) -> int:
@@ -174,7 +174,7 @@ class SaveManager:
         return min(STARS_SHOWN, self.max_cleared_difficulty(level_idx))
 
     def points_for_clear(self, diff_idx: int) -> int:
-        """2 очка за уровень + 1 за каждую сложность выше I."""
+        """2 очка за уровень + 2 за каждую сложность выше I."""
         return POINTS_PER_CLEAR + POINTS_PER_EXTRA_DIFF * max(0, diff_idx)
 
     def register_clear(self, level_idx: int, diff_idx: int, score: int = 0) -> Tuple[int, bool, bool]:
