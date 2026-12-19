@@ -14,9 +14,11 @@ from typing import Dict, Tuple
 import numpy as np
 import pygame
 
-from music import RESERVED_CHANNELS  # каналы 0..3 — музыка; эффекты их не трогают
+from music import RESERVED_CHANNELS, SAMPLE_RATE  # каналы 0..3 — музыка; эффекты их не трогают
 
-SR = 22050  # частота дискретизации — общая для музыки и звуков
+# Частота дискретизации — та же, что у микшера (music.pre_init). Иначе звуки играются вдвое быстрее:
+# на октаву выше и вдвое короче, чем задумано.
+SR = SAMPLE_RATE
 
 
 # ---------------------------------------------------------------------------
@@ -78,11 +80,16 @@ def _to_sound(sig: np.ndarray, gain: float = 0.6) -> pygame.mixer.Sound:
 # Конкретные эффекты
 # ---------------------------------------------------------------------------
 def _shot(gain: float, tone: float, noise_amt: float, decay: float, bright: float) -> np.ndarray:
-    n = int(SR * 0.28)
+    # Длина по затуханию: хвост доходит примерно до 1% пика. Раньше обрыв был фиксирован 0.28 с,
+    # и у длинных выстрелов (ракета, граната) звук обрывался на 20% амплитуды — слышный щелчок.
+    n = int(SR * min(0.5, max(0.18, decay * 5.0)))
     body = _sine(tone, n) * 0.7
     body += _sine(tone * 2.02, n) * 0.25
     nz = _lowpass(_noise(n), bright) * noise_amt
-    return (body + nz) * _env(n, 0.001, decay)
+    sig = (body + nz) * _env(n, 0.001, decay)
+    fade = int(SR * 0.015)  # 15 мс линейного спада в конце — без щелчка на обрыве
+    sig[-fade:] *= np.linspace(1.0, 0.0, fade)
+    return sig
 
 
 def _explosion(deep: bool = False) -> np.ndarray:
