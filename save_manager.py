@@ -10,6 +10,7 @@
   "best_score": n,                      # лучший счёт за один забег
   "player_name": "имя",                 # последнее введённое имя (до 12 символов), предзаполняет ввод
   "weapons_unlocked": ["laser", ...],   # открытое кампанией оружие (шаг 22); пистолет, автомат, дробовик — всегда
+  "last_class": "rifleman",             # последний выбранный класс персонажа (шаг 22 C)
   "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
 }
 
@@ -119,6 +120,7 @@ class SaveManager:
         self.player_name = ""                 # последнее введённое имя
         self.weapons_unlocked: set = set()    # открытое кампанией оружие (пистолет/автомат/дробовик — всегда)
         self.all_weapons_open = False         # переключатель «Всё оружие открыто» (settings)
+        self.last_class = "rifleman"          # последний выбранный класс (валидирует main.py)
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -178,6 +180,8 @@ class SaveManager:
         self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
         self.all_weapons_open = settings_raw.get("all_weapons_open") is True
+        lc = data.get("last_class")
+        self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
         # Согласованность: пройденный уровень открывает следующий
         for idx in self.cleared:
             self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
@@ -191,6 +195,7 @@ class SaveManager:
             "best_score": self.best_score,
             "player_name": self.player_name,
             "weapons_unlocked": sorted(self.weapons_unlocked),
+            "last_class": self.last_class,
             "settings": {
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
@@ -292,6 +297,11 @@ class SaveManager:
         """Запоминает громкости (0..1) и пишет progress.json. False — ошибка записи."""
         self.music_volume = _as_unit(music, DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(sound, DEFAULT_SOUND_VOLUME)
+        return self.save()
+
+    def set_last_class(self, cid: str) -> bool:
+        """Запоминает выбранный класс и пишет файл. False — ошибка записи."""
+        self.last_class = cid
         return self.save()
 
     def set_all_weapons_open(self, flag: bool) -> bool:

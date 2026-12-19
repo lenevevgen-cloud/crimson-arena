@@ -62,7 +62,16 @@ import leaderboard
 import music
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 import player as player_module
-from player import DASH_CHARGES_MAX, Player
+from player import (
+    BERSERK_KILL_HEAL,
+    BERSERK_KILL_RANGE,
+    BERSERK_WEAPON_COIN_MULT,
+    CHARACTER_CLASSES,
+    CLASS_ORDER,
+    DASH_CHARGES_MAX,
+    WEAPON_DROP_PRICE,
+    Player,
+)
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
 from upgrades import UpgradeDef, UpgradeManager
@@ -265,6 +274,8 @@ class Game:
         self.particles = ParticleSystem()
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
+        # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
+        self.run_class = self.save.last_class if self.save.last_class in CHARACTER_CLASSES else "rifleman"
         self.best = max(self._load_best(), self.save.best_score)
         # Громкость (ползунки 0..1 из progress.json); базовые уровни менеджеров сохраняют прежний баланс
         self._music_base = self.music.master
@@ -354,6 +365,7 @@ class Game:
         self.synergy_banner: Optional[Dict[str, object]] = None  # баннер синергии; новый забег без него
         start = LEVELS[self.run_level]
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
+        self.player.apply_class(self.run_class)  # статы класса до бонусов дерева
         self.player.upgrades = TreeUpgrades(self.tree_bonuses)
         self.player.max_hp += self.tree_bonuses["max_hp_add"]
         self.player.hp = self.player.max_hp
@@ -377,6 +389,7 @@ class Game:
         ah = self.level_rt.level_def.arena_h
         # Заряды рывка: базовые (с «Двойным рывком» из магазина) + бонус дерева
         base_charges = DASH_CHARGES_MAX if self.player.shop_rank("double_dash") > 0 else 1
+        base_charges = max(base_charges, self.player.base_dash_charges)  # Диверсант: 2 заряда с классом
         self.player.max_dash_charges = base_charges + int(round(self.tree_bonuses["dash_charges_add"]))
         self.player.reset_for_new_level(aw / 2, ah / 2)
         # Лечение в начале уровня: доля макс. HP из дерева (поверх восстановления reset_for_new_level)
@@ -428,7 +441,8 @@ class Game:
         """Монеты: бонус дерева (coin_mult) и награда сложности (reward_mult)."""
         if base <= 0:
             return 0
-        return max(1, int(round(base * self.tree_bonuses["coin_mult"] * self._diff().reward_mult)))
+        cls_mult = self.player.coin_mult if self.player is not None else 1.0  # Барабанщик: +25%
+        return max(1, int(round(base * self.tree_bonuses["coin_mult"] * self._diff().reward_mult * cls_mult)))
 
     def _spawn_minion(self, mtype: str, x: float, y: float) -> None:
         assert self.level_rt is not None
@@ -646,6 +660,13 @@ class Game:
             self.player.heal(2.0)
             self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
 
+        # Берсерк: убийство на близкой дистанции даёт +HP; стакается с вампиризмом (оба срабатывают)
+        if self.player.char_class == "berserker":
+            dist = math.hypot(m.x - self.player.x, m.y - self.player.y)
+            if dist < BERSERK_KILL_RANGE:
+                self.player.heal(BERSERK_KILL_HEAL)
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(255, 120, 90))
+
         harvest = self.player.shop_rank("blood_harvest") * 4.0
         if harvest > 0.0:
             self.player.heal(harvest)
@@ -676,10 +697,27 @@ class Game:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
 
     def _pick_up_weapon(self, wid: str) -> Optional[str]:
-        """Подбор выпавшего оружия. Закрытое в прогрессе не выдаётся: вернёт None, предмет пропадает."""
+        """Подбор выпавшего оружия. Закрытое в прогрессе не выдаётся: вернёт None, предмет пропадает.
+        Берсерк: вместо подбора оружие превращается в монеты — цена дропа × 5."""
         if not self.save.weapon_open(wid):
             return None
+        if self.player.char_class == "berserker":
+            value = BERSERK_WEAPON_COIN_MULT * WEAPON_DROP_PRICE.get(wid, 0)
+            self.player.coins += value
+            return f"Берсерк: +{value} монет"
         return self.player.pick_up_weapon(wid)
+
+    def _select_class(self, cid: str) -> None:
+        """Выбор класса на экране выбора уровня; запоминается в progress.json."""
+        if cid not in CHARACTER_CLASSES or cid == self.run_class:
+            return
+        self.run_class = cid
+        self.save.set_last_class(cid)
+        self.sound.play("pickup")
+
+    def _cycle_class(self, step: int) -> None:
+        idx = CLASS_ORDER.index(self.run_class) if self.run_class in CLASS_ORDER else 0
+        self._select_class(CLASS_ORDER[(idx + step) % len(CLASS_ORDER)])
 
     def _weapon_drop_pool(self) -> List[str]:
         """Оружие, которое может выпасть: только открытое в прогрессе (или всё, если переключатель включён)."""
@@ -961,8 +999,16 @@ class Game:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                     self._go_menu()
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_TAB, pygame.K_RIGHT):
+                    self._cycle_class(1)
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_LEFT:
+                    self._cycle_class(-1)
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.level_back_rect.collidepoint(mouse_pos):
                     self._go_menu()
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    cid = self.hud.class_card_at(ev.pos)
+                    if cid is not None:
+                        self._select_class(cid)
             elif self.state == STATE_SKILL_TREE:
                 # Покупка узлов выполняется внутри hud.draw_skill_tree (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -1464,7 +1510,7 @@ class Game:
     def draw(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
         if self.state == STATE_LEVEL_SELECT:
-            pick = self.hud.draw_level_select(self.screen, self.save, None)
+            pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class)
             pygame.display.flip()
             if pick is not None:
                 self.start_new_run(pick[0], pick[1])

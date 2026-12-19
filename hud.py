@@ -15,7 +15,7 @@ import rankfx
 import skilltree
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster
-from player import Player
+from player import CHARACTER_CLASSES, CLASS_ORDER, Player
 from upgrades import SYNERGIES_BY_UPGRADE, UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
 from weapons import WEAPON_ORDER, WEAPONS
@@ -35,8 +35,12 @@ SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
 
 # Выбор уровня: сетка карточек 5 x 2
 LEVEL_CARD_W = 226
-LEVEL_CARD_H = 250
-LEVEL_GRID_Y = 96
+LEVEL_CARD_H = 220
+LEVEL_GRID_Y = 176           # сетка уровней ниже строки классов (шаг 22 C)
+CLASS_ROW_Y = 98             # строка карточек классов над выбором уровня
+CLASS_CARD_W = 236
+CLASS_CARD_H = 66
+CLASS_CARD_GAP = 14
 LEVEL_GRID_COLS = 5
 ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
 
@@ -365,6 +369,7 @@ class HUD:
         self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.skill_node_rects: Dict[str, pygame.Rect] = {}
         self.level_card_rects: List[pygame.Rect] = []
+        self.class_card_rects: List[pygame.Rect] = []
         self.level_diff_rects: List[Tuple[pygame.Rect, int, int]] = []  # (кнопка, level_idx, diff_idx)
         self._skill_selected: Optional[str] = None
         self._click_state: Dict[str, Tuple[bool, int]] = {}
@@ -471,6 +476,12 @@ class HUD:
         if player.medkits > 0 or player.shield_charges > 0:
             cons = f"[H] аптечка: {player.medkits}    щит: {player.shield_charges}"
             surf.blit(self.font_xs.render(cons, True, (150, 235, 170)), (26, 102))
+
+        # Класс под левой панелью; у Берсерка — короткая заметка правила (шаг 22 C)
+        spec = CHARACTER_CLASSES.get(getattr(player, "char_class", "rifleman"), CHARACTER_CLASSES["rifleman"])
+        surf.blit(self.font_xs.render(f"КЛАСС: {spec.name}", True, (255, 215, 110)), (16, 128))
+        if spec.cid == "berserker":
+            surf.blit(self.font_xs.render(spec.rule, True, (255, 150, 120)), (16, 146))
 
         # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
         if combo_count >= COMBO_HUD_MIN_KILLS:
@@ -1434,6 +1445,13 @@ class HUD:
 
         self.level_card_rects = []
         self.level_diff_rects = []
+        n_cls = len(CLASS_ORDER)
+        cls_w = n_cls * CLASS_CARD_W + (n_cls - 1) * CLASS_CARD_GAP
+        cls_x0 = (self.w - cls_w) // 2
+        self.class_card_rects = [
+            pygame.Rect(cls_x0 + i * (CLASS_CARD_W + CLASS_CARD_GAP), CLASS_ROW_Y, CLASS_CARD_W, CLASS_CARD_H)
+            for i in range(n_cls)
+        ]
         for idx in range(len(LEVELS)):
             col, row = idx % LEVEL_GRID_COLS, idx // LEVEL_GRID_COLS
             card = pygame.Rect(
@@ -1446,6 +1464,34 @@ class HUD:
             for didx in range(n_diff):
                 btn = pygame.Rect(card.x + 12 + didx * (btn_w + btn_gap), card.y + 186, btn_w, 26)
                 self.level_diff_rects.append((btn, idx, didx))
+
+    def class_card_at(self, pos: Tuple[int, int]) -> Optional[str]:
+        """Класс под курсором (id) или None."""
+        self._build_level_layout()
+        for cid, rect in zip(CLASS_ORDER, self.class_card_rects):
+            if rect.collidepoint(pos):
+                return cid
+        return None
+
+    def _draw_class_row(self, surf: pygame.Surface, run_class: str, mouse: Tuple[int, int]) -> None:
+        """Строка карточек классов: выбранный — золотая рамка, наведённый — светлая. Текст — правило класса."""
+        hovered = self.class_card_at(mouse)
+        cx0 = self.class_card_rects[0].x
+        surf.blit(self.font_xs.render("КЛАСС  (Tab, стрелки или клик)", True, (170, 180, 200)), (cx0, CLASS_ROW_Y - 20))
+        for cid, rect in zip(CLASS_ORDER, self.class_card_rects):
+            spec = CHARACTER_CLASSES[cid]
+            selected = cid == run_class
+            hov = cid == hovered
+            bg = (44, 52, 72) if (selected or hov) else (28, 33, 46)
+            border = (255, 215, 85) if selected else ((150, 160, 182) if hov else (80, 92, 118))
+            pygame.draw.rect(surf, bg, rect, border_radius=10)
+            pygame.draw.rect(surf, border, rect, 2, border_radius=10)
+            name_col = (255, 215, 110) if selected else (240, 240, 245)
+            surf.blit(self.font_sm.render(spec.name, True, name_col), (rect.x + 12, rect.y + 6))
+            self._draw_wrapped_text(
+                surf, spec.rule, rect.x + 12, rect.y + 28, rect.w - 24, (170, 180, 200),
+                font=self.font_xs, line_h=15, max_lines=2,
+            )
 
     def _level_card_at(self, pos: Tuple[int, int]) -> Optional[int]:
         for idx, card in enumerate(self.level_card_rects):
@@ -1469,6 +1515,7 @@ class HUD:
         surf: pygame.Surface,
         save: "SaveManager",
         hover: Optional[Tuple[int, int]] = None,
+        run_class: str = "rifleman",
     ) -> Optional[Tuple[int, int]]:
         """
         Выбор уровня: карточки 1–10 с именем, звёздами и статусом, кнопки сложности.
@@ -1487,6 +1534,7 @@ class HUD:
             surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 72))
 
         self._build_level_layout()
+        self._draw_class_row(surf, run_class, mouse)
         clicked = self._level_pair_at(save, mouse) if self._poll_release("level_select") else None
         highlight = hover if hover is not None else self._level_pair_at(save, mouse)
         hovered_card = self._level_card_at(mouse)
