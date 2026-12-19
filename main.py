@@ -22,7 +22,7 @@ from typing import Dict, List, Optional
 import pygame
 
 import skilltree
-from assets import generate_all_assets
+from assets import generate_all_assets, level_tileset
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import Monster, Pickup, separate_monsters, roll_drops
@@ -882,7 +882,7 @@ class Game:
         cy = self.cam_y + shake_y
 
         self.screen.fill((22, 25, 32))
-        tiles = self.assets["tiles"]
+        tiles = level_tileset(self.assets, self.level_idx + 1)
         start_col = max(0, int(cx // 64))
         end_col = min(len(self.floor_map[0]), int((cx + SCREEN_W) // 64) + 2)
         start_row = max(0, int(cy // 64))
