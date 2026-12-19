@@ -18,6 +18,7 @@ from player import Player
 from upgrades import UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
 from weapons import WEAPON_ORDER, WEAPONS
+from save_manager import MAX_NAME_LEN
 
 if TYPE_CHECKING:
     from save_manager import SaveManager
@@ -725,18 +726,60 @@ class HUD:
         pygame.draw.circle(surf, (255, 210, 80), center, r)
         pygame.draw.circle(surf, (255, 240, 180), (center[0] - r // 3, center[1] - r // 3), max(1, r // 3))
 
+    def draw_name_entry(self, surf, name: str, record, mouse_pos) -> None:
+        """Экран ввода имени для попавшего в топ забега. Рисуется поверх замершей сцены."""
+        overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
+        overlay.fill((14, 10, 14, 215))
+        surf.blit(overlay, (0, 0))
+
+        t1 = self.font_xl.render("НОВЫЙ РЕКОРД!", True, (255, 215, 80))
+        surf.blit(t1, (self.w // 2 - t1.get_width() // 2, 165))
+        t2 = self.font_md.render("Введите имя для таблицы рекордов", True, (230, 230, 240))
+        surf.blit(t2, (self.w // 2 - t2.get_width() // 2, 245))
+        t3 = self.font_sm.render(
+            f"Счёт: {record.get('score', 0)}   |   Убито: {record.get('kills', 0)}   |   "
+            f"Уровень героя: {record.get('hero_level', 1)}",
+            True,
+            (195, 205, 220),
+        )
+        surf.blit(t3, (self.w // 2 - t3.get_width() // 2, 295))
+
+        box = pygame.Rect(0, 0, 560, 64)
+        box.center = (self.w // 2, 380)
+        pygame.draw.rect(surf, (24, 28, 40), box, border_radius=10)
+        pygame.draw.rect(surf, (235, 170, 90), box, 2, border_radius=10)
+        txt = self.font_lg.render(name, True, (250, 250, 255))
+        text_x = box.x + 18
+        surf.blit(txt, (text_x, box.centery - txt.get_height() // 2))
+        # мигающий курсор: полсекунды виден, полсекунды скрыт
+        if (pygame.time.get_ticks() // 500) % 2 == 0:
+            cx = text_x + txt.get_width() + 4
+            pygame.draw.rect(surf, (255, 215, 80), (cx, box.y + 12, 3, box.h - 24))
+
+        counter = self.font_xs.render(f"{len(name)} / {MAX_NAME_LEN}", True, (150, 160, 185))
+        surf.blit(counter, (box.right - counter.get_width(), box.bottom + 6))
+
+        hint = self.font_sm.render(
+            "Enter — сохранить   •   Backspace — стереть   •   Esc — без имени", True, (190, 200, 220)
+        )
+        surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 470))
+        rules = self.font_xs.render(
+            f"До {MAX_NAME_LEN} символов: русские и латинские буквы, цифры, пробел", True, (150, 160, 185)
+        )
+        surf.blit(rules, (self.w // 2 - rules.get_width() // 2, 500))
+
     def draw_records_screen(self, surf, entries, mouse_pos) -> None:
         """Таблица рекордов: топ-10 забегов."""
         surf.fill((18, 21, 28))
         title = self.font_lg.render("ТАБЛИЦА РЕКОРДОВ", True, (255, 215, 90))
         surf.blit(title, (self.w // 2 - title.get_width() // 2, 60))
 
-        panel = pygame.Rect((self.w - 760) // 2, 140, 760, 380)
+        panel = pygame.Rect((self.w - 840) // 2, 140, 840, 380)
         pygame.draw.rect(surf, (24, 28, 40), panel, border_radius=10)
         pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
 
-        headers = ["Место", "Счёт", "Убийства", "Герой ур.", "Уровень", "Дата"]
-        col_x = [panel.x + 24, panel.x + 130, panel.x + 260, panel.x + 410, panel.x + 540, panel.x + 620]
+        headers = ["Место", "Счёт", "Имя", "Убийства", "Герой ур.", "Уровень", "Дата"]
+        col_x = [panel.x + 24, panel.x + 100, panel.x + 190, panel.x + 390, panel.x + 500, panel.x + 610, panel.x + 700]
         for hx, label in zip(col_x, headers):
             surf.blit(self.font_sm.render(label, True, (235, 170, 90)), (hx, panel.y + 14))
 
@@ -750,10 +793,11 @@ class HUD:
                 pygame.draw.rect(surf, (30, 35, 50), (panel.x + 10, y - 6, panel.w - 20, 28), border_radius=4)
             surf.blit(self.font_sm.render(str(i + 1), True, (230, 230, 240)), (col_x[0], y))
             surf.blit(self.font_sm.render(str(e.score), True, (255, 215, 90)), (col_x[1], y))
-            surf.blit(self.font_sm.render(str(e.kills), True, (230, 230, 240)), (col_x[2], y))
-            surf.blit(self.font_sm.render(str(e.hero_level), True, (230, 230, 240)), (col_x[3], y))
-            surf.blit(self.font_sm.render(f"{e.reached_level}/5", True, (230, 230, 240)), (col_x[4], y))
-            surf.blit(self.font_xs.render(e.date, True, (150, 160, 185)), (col_x[5], y))
+            surf.blit(self.font_sm.render(e.name, True, (235, 240, 250)), (col_x[2], y))
+            surf.blit(self.font_sm.render(str(e.kills), True, (230, 230, 240)), (col_x[3], y))
+            surf.blit(self.font_sm.render(str(e.hero_level), True, (230, 230, 240)), (col_x[4], y))
+            surf.blit(self.font_sm.render(f"{e.reached_level}/5", True, (230, 230, 240)), (col_x[5], y))
+            surf.blit(self.font_xs.render(e.date, True, (150, 160, 185)), (col_x[6], y))
 
         self.menu_quit_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.menu_quit_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))

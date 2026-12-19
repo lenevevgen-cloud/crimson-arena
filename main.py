@@ -32,7 +32,7 @@ import music
 from particles import ParticleSystem
 import player as player_module
 from player import DASH_CHARGES_MAX, Player
-from save_manager import SaveManager
+from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
 from upgrades import UpgradeDef, UpgradeManager
 from weapons import Bullet, circle_hit, reflect_bullet, steer_homing
@@ -63,6 +63,7 @@ STATE_GAME_OVER = "GAME_OVER"
 STATE_VICTORY = "VICTORY"
 STATE_LEVEL_SELECT = "LEVEL_SELECT"
 STATE_SKILL_TREE = "SKILL_TREE"
+STATE_NAME_ENTRY = "NAME_ENTRY"  # ввод имени для таблицы рекордов
 _BASE_DASH_SPEED = player_module.DASH_SPEED
 
 
@@ -152,6 +153,9 @@ class Game:
         self.shop = ShopState()
         self.records_open = False
         self.entries: list = []          # топ для экрана смерти/победы
+        self.name_buf = ""               # имя, которое вводят на STATE_NAME_ENTRY
+        self.pending_record: Optional[Dict[str, int]] = None  # забег, ждущий записи в таблицу
+        self.pending_victory = False     # чем закончится забег после записи
         # Боевой дрон
         self.drone_x = 0.0
         self.drone_y = 0.0
@@ -441,6 +445,58 @@ class Game:
                 self.player.x, self.player.y - 40, f"+{CHEAT_COINS} монет (чит)", color=(255, 210, 80)
             )
 
+    def _finish_run(self, victory: bool, reached_level: int) -> None:
+        """Конец забега. Если счёт попадает в топ-10 — сначала экран ввода имени, иначе запись сразу."""
+        self._save_best()
+        self.pending_record = {
+            "score": self.player.score,
+            "kills": self.player.kills,
+            "hero_level": self.player.level,
+            "reached_level": reached_level,
+        }
+        self.pending_victory = victory
+        if leaderboard.qualifies(self.player.score, self.player.kills, self.player.level):
+            self.name_buf = self.save.player_name  # последнее имя предзаполнено
+            self.state = STATE_NAME_ENTRY
+            self.music.set_state("silence")
+        else:
+            self._commit_record(DEFAULT_PLAYER_NAME)
+
+    def _commit_record(self, name: str) -> None:
+        """Пишет забег в таблицу лидеров под именем и открывает экран результата."""
+        rec = self.pending_record or {}
+        leaderboard.add_entry(
+            score=rec.get("score", self.player.score),
+            kills=rec.get("kills", self.player.kills),
+            hero_level=rec.get("hero_level", self.player.level),
+            reached_level=rec.get("reached_level", self.level_idx + 1),
+            name=name,
+        )
+        self.entries = leaderboard.load_entries()
+        self.pending_record = None
+        if self.pending_victory:
+            self.state = STATE_VICTORY
+            self.music.play_victory()  # слои глохнут, звучит аккорд
+        else:
+            self.state = STATE_GAME_OVER
+            self.music.set_state("silence")  # экран результата — без музыки
+
+    def _handle_name_key(self, ev: pygame.event.Event) -> None:
+        """Клавиши экрана ввода имени: печать, Backspace, Enter — записать, Esc — записать «Без имени»."""
+        if ev.type != pygame.KEYDOWN:
+            return
+        if ev.key == pygame.K_ESCAPE:
+            self._commit_record(DEFAULT_PLAYER_NAME)  # сохранённое имя в прогрессе не меняем
+        elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.save.set_player_name(self.name_buf)
+            self._commit_record(sanitize_name(self.name_buf))
+        elif ev.key == pygame.K_BACKSPACE:
+            self.name_buf = self.name_buf[:-1]
+        elif not ev.mod & (pygame.KMOD_CTRL | pygame.KMOD_ALT | pygame.KMOD_META):
+            for ch in ev.unicode:
+                if is_name_char(ch) and len(self.name_buf) < MAX_NAME_LEN and (ch != " " or self.name_buf):
+                    self.name_buf += ch
+
     def _go_menu(self) -> None:
         """Переход в главное меню: возвращаем музыку меню (на экранах результата она заглушена)."""
         self.state = STATE_MENU
@@ -458,6 +514,9 @@ class Game:
                 continue
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_1 and ev.mod & pygame.KMOD_ALT:
                 self._cheat_alt1()  # Alt+1: чит, в любом состоянии
+                continue
+            if self.state == STATE_NAME_ENTRY:
+                self._handle_name_key(ev)  # клавиши ввода имени, Esc/Enter не уходят в другие экраны
                 continue
             if self.state == STATE_MENU:
                 if self.records_open:
@@ -843,16 +902,7 @@ class Game:
         self.particles.update(dt)
 
         if self.player.hp <= 0.0:
-            self._save_best()
-            leaderboard.add_entry(
-                score=self.player.score,
-                kills=self.player.kills,
-                hero_level=self.player.level,
-                reached_level=self.level_idx + 1,
-            )
-            self.entries = leaderboard.load_entries()
-            self.state = STATE_GAME_OVER
-            self.music.set_state("silence")  # экран результата — без музыки
+            self._finish_run(victory=False, reached_level=self.level_idx + 1)
             return
 
         if level_cleared:
@@ -885,16 +935,7 @@ class Game:
         if level_cleared:
             self.save.register_clear(self.level_idx, self.diff_idx, self.player.score)
             if self.level_idx + 1 >= len(LEVELS):
-                self._save_best()
-                leaderboard.add_entry(
-                    score=self.player.score,
-                    kills=self.player.kills,
-                    hero_level=self.player.level,
-                    reached_level=len(LEVELS),
-                )
-                self.entries = leaderboard.load_entries()
-                self.state = STATE_VICTORY
-                self.music.play_victory()  # слои глохнут, звучит аккорд
+                self._finish_run(victory=True, reached_level=len(LEVELS))
             else:
                 self.shop.open_for(self.player, self.player.coins)
                 self.state = STATE_LEVEL_CLEAR
@@ -1024,6 +1065,8 @@ class Game:
             self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries)
         elif self.state == STATE_VICTORY:
             self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries)
+        elif self.state == STATE_NAME_ENTRY:
+            self.hud.draw_name_entry(self.screen, self.name_buf, self.pending_record or {}, mouse_pos)
 
         pygame.display.flip()
 

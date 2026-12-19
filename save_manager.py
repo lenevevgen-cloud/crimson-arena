@@ -7,7 +7,8 @@
   "cleared": {"level_idx": max_diff},   # level_idx — 0-based, max_diff — 1..5
   "skill_points": n,                    # неизрасходованные очки мастерства
   "skill_tree": {"uid": rank},          # ранги узлов постоянного дерева умений
-  "best_score": n                       # лучший счёт за один забег
+  "best_score": n,                      # лучший счёт за один забег
+  "player_name": "имя"                  # последнее введённое имя (до 12 символов), предзаполняет ввод
 }
 
 Отсутствующий или битый файл переживается так же, как BEST_FILE в main.py:
@@ -30,6 +31,8 @@ STARS_SHOWN = 3            # сколько звёзд рисуется на к�
 
 POINTS_PER_CLEAR = 2       # очки мастерства за прохождение уровня
 POINTS_PER_EXTRA_DIFF = 2  # +2 за каждую сложность выше I
+DEFAULT_PLAYER_NAME = "Без имени"  # имя записи, если ввод пропущен (Esc)
+MAX_NAME_LEN = 12                   # максимум символов в имени игрока
 
 
 def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None) -> int:
@@ -46,6 +49,28 @@ def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None)
     return result
 
 
+def is_name_char(ch: str) -> bool:
+    """Допустимые символы имени: русские и латинские буквы, цифры, пробел."""
+    if len(ch) != 1:
+        return False
+    o = ord(ch)
+    return (
+        ch == " " or 48 <= o <= 57 or 65 <= o <= 90 or 97 <= o <= 122
+        or 0x410 <= o <= 0x44F or o in (0x401, 0x451)
+    )
+
+
+def clean_name(raw: str) -> str:
+    """Оставляет допустимые символы, обрезает до MAX_NAME_LEN, убирает крайние пробелы. Может вернуть ''."""
+    filtered = "".join(ch for ch in raw if is_name_char(ch))
+    return filtered.strip()[:MAX_NAME_LEN].strip()
+
+
+def sanitize_name(raw: str) -> str:
+    """Имя для записи в таблице лидеров: очищенное имя или DEFAULT_PLAYER_NAME."""
+    return clean_name(raw) or DEFAULT_PLAYER_NAME
+
+
 def _default_data() -> Dict[str, object]:
     return {
         "unlocked_levels": 1,
@@ -53,6 +78,7 @@ def _default_data() -> Dict[str, object]:
         "skill_points": 0,
         "skill_tree": {},
         "best_score": 0,
+        "player_name": "",
     }
 
 
@@ -67,6 +93,7 @@ class SaveManager:
         self.skill_points = 0
         self.skill_tree: Dict[str, int] = {}   # uid -> ранг
         self.best_score = 0
+        self.player_name = ""                 # последнее введённое имя
         self.load()
 
     # ------------------------------------------------------------------
@@ -105,6 +132,8 @@ class SaveManager:
                 if isinstance(uid, str) and r > 0:
                     self.skill_tree[uid] = r
         self.best_score = _as_int(data.get("best_score"), 0, 0)
+        raw_name = data.get("player_name")
+        self.player_name = clean_name(raw_name) if isinstance(raw_name, str) else ""
         # Согласованность: пройденный уровень открывает следующий
         for idx in self.cleared:
             self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
@@ -116,6 +145,7 @@ class SaveManager:
             "skill_points": self.skill_points,
             "skill_tree": dict(sorted(self.skill_tree.items())),
             "best_score": self.best_score,
+            "player_name": self.player_name,
         }
 
     def save(self) -> bool:
@@ -203,6 +233,11 @@ class SaveManager:
     def unlock_all_levels(self) -> bool:
         """Чит Alt+1: открывает все уровни и пишет progress.json через save(). False — ошибка записи."""
         self.unlocked_levels = self.total_levels
+        return self.save()
+
+    def set_player_name(self, name: str) -> bool:
+        """Запоминает последнее имя игрока и пишет progress.json. False — ошибка записи."""
+        self.player_name = clean_name(name)
         return self.save()
 
     def update_best_score(self, score: int) -> bool:
