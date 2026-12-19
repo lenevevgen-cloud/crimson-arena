@@ -1637,6 +1637,11 @@ def acid_puddle_surface(radius: int) -> pygame.Surface:
     return _puddle_surface("acid", radius)
 
 
+def toxic_puddle_surface(radius: int) -> pygame.Surface:
+    """Токсичная лужа Отравителя: тёмная болотная, отдельный вид от кислотной лужи оружия."""
+    return _puddle_surface("toxic", radius)
+
+
 def _puddle_surface(kind: str, radius: int) -> pygame.Surface:
     key = (kind, radius)
     cached = _PUDDLE_CACHE.get(key)
@@ -1646,9 +1651,15 @@ def _puddle_surface(kind: str, radius: int) -> pygame.Surface:
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
     if kind == "acid":
-        pygame.draw.circle(surf, (60, 150, 60, 120), (c, c), radius)
-        pygame.draw.circle(surf, (120, 230, 80, 165), (c, c), int(radius * 0.7))
-        pygame.draw.circle(surf, (225, 255, 150, 195), (c, c), int(radius * 0.36))
+        # кислотная лужа игрока (плеватель): яркий жёлто-зелёный
+        pygame.draw.circle(surf, (150, 210, 20, 130), (c, c), radius)
+        pygame.draw.circle(surf, (205, 255, 40, 175), (c, c), int(radius * 0.7))
+        pygame.draw.circle(surf, (250, 255, 170, 205), (c, c), int(radius * 0.36))
+    elif kind == "toxic":
+        # токсичная лужа Отравителя: тёмная болотная, читается отдельно от кислоты
+        pygame.draw.circle(surf, (20, 30, 18, 150), (c, c), radius)
+        pygame.draw.circle(surf, (45, 62, 34, 185), (c, c), int(radius * 0.7))
+        pygame.draw.circle(surf, (78, 96, 52, 200), (c, c), int(radius * 0.36))
     else:
         pygame.draw.circle(surf, (210, 70, 20, 120), (c, c), radius)
         pygame.draw.circle(surf, (255, 140, 40, 170), (c, c), int(radius * 0.7))

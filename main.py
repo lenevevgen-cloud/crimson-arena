@@ -28,6 +28,7 @@ from assets import (
     FLOOR_VARIANTS,
     acid_puddle_surface,
     fire_puddle_surface,
+    toxic_puddle_surface,
     generate_all_assets,
     level_tileset,
 )
@@ -64,7 +65,7 @@ import player as player_module
 from player import DASH_CHARGES_MAX, Player
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
-from upgrades import UPGRADE_POOL, UpgradeDef, UpgradeManager
+from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
     ACID_PUDDLE_DAMAGE,
     ACID_PUDDLE_MAX,
@@ -162,6 +163,7 @@ STATE_PAUSED = "PAUSED"
 STATE_UPGRADE = "UPGRADE"
 
 REROLLS_PER_RUN = 1   # клавиша R на экране улучшений: один переброс за забег
+SYNERGY_BANNER_S = 2.0  # баннер «СИНЕРГИЯ: …» в HUD, не мешает игре
 UPGRADE_CHOICES = 3
 STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
 STATE_GAME_OVER = "GAME_OVER"
@@ -286,6 +288,7 @@ class Game:
         self.pickups: List[Pickup] = []
         self.upgrade_choices: List[UpgradeDef] = []
         self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
+        self.synergy_banner: Optional[Dict[str, object]] = None
         self.cam_x = 0.0
         self.cam_y = 0.0
         self.floor_map: List[List[int]] = []
@@ -347,6 +350,7 @@ class Game:
         # Бонусы дерева фиксируются на весь забег: дерево меняется только на своём экране
         self.tree_bonuses = skilltree.compute_bonuses(self.save)
         self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
+        self.synergy_banner: Optional[Dict[str, object]] = None  # баннер синергии; новый забег без него
         start = LEVELS[self.run_level]
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
         self.player.upgrades = TreeUpgrades(self.tree_bonuses)
@@ -583,7 +587,13 @@ class Game:
             return
         for pud in self.puddles:
             radius = int(pud["r"])
-            surf = acid_puddle_surface(radius) if pud["kind"] == "acid" else fire_puddle_surface(radius)
+            kind = pud["kind"]
+            if kind == "acid":
+                surf = acid_puddle_surface(radius)
+            elif kind == "toxic":
+                surf = toxic_puddle_surface(radius)
+            else:
+                surf = fire_puddle_surface(radius)
             fade = min(1.0, float(pud["t"]) / 0.6)
             pulse = 0.85 + 0.15 * math.sin(float(pud["t"]) * 9.0)
             surf.set_alpha(int(255 * fade * pulse))
@@ -595,7 +605,7 @@ class Game:
 
     def _spawn_toxic_puddle(self, x: float, y: float) -> None:
         """Кислотная лужа Отравителя: вред игроку, живёт TOXIC_PUDDLE_S секунд."""
-        self.add_puddle(x, y, "acid", "player", TOXIC_PUDDLE_S, TOXIC_PUDDLE_R, TOXIC_PUDDLE_DAMAGE, TOXIC_PUDDLE_TICK)
+        self.add_puddle(x, y, "toxic", "player", TOXIC_PUDDLE_S, TOXIC_PUDDLE_R, TOXIC_PUDDLE_DAMAGE, TOXIC_PUDDLE_TICK)
 
     def _spawn_acid_puddle(self, x: float, y: float, owner: str) -> None:
         """Кислотная лужа плевателя: бьёт монстров в радиусе, не больше ACID_PUDDLE_MAX от оружия."""
@@ -629,7 +639,8 @@ class Game:
             self.sound.play("elite_die")
             self.particles.add_shake(6.0, 0.22)
 
-        vamp = self.player.upgrades.vampirism_chance()
+        hp_ratio = self.player.hp / max(1.0, self.player.max_hp)
+        vamp = self.player.upgrades.vampirism_chance(hp_ratio)
         if vamp > 0.0 and random.random() < vamp:
             self.player.heal(2.0)
             self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
@@ -666,7 +677,7 @@ class Game:
     def _reroll_available(self) -> List[UpgradeDef]:
         """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
         assert self.player is not None
-        return [u for u in UPGRADE_POOL if self.player.upgrades.get_level(u.uid) < u.max_level]
+        return self.player.upgrades.available()
 
     def _can_reroll(self) -> bool:
         """Переброс доступен, если он не потрачен и вариантов хватает на три карточки."""
@@ -697,15 +708,55 @@ class Game:
         assert self.player is not None
         if 0 <= index < len(self.upgrade_choices):
             chosen = self.upgrade_choices[index]
+            if self.player.upgrades.is_banished(chosen.uid):
+                return  # исключённая карточка перечёркнута и не выбирается
             self.player.apply_upgrade(chosen.uid)
-            self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
-            if self.player.pending_level_ups > 0:
-                self.upgrade_choices = self.player.upgrades.get_choices(3)
-                if not self.upgrade_choices:
-                    self.player.pending_level_ups = 0
-                    self.state = STATE_PLAYING
-            else:
+            self._announce_synergies()
+            self._finish_choice()
+
+    def _announce_synergies(self) -> None:
+        """Забирает новые синергии у менеджера: баннер на 2 с и короткий стингер (один раз на синергию)."""
+        assert self.player is not None
+        while self.player.upgrades.new_synergies:
+            syn = self.player.upgrades.new_synergies.pop(0)
+            self.synergy_banner = {"name": syn.name, "effect": syn.effect, "t": SYNERGY_BANNER_S}
+            self.sound.play("combo_milestone", 0.8)
+
+    def _banish_hovered(self, mouse_pos: Tuple[int, int]) -> None:
+        """X: исключает карточку под курсором до конца забега. Уровень не тратится; одно исключение за забег."""
+        if self.player is None or self.state != STATE_UPGRADE:
+            return
+        idx = next((i for i, r in enumerate(self.hud.upgrade_rects) if r.collidepoint(mouse_pos)), None)
+        if idx is None or idx >= len(self.upgrade_choices):
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "Наведите на карточку", color=(200, 200, 210))
+            return
+        uid = self.upgrade_choices[idx].uid
+        if self.player.upgrades.is_banished(uid):
+            return
+        if self.player.upgrades.banish(uid):
+            self.sound.play("pickup")
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "ИСКЛЮЧЕНО", color=(230, 110, 110))
+        else:
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "Исключение уже использовано", color=(200, 200, 210))
+
+    def _finish_choice(self) -> None:
+        """После выбора или пропуска: следующий уровень из очереди или возврат в бой."""
+        assert self.player is not None
+        self.player.pending_level_ups = max(0, self.player.pending_level_ups - 1)
+        if self.player.pending_level_ups > 0:
+            self.upgrade_choices = self.player.upgrades.get_choices(3)
+            if not self.upgrade_choices:
+                self.player.pending_level_ups = 0
                 self.state = STATE_PLAYING
+        else:
+            self.state = STATE_PLAYING
+
+    def _skip_upgrades(self) -> None:
+        """Tab: отклонить все три варианта. Уровень уже засчитан, улучшение не выдаётся."""
+        if self.player is None or self.state != STATE_UPGRADE:
+            return
+        self.particles.spawn_damage_text(self.player.x, self.player.y - 40, "ПРОПУСК", color=(180, 190, 210))
+        self._finish_choice()
 
     # ------------------------------------------------------------------
     def toggle_fullscreen(self) -> None:
@@ -978,6 +1029,10 @@ class Game:
                         self._select_upgrade(2)
                     elif ev.key == pygame.K_r:
                         self._reroll_upgrades()
+                    elif ev.key == pygame.K_TAB:
+                        self._skip_upgrades()
+                    elif ev.key == pygame.K_x:
+                        self._banish_hovered(mouse_pos)
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     for idx, rect in enumerate(self.hud.upgrade_rects):
                         if rect.collidepoint(mouse_pos):
@@ -1015,6 +1070,10 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
+        if self.synergy_banner is not None:
+            self.synergy_banner["t"] = float(self.synergy_banner["t"]) - dt
+            if float(self.synergy_banner["t"]) <= 0.0:
+                self.synergy_banner = None
         self.super_flash_timer = max(0.0, self.super_flash_timer - dt)
         self.combo.update(dt)
         self.ice_slow_timer = max(0.0, self.ice_slow_timer - dt)
@@ -1512,12 +1571,19 @@ class Game:
             combo_flash=self.combo.flash_ratio,
         )
 
+        if self.synergy_banner is not None and self.state == STATE_PLAYING:
+            self.hud.draw_synergy_banner(
+                self.screen, str(self.synergy_banner["name"]), str(self.synergy_banner["effect"]),
+                float(self.synergy_banner["t"]),
+            )
+
         if self.state == STATE_PAUSED:
             self.hud.draw_pause(self.screen)
         elif self.state == STATE_UPGRADE:
             self.hud.draw_upgrade_screen(
                 self.screen, self.upgrade_choices, self.player, self.assets["icons"], mouse_pos,
                 rerolls_left=self.rerolls_left, reroll_enabled=self._can_reroll(),
+                banish_left=self.player.upgrades.banish_left,
             )
         elif self.state == STATE_LEVEL_CLEAR:
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, List, Set
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,39 @@ UPGRADE_POOL: List[UpgradeDef] = [
 
 UPGRADE_MAP: Dict[str, UpgradeDef] = {u.uid: u for u in UPGRADE_POOL}
 
+# Исключение улучшения (X): на весь забег, не расширяется; тратит только исключение, не уровень
+BANISH_PER_RUN = 1
+
+
+@dataclass(frozen=True)
+class SynergyDef:
+    """Пара улучшений: при наличии обоих активируется третье качество (один раз на забег)."""
+    uid: str
+    name: str
+    a: str
+    b: str
+    effect: str  # короткое описание для баннера
+
+
+# Синергии из существующих улучшений пула. Эффекты умеренные (не x2), см. геттеры ниже.
+SYNERGY_POOL: List[SynergyDef] = [
+    SynergyDef("blood_math", "Кровавый расчёт", "vampirism", "berserk",
+               "вампиризм срабатывает всегда, пока HP ниже 50%"),
+    SynergyDef("sharp_eye", "Точный выстрел", "accuracy", "crit",
+               "+8% к шансу крита"),
+    SynergyDef("tough_camp", "Крепкий тыл", "regen", "armor",
+               "регенерация +1 HP в секунду"),
+    SynergyDef("loot_hunt", "Охота за добычей", "magnet", "luck",
+               "+20% к шансу выпадения дропа"),
+    SynergyDef("wind", "Ветер", "move_speed", "dash_cd",
+               "перезарядка рывка -15% сверх улучшения"),
+]
+SYNERGY_MAP: Dict[str, SynergyDef] = {s.uid: s for s in SYNERGY_POOL}
+SYNERGIES_BY_UPGRADE: Dict[str, List[SynergyDef]] = {}
+for _s in SYNERGY_POOL:
+    SYNERGIES_BY_UPGRADE.setdefault(_s.a, []).append(_s)
+    SYNERGIES_BY_UPGRADE.setdefault(_s.b, []).append(_s)
+
 # --- Совместимость со сборкой арены: словарь и порядок по uid ---
 UPGRADES: Dict[str, UpgradeDef] = UPGRADE_MAP
 UPGRADE_ORDER: List[str] = [u.uid for u in UPGRADE_POOL]
@@ -56,6 +89,10 @@ class UpgradeManager:
 
     def __init__(self) -> None:
         self.levels: Dict[str, int] = {}
+        self.banished: Set[str] = set()  # исключённые на этот забег (X)
+        self.banish_left: int = BANISH_PER_RUN
+        self.synergies: Set[str] = set()  # активированные синергии забега (uid из SYNERGY_POOL)
+        self.new_synergies: List[SynergyDef] = []  # только что активированные, баннер забирает и очищает
 
     def get_level(self, uid: str) -> int:
         return self.levels.get(uid, 0)
@@ -65,10 +102,35 @@ class UpgradeManager:
         cur = self.get_level(uid)
         if cur < u.max_level:
             self.levels[uid] = cur + 1
+        # синергии: при наличии обоих предметов активируются один раз на забег
+        for syn in SYNERGIES_BY_UPGRADE.get(uid, []):
+            if syn.uid in self.synergies:
+                continue
+            if self.get_level(syn.a) > 0 and self.get_level(syn.b) > 0:
+                self.synergies.add(syn.uid)
+                self.new_synergies.append(syn)
+
+    def has_synergy(self, uid: str) -> bool:
+        return uid in self.synergies
 
     # Совместимость со сборкой арены
     def add_level(self, uid: str) -> None:
         self.apply(uid)
+
+    def is_banished(self, uid: str) -> bool:
+        return uid in self.banished
+
+    def banish(self, uid: str) -> bool:
+        """Исключает улучшение из пула до конца забега. Возвращает True, если исключение потрачено."""
+        if self.banish_left <= 0 or uid in self.banished or uid not in UPGRADE_MAP:
+            return False
+        self.banished.add(uid)
+        self.banish_left -= 1
+        return True
+
+    def available(self) -> List[UpgradeDef]:
+        """Улучшения, которые можно предложить: ниже максимума и не исключены."""
+        return [u for u in UPGRADE_POOL if self.get_level(u.uid) < u.max_level and u.uid not in self.banished]
 
     def is_maxed(self, uid: str) -> bool:
         u = UPGRADE_MAP.get(uid)
@@ -79,7 +141,7 @@ class UpgradeManager:
 
     def get_choices(self, count: int = 3) -> List[UpgradeDef]:
         """Возвращает случайные ещё не замакшенные улучшения."""
-        available = [u for u in UPGRADE_POOL if self.get_level(u.uid) < u.max_level]
+        available = self.available()
         if not available:
             return []
         random.shuffle(available)
@@ -110,24 +172,30 @@ class UpgradeManager:
         return 1.0 + 0.20 * self.get_level("xp_bonus")
 
     def regen_per_sec(self) -> float:
-        return 1.5 * self.get_level("regen")
+        bonus = 1.0 if self.has_synergy("tough_camp") else 0.0  # «Крепкий тыл»
+        return 1.5 * self.get_level("regen") + bonus
 
     def explosion_mult(self) -> float:
         return 1.0 + 0.25 * self.get_level("explosion")
 
     def crit_chance(self) -> float:
-        return min(0.75, 0.12 * self.get_level("crit"))
+        bonus = 0.08 if self.has_synergy("sharp_eye") else 0.0  # «Точный выстрел»
+        return min(0.75, 0.12 * self.get_level("crit") + bonus)
 
     def extra_projectiles(self) -> int:
         return self.get_level("multishot")
 
     def dash_cd_mult(self) -> float:
-        return max(0.35, 1.0 - 0.20 * self.get_level("dash_cd"))
+        mult = 0.85 if self.has_synergy("wind") else 1.0  # «Ветер»
+        return max(0.35, (1.0 - 0.20 * self.get_level("dash_cd")) * mult)
 
     def damage_taken_mult(self) -> float:
         return max(0.45, 1.0 - 0.10 * self.get_level("armor"))
 
-    def vampirism_chance(self) -> float:
+    def vampirism_chance(self, hp_ratio: float = 1.0) -> float:
+        # «Кровавый расчёт»: ниже 50% HP вампиризм срабатывает всегда
+        if self.has_synergy("blood_math") and hp_ratio < 0.5:
+            return 1.0
         return 0.12 * self.get_level("vampirism")
 
     def extra_pierce(self) -> int:
@@ -143,7 +211,8 @@ class UpgradeManager:
         return 1.0 + 0.30 * self.get_level("knockback")
 
     def drop_luck_mult(self) -> float:
-        return 1.0 + 0.25 * self.get_level("luck")
+        bonus = 0.20 if self.has_synergy("loot_hunt") else 0.0  # «Охота за добычей»
+        return 1.0 + 0.25 * self.get_level("luck") + bonus
 
     # --- Совместимость со сборкой арены: старые имена геттеров ---
     def ammo_pack_mult(self) -> float:
