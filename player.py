@@ -16,6 +16,8 @@ from typing import Dict, List, Optional, Tuple
 
 import pygame
 
+from dataclasses import dataclass
+
 from upgrades import UpgradeState
 from weapons import WEAPONS, WEAPON_ORDER, Bullet, make_bullet, spread_angle
 
@@ -33,6 +35,56 @@ TITAN_HP_PER_RANK = 50.0
 MEDKIT_HEAL_FRAC = 0.40                          # «Аптечка» из магазина: доля макс. HP
 PAIN_FURY_S = 4.0                                 # «Ярость боли»: бафф скорострельности после ранения, секунд
 DASH_CHARGES_MAX = 2
+BASE_MAX_HP = 100.0
+
+# --- Классы персонажей (шаг 22 C) ---
+# Выбор на экране выбора уровня; последний выбор хранится в progress.json (last_class).
+CLASS_ORDER = ("rifleman", "saboteur", "drummer", "berserker")
+BERSERK_KILL_RANGE = 120.0      # убийство ближе этого расстояния (px) даёт Берсерку +HP
+BERSERK_KILL_HEAL = 2.0
+BERSERK_WEAPON_COIN_MULT = 5    # подобранное оружие Берсерка -> монеты: цена дропа × 5
+# Цена дропа оружия в монетах (новое число шага 22: в проекте раньше цены дропа не было).
+WEAPON_DROP_PRICE: Dict[str, int] = {
+    "shotgun": 4, "smg": 4, "laser": 6, "grenade": 6, "minigun": 8,
+    "plasma": 8, "missile": 10, "cryo": 8, "acid": 8,
+}
+
+
+@dataclass(frozen=True)
+class CharacterClass:
+    """Класс персонажа: стартовые статы и правила на весь забег."""
+
+    cid: str
+    name: str
+    weapon: str               # стартовое оружие (пистолет есть всегда)
+    rule: str                 # короткая заметка для карточки и HUD
+    max_hp_mult: float = 1.0
+    speed_mult: float = 1.0
+    dash_charges: int = 1
+    drone: bool = False       # дрон с рождения: ранг 1 без траты монет магазина
+    coin_mult: float = 1.0
+
+
+CHARACTER_CLASSES: Dict[str, CharacterClass] = {
+    "rifleman": CharacterClass(
+        "rifleman", "Рядовой", "pistol",
+        rule="Пистолет, базовые статы, 1 рывок",
+    ),
+    "saboteur": CharacterClass(
+        "saboteur", "Диверсант", "smg",
+        rule="Автомат, 2 рывка, HP −25%, скорость +10%",
+        max_hp_mult=0.75, speed_mult=1.10, dash_charges=2,
+    ),
+    "drummer": CharacterClass(
+        "drummer", "Барабанщик", "pistol",
+        rule="Дрон с начала забега, скорость −15%, монеты +25%",
+        speed_mult=0.85, drone=True, coin_mult=1.25,
+    ),
+    "berserker": CharacterClass(
+        "berserker", "Берсерк", "shotgun",
+        rule="Убийство ближе 120 px: +2 HP. Оружие в монеты ×5",
+    ),
+}
 ORBITAL_COOLDOWN = 30.0
 TIME_DILATION_COOLDOWN = 20.0
 SLOWMO_DURATION = 3.0
@@ -66,8 +118,12 @@ class Player:
         self.upgrades = UpgradeState()
 
         # --- здоровье / прогресс ---
-        self.max_hp = 100.0
+        self.max_hp = BASE_MAX_HP
         self.hp = self.max_hp
+        self.char_class = "rifleman"   # класс на этот забег; применяется apply_class
+        self.speed_mult = 1.0          # множитель шага (класс)
+        self.coin_mult = 1.0           # множитель монет из боя (класс)
+        self.base_dash_charges = 1     # заряды рывка по классу (до магазина и дерева)
         self.level = 1
         self.xp = 0
         self.xp_to_next = 60
@@ -198,6 +254,27 @@ class Player:
     def heal(self, amount: float) -> None:
         self.hp = min(self.max_hp, self.hp + amount)
 
+    def apply_class(self, cid: str) -> None:
+        """Ставит статы класса на начало забега. Вызывать сразу после создания игрока, до бонусов дерева."""
+        spec = CHARACTER_CLASSES.get(cid, CHARACTER_CLASSES["rifleman"])
+        self.char_class = spec.cid
+        self.max_hp = BASE_MAX_HP * spec.max_hp_mult
+        self.hp = self.max_hp
+        self.speed_mult = spec.speed_mult
+        self.coin_mult = spec.coin_mult
+        self.base_dash_charges = spec.dash_charges
+        self.max_dash_charges = spec.dash_charges
+        self.dash_charges = spec.dash_charges
+        if spec.drone:
+            # дрон магазина, ранг 1 бесплатно; дальнейшие ранги — за монеты магазина
+            self.shop_ranks["combat_drone"] = max(1, self.shop_rank("combat_drone"))
+        if spec.weapon not in self.owned_weapons:
+            self.owned_weapons.append(spec.weapon)
+        self.current_weapon = spec.weapon
+
+    def class_spec(self) -> CharacterClass:
+        return CHARACTER_CLASSES.get(self.char_class, CHARACTER_CLASSES["rifleman"])
+
     def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0) -> bool:
         """Наносит урон игроку. Возвращает True, если урон прошёл."""
         if self.invuln_timer > 0.0:
@@ -319,7 +396,7 @@ class Player:
         else:
             length = math.hypot(dx, dy)
             if length > 0.0:
-                spd = BASE_SPEED * self.upgrades.move_speed_mult()
+                spd = BASE_SPEED * self.upgrades.move_speed_mult() * self.speed_mult
                 vx = (dx / length) * spd
                 vy = (dy / length) * spd
                 self.moving = True

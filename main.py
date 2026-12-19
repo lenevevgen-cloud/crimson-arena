@@ -62,7 +62,16 @@ import leaderboard
 import music
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 import player as player_module
-from player import DASH_CHARGES_MAX, Player
+from player import (
+    BERSERK_KILL_HEAL,
+    BERSERK_KILL_RANGE,
+    BERSERK_WEAPON_COIN_MULT,
+    CHARACTER_CLASSES,
+    CLASS_ORDER,
+    DASH_CHARGES_MAX,
+    WEAPON_DROP_PRICE,
+    Player,
+)
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
 from sound import SoundManager
 from upgrades import UpgradeDef, UpgradeManager
@@ -72,6 +81,7 @@ from weapons import (
     ACID_PUDDLE_R,
     ACID_PUDDLE_S,
     ACID_PUDDLE_TICK,
+    WEAPON_DROP_POOL,
     Bullet,
     circle_hit,
     reflect_bullet,
@@ -264,6 +274,8 @@ class Game:
         self.particles = ParticleSystem()
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
+        # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
+        self.run_class = self._usable_class(self.save.last_class)
         self.best = max(self._load_best(), self.save.best_score)
         # Громкость (ползунки 0..1 из progress.json); базовые уровни менеджеров сохраняют прежний баланс
         self._music_base = self.music.master
@@ -352,7 +364,9 @@ class Game:
         self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
         self.synergy_banner: Optional[Dict[str, object]] = None  # баннер синергии; новый забег без него
         start = LEVELS[self.run_level]
+        self.run_class = self._usable_class(self.run_class)  # закрытый класс не берётся в забег
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
+        self.player.apply_class(self.run_class)  # статы класса до бонусов дерева
         self.player.upgrades = TreeUpgrades(self.tree_bonuses)
         self.player.max_hp += self.tree_bonuses["max_hp_add"]
         self.player.hp = self.player.max_hp
@@ -376,6 +390,7 @@ class Game:
         ah = self.level_rt.level_def.arena_h
         # Заряды рывка: базовые (с «Двойным рывком» из магазина) + бонус дерева
         base_charges = DASH_CHARGES_MAX if self.player.shop_rank("double_dash") > 0 else 1
+        base_charges = max(base_charges, self.player.base_dash_charges)  # Диверсант: 2 заряда с классом
         self.player.max_dash_charges = base_charges + int(round(self.tree_bonuses["dash_charges_add"]))
         self.player.reset_for_new_level(aw / 2, ah / 2)
         # Лечение в начале уровня: доля макс. HP из дерева (поверх восстановления reset_for_new_level)
@@ -427,7 +442,8 @@ class Game:
         """Монеты: бонус дерева (coin_mult) и награда сложности (reward_mult)."""
         if base <= 0:
             return 0
-        return max(1, int(round(base * self.tree_bonuses["coin_mult"] * self._diff().reward_mult)))
+        cls_mult = self.player.coin_mult if self.player is not None else 1.0  # Барабанщик: +25%
+        return max(1, int(round(base * self.tree_bonuses["coin_mult"] * self._diff().reward_mult * cls_mult)))
 
     def _spawn_minion(self, mtype: str, x: float, y: float) -> None:
         assert self.level_rt is not None
@@ -619,6 +635,8 @@ class Game:
         assert self.player is not None
         if m.elite and m.affix == "fire":
             self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
+        if m.mtype == "boss":
+            self.save.register_boss_kill(self.level_idx)  # открывает Берсерка на уровне 7 (шаг 22 D)
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
@@ -645,6 +663,13 @@ class Game:
             self.player.heal(2.0)
             self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(110, 245, 130))
 
+        # Берсерк: убийство на близкой дистанции даёт +HP; стакается с вампиризмом (оба срабатывают)
+        if self.player.char_class == "berserker":
+            dist = math.hypot(m.x - self.player.x, m.y - self.player.y)
+            if dist < BERSERK_KILL_RANGE:
+                self.player.heal(BERSERK_KILL_HEAL)
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 12, "+2 HP", color=(255, 120, 90))
+
         harvest = self.player.shop_rank("blood_harvest") * 4.0
         if harvest > 0.0:
             self.player.heal(harvest)
@@ -658,7 +683,7 @@ class Game:
                 xp_amount=int(round(m.spec.xp_value * (ELITE_AFFIX_XP_MULT if m.elite and m.affix else 1.0))),
             )
         )
-        drops = roll_drops(m, self.player.upgrades.drop_luck_mult())
+        drops = roll_drops(m, self.player.upgrades.drop_luck_mult(), self._weapon_drop_pool())
         for drop in drops:
             if drop.kind == "coin":
                 drop.value = self._coin_value(drop.value)
@@ -673,6 +698,46 @@ class Game:
             self.pickups.append(Pickup(x=m.x + 8, y=m.y, kind="medkit"))
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
+
+    def _pick_up_weapon(self, wid: str) -> Optional[str]:
+        """Подбор выпавшего оружия. Закрытое в прогрессе не выдаётся: вернёт None, предмет пропадает.
+        Берсерк: вместо подбора оружие превращается в монеты — цена дропа × 5."""
+        if not self.save.weapon_open(wid):
+            return None
+        if self.player.char_class == "berserker":
+            value = BERSERK_WEAPON_COIN_MULT * WEAPON_DROP_PRICE.get(wid, 0)
+            self.player.coins += value
+            return f"Берсерк: +{value} монет"
+        return self.player.pick_up_weapon(wid)
+
+    def _usable_class(self, cid: str) -> str:
+        """Класс, который можно взять в забег: известный и открытый; иначе рядовой."""
+        if cid in CHARACTER_CLASSES and self.save.class_unlocked(cid):
+            return cid
+        return "rifleman"
+
+    def _select_class(self, cid: str) -> None:
+        """Выбор класса на экране выбора уровня; закрытый не выбирается. Запоминается в progress.json."""
+        if cid not in CHARACTER_CLASSES or cid == self.run_class or not self.save.class_unlocked(cid):
+            return
+        self.run_class = cid
+        self.save.set_last_class(cid)
+        self.sound.play("pickup")
+
+    def _cycle_class(self, step: int) -> None:
+        """Tab / стрелки: следующий открытый класс; закрытые пропускаются."""
+        if self.run_class not in CLASS_ORDER:
+            return
+        idx = CLASS_ORDER.index(self.run_class)
+        for _ in range(len(CLASS_ORDER) - 1):
+            idx = (idx + step) % len(CLASS_ORDER)
+            if self.save.class_unlocked(CLASS_ORDER[idx]):
+                self._select_class(CLASS_ORDER[idx])
+                return
+
+    def _weapon_drop_pool(self) -> List[str]:
+        """Оружие, которое может выпасть: только открытое в прогрессе (или всё, если переключатель включён)."""
+        return [wid for wid in WEAPON_DROP_POOL if self.save.weapon_open(wid)]
 
     def _reroll_available(self) -> List[UpgradeDef]:
         """Улучшения, которые ещё можно получить (ранг ниже максимума)."""
@@ -880,6 +945,11 @@ class Game:
                 return row
         return None
 
+    def _toggle_all_weapons(self) -> None:
+        """Переключатель «Всё оружие открыто»: действует сразу, пишется в progress.json."""
+        self.save.set_all_weapons_open(not self.save.all_weapons_open)
+        self.sound.play("pickup")
+
     def _set_volume_from_x(self, row: int, x: int) -> None:
         """Клик или перетаскивание по шкале: позиция курсора задаёт громкость."""
         track = self.hud.settings_track_rect(row)
@@ -945,8 +1015,16 @@ class Game:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                     self._go_menu()
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_TAB, pygame.K_RIGHT):
+                    self._cycle_class(1)
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_LEFT:
+                    self._cycle_class(-1)
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.level_back_rect.collidepoint(mouse_pos):
                     self._go_menu()
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    cid = self.hud.class_card_at(ev.pos)
+                    if cid is not None:
+                        self._select_class(cid)
             elif self.state == STATE_SKILL_TREE:
                 # Покупка узлов выполняется внутри hud.draw_skill_tree (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -996,6 +1074,8 @@ class Game:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key == pygame.K_ESCAPE:
                         self._close_settings()
+                    elif self.settings_row == 2 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
+                        self._toggle_all_weapons()
                     elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
                         delta = SETTINGS_STEP if ev.key == pygame.K_RIGHT else -SETTINGS_STEP
                         cur = self.music_volume if self.settings_row == 0 else self.sound_volume
@@ -1003,10 +1083,13 @@ class Game:
                         if self.settings_row == 1:
                             self.sound.play("pickup")  # образец громкости звуков
                     elif ev.key in (pygame.K_UP, pygame.K_DOWN):
-                        self.settings_row = max(0, min(1, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
+                        self.settings_row = max(0, min(2, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     if self.hud.settings_back_rect.collidepoint(ev.pos):
                         self._close_settings()
+                    elif self.hud.settings_toggle_rect().collidepoint(ev.pos):
+                        self.settings_row = 2
+                        self._toggle_all_weapons()
                     else:
                         row = self._settings_row_at(ev.pos)
                         if row is not None:
@@ -1388,8 +1471,9 @@ class Game:
                     self.sound.play("coin")
                     self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
                 elif p.kind.startswith("weapon:"):
-                    wmsg = self.player.pick_up_weapon(p.weapon_id)
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, wmsg, color=(255, 220, 120))
+                    wmsg = self._pick_up_weapon(p.weapon_id)
+                    if wmsg is not None:
+                        self.particles.spawn_damage_text(self.player.x, self.player.y, wmsg, color=(255, 220, 120))
                 else:
                     self.player.gain_xp(p.xp_amount)
             else:
@@ -1442,7 +1526,7 @@ class Game:
     def draw(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
         if self.state == STATE_LEVEL_SELECT:
-            pick = self.hud.draw_level_select(self.screen, self.save, None)
+            pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class)
             pygame.display.flip()
             if pick is not None:
                 self.start_new_run(pick[0], pick[1])
@@ -1453,7 +1537,10 @@ class Game:
             pygame.display.flip()
             return
         if self.state == STATE_SETTINGS:
-            self.hud.draw_settings(self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos)
+            self.hud.draw_settings(
+                self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos,
+                all_weapons_open=self.save.all_weapons_open,
+            )
             pygame.display.flip()
             return
         if self.state == STATE_MENU:
@@ -1569,6 +1656,7 @@ class Game:
             combo_count=self.combo.count,
             combo_decay=self.combo.decay_ratio,
             combo_flash=self.combo.flash_ratio,
+            weapon_open=self.save.weapon_open,
         )
 
         if self.synergy_banner is not None and self.state == STATE_PLAYING:

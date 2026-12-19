@@ -8,7 +8,11 @@
   "skill_points": n,                    # неизрасходованные очки мастерства
   "skill_tree": {"uid": rank},          # ранги узлов постоянного дерева умений
   "best_score": n,                      # лучший счёт за один забег
-  "player_name": "имя"                  # последнее введённое имя (до 12 символов), предзаполняет ввод
+  "player_name": "имя",                 # последнее введённое имя (до 12 символов), предзаполняет ввод
+  "weapons_unlocked": ["laser", ...],   # открытое кампанией оружие (шаг 22); пистолет, автомат, дробовик — всегда
+  "last_class": "rifleman",             # последний выбранный класс персонажа (шаг 22 C)
+  "bosses_defeated": [6],               # уровни, где побеждён босс (0-based; шаг 22 D)
+  "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
 }
 
 Отсутствующий или битый файл переживается так же, как BEST_FILE в main.py:
@@ -37,6 +41,21 @@ DEFAULT_PLAYER_NAME = "Без имени"  # имя записи, если вв�
 MAX_NAME_LEN = 12                   # максимум символов в имени игрока
 DEFAULT_MUSIC_VOLUME = 1.0         # громкость музыки по умолчанию (0..1): как до настроек
 DEFAULT_SOUND_VOLUME = 1.0         # громкость звуков по умолчанию (0..1)
+
+# Оружие: три открыты всегда, остальные семь — по одному за пройденный уровень кампании
+# (wid -> индекс уровня, 0-based: уровень 1..7). Пройден уровень — открыто его оружие.
+ALWAYS_OPEN_WEAPONS = ("pistol", "smg", "shotgun")
+
+# Классы (шаг 22 D): рядовой открыт всегда. Остальные — по правилу (вид, индекс уровня 0-based).
+# "level" — пройден уровень; "boss" — побеждён босс этого уровня.
+CLASS_UNLOCK: Dict[str, Tuple[str, int]] = {
+    "saboteur": ("level", 2),   # пройти уровень 3
+    "drummer": ("level", 4),    # пройти уровень 5
+    "berserker": ("boss", 6),   # победить босса уровня 7
+}
+WEAPON_CAMPAIGN_UNLOCK: Dict[str, int] = {
+    "laser": 0, "grenade": 1, "minigun": 2, "plasma": 3, "missile": 4, "cryo": 5, "acid": 6,
+}
 
 
 def _as_int(value: object, default: int = 0, lo: int = 0, hi: int | None = None) -> int:
@@ -108,6 +127,10 @@ class SaveManager:
         self.skill_tree: Dict[str, int] = {}   # uid -> ранг
         self.best_score = 0
         self.player_name = ""                 # последнее введённое имя
+        self.weapons_unlocked: set = set()    # открытое кампанией оружие (пистолет/автомат/дробовик — всегда)
+        self.all_weapons_open = False         # переключатель «Всё оружие открыто» (settings)
+        self.last_class = "rifleman"          # последний выбранный класс (валидирует main.py)
+        self.bosses_defeated: set = set()     # уровни (0-based), где побеждён босс (шаг 22 D)
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -150,12 +173,31 @@ class SaveManager:
         self.best_score = _as_int(data.get("best_score"), 0, 0)
         raw_name = data.get("player_name")
         self.player_name = clean_name(raw_name) if isinstance(raw_name, str) else ""
+        # Оружие: сохранённый список + выведенное из пройденных уровней (старый файл без списка — совместим)
+        self.weapons_unlocked = set()
+        weapons_raw = data.get("weapons_unlocked")
+        if isinstance(weapons_raw, list):
+            for wid in weapons_raw:
+                if isinstance(wid, str) and wid in WEAPON_CAMPAIGN_UNLOCK:
+                    self.weapons_unlocked.add(wid)
+        for wid, idx in WEAPON_CAMPAIGN_UNLOCK.items():
+            if idx in self.cleared:
+                self.weapons_unlocked.add(wid)
         # Настройки: нет блока или битые поля — дефолты (старый progress.json совместим)
         settings_raw = data.get("settings")
         if not isinstance(settings_raw, dict):
             settings_raw = {}
         self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
+        self.all_weapons_open = settings_raw.get("all_weapons_open") is True
+        self.bosses_defeated = set()
+        bosses_raw = data.get("bosses_defeated")
+        if isinstance(bosses_raw, list):
+            for idx in bosses_raw:
+                if isinstance(idx, int) and 0 <= idx < self.total_levels:
+                    self.bosses_defeated.add(idx)
+        lc = data.get("last_class")
+        self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
         # Согласованность: пройденный уровень открывает следующий
         for idx in self.cleared:
             self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
@@ -168,7 +210,14 @@ class SaveManager:
             "skill_tree": dict(sorted(self.skill_tree.items())),
             "best_score": self.best_score,
             "player_name": self.player_name,
-            "settings": {"music_volume": self.music_volume, "sound_volume": self.sound_volume},
+            "weapons_unlocked": sorted(self.weapons_unlocked),
+            "last_class": self.last_class,
+            "bosses_defeated": sorted(self.bosses_defeated),
+            "settings": {
+                "music_volume": self.music_volume,
+                "sound_volume": self.sound_volume,
+                "all_weapons_open": self.all_weapons_open,
+            },
         }
 
     def save(self) -> bool:
@@ -241,6 +290,9 @@ class SaveManager:
         new_star = diff_num > self.cleared.get(level_idx, 0)
         if new_star:
             self.cleared[level_idx] = diff_num
+        for wid, idx in WEAPON_CAMPAIGN_UNLOCK.items():
+            if idx == level_idx:
+                self.weapons_unlocked.add(wid)  # пройден уровень — открыто его оружие
         gained = self.points_for_clear(diff_idx)
         self.skill_points += gained
         new_unlock = False
@@ -263,6 +315,43 @@ class SaveManager:
         self.music_volume = _as_unit(music, DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(sound, DEFAULT_SOUND_VOLUME)
         return self.save()
+
+    def class_unlocked(self, cid: str) -> bool:
+        """Класс открыт: рядовой всегда; остальные — по CLASS_UNLOCK."""
+        if cid == "rifleman":
+            return True
+        rule = CLASS_UNLOCK.get(cid)
+        if rule is None:
+            return False
+        kind, idx = rule
+        return self.is_cleared(idx) if kind == "level" else idx in self.bosses_defeated
+
+    def class_unlock_hint(self, cid: str) -> str:
+        """Подпись закрытого класса: «Открывается: уровень N» или «Босс уровня N»; у открытого — пусто."""
+        rule = CLASS_UNLOCK.get(cid)
+        if rule is None or self.class_unlocked(cid):
+            return ""
+        kind, idx = rule
+        return f"Открывается: уровень {idx + 1}" if kind == "level" else f"Босс уровня {idx + 1}"
+
+    def register_boss_kill(self, level_idx: int) -> bool:
+        """Побеждён босс уровня (0-based). Пишет файл. False — ошибка записи."""
+        self.bosses_defeated.add(level_idx)
+        return self.save()
+
+    def set_last_class(self, cid: str) -> bool:
+        """Запоминает выбранный класс и пишет файл. False — ошибка записи."""
+        self.last_class = cid
+        return self.save()
+
+    def set_all_weapons_open(self, flag: bool) -> bool:
+        """Переключатель «Всё оружие открыто»: действует сразу и всегда. False — ошибка записи."""
+        self.all_weapons_open = bool(flag)
+        return self.save()
+
+    def weapon_open(self, wid: str) -> bool:
+        """Оружие открыто: всегда открытые, открытые кампанией или весь арсенал переключателем."""
+        return self.all_weapons_open or wid in ALWAYS_OPEN_WEAPONS or wid in self.weapons_unlocked
 
     def set_player_name(self, name: str) -> bool:
         """Запоминает последнее имя игрока и пишет progress.json. False — ошибка записи."""

@@ -15,7 +15,7 @@ import rankfx
 import skilltree
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster
-from player import Player
+from player import CHARACTER_CLASSES, CLASS_ORDER, Player
 from upgrades import SYNERGIES_BY_UPGRADE, UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
 from weapons import WEAPON_ORDER, WEAPONS
@@ -35,8 +35,12 @@ SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
 
 # Выбор уровня: сетка карточек 5 x 2
 LEVEL_CARD_W = 226
-LEVEL_CARD_H = 250
-LEVEL_GRID_Y = 96
+LEVEL_CARD_H = 220
+LEVEL_GRID_Y = 176           # сетка уровней ниже строки классов (шаг 22 C)
+CLASS_ROW_Y = 98             # строка карточек классов над выбором уровня
+CLASS_CARD_W = 236
+CLASS_CARD_H = 66
+CLASS_CARD_GAP = 14
 LEVEL_GRID_COLS = 5
 ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
 
@@ -100,6 +104,18 @@ def _format_bonus(stat: str, value: float) -> str:
     if stat == "dash_iframes_add":
         return f"{value:+.1f}с"
     return f"{value:+g}"
+
+
+def _weapons_word(n: int) -> str:
+    """Падеж слова «оружие»: 1 оружие, 2–4 оружия, 5+ оружий."""
+    if 11 <= n % 100 <= 14:
+        return "оружий"
+    r = n % 10
+    if r == 1:
+        return "оружие"
+    if 2 <= r <= 4:
+        return "оружия"
+    return "оружий"
 
 
 def _draw_star(surf: pygame.Surface, cx: int, cy: int, r: int, filled: bool) -> None:
@@ -365,6 +381,7 @@ class HUD:
         self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.skill_node_rects: Dict[str, pygame.Rect] = {}
         self.level_card_rects: List[pygame.Rect] = []
+        self.class_card_rects: List[pygame.Rect] = []
         self.level_diff_rects: List[Tuple[pygame.Rect, int, int]] = []  # (кнопка, level_idx, diff_idx)
         self._skill_selected: Optional[str] = None
         self._click_state: Dict[str, Tuple[bool, int]] = {}
@@ -437,7 +454,9 @@ class HUD:
         combo_count: int = 0,
         combo_decay: float = 0.0,
         combo_flash: float = 0.0,
+        weapon_open=None,
     ) -> None:
+        """weapon_open — функция wid -> bool из прогресса; None — всё оружие считается открытым."""
         """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная).
         combo_* — комбо-множитель: множитель, число убийств, доля оставшегося времени (0..1), вспышка вехи (0..1)."""
         # --- Левый верхний угол: HP, XP, Рывок ---
@@ -469,6 +488,12 @@ class HUD:
         if player.medkits > 0 or player.shield_charges > 0:
             cons = f"[H] аптечка: {player.medkits}    щит: {player.shield_charges}"
             surf.blit(self.font_xs.render(cons, True, (150, 235, 170)), (26, 102))
+
+        # Класс под левой панелью; у Берсерка — короткая заметка правила (шаг 22 C)
+        spec = CHARACTER_CLASSES.get(getattr(player, "char_class", "rifleman"), CHARACTER_CLASSES["rifleman"])
+        surf.blit(self.font_xs.render(f"КЛАСС: {spec.name}", True, (255, 215, 110)), (16, 128))
+        if spec.cid == "berserker":
+            surf.blit(self.font_xs.render(spec.rule, True, (255, 150, 120)), (16, 146))
 
         # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
         if combo_count >= COMBO_HUD_MIN_KILLS:
@@ -525,6 +550,8 @@ class HUD:
             spec = WEAPONS[wid]
             x = sx0 + idx * (slot_w + gap)
             owned = wid in getattr(player, "owned_weapons", ())
+            # closed — оружие ещё не открыто в прогрессе (замок); owned — получено в этом забеге
+            closed = weapon_open is not None and not weapon_open(wid)
             empty = (not spec.infinite_ammo) and player.ammo.get(wid, 0) <= 0
             usable = owned and (not empty)
             active = player.current_weapon == wid and usable
@@ -548,8 +575,8 @@ class HUD:
                 if not owned:
                     spr.set_alpha(60)
                 surf.blit(spr, (x + 8, sy0 + 24))
-            if not owned:
-                # Значок замка на неоткрытом слоте
+            if closed:
+                # Значок замка: оружие закрыто в прогрессе (шаг 22 B)
                 pygame.draw.rect(surf, (140, 145, 155), (x + slot_w - 22, sy0 + 4, 14, 10), 1, border_radius=2)
                 pygame.draw.arc(surf, (140, 145, 155), (x + slot_w - 20, sy0 - 1, 10, 9), 0, math.pi, 2)
 
@@ -646,6 +673,10 @@ class HUD:
         self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78))
         self._draw_button(surf, self.pause_menu_rect, "В ГЛАВНОЕ МЕНЮ", mouse, (55, 62, 78))
 
+    def settings_toggle_rect(self) -> pygame.Rect:
+        """Строка «Всё оружие открыто» под ползунками (ряд 2)."""
+        return pygame.Rect(self.w // 2 - 300, 452, 600, 44)
+
     def settings_track_rect(self, row: int) -> pygame.Rect:
         """Шкала ползунка громкости: row 0 — «Музыка», row 1 — «Звуки»."""
         return pygame.Rect(self.w // 2 - 300, 300 + row * 100, 600, 18)
@@ -657,8 +688,9 @@ class HUD:
         sound_v: float,
         active: int,
         mouse_pos: Tuple[int, int],
+        all_weapons_open: bool = False,
     ) -> None:
-        """Экран настроек в стиле главного меню: два ползунка (0..1), кнопка «Назад» — settings_back_rect."""
+        """Экран настроек в стиле главного меню: два ползунка (0..1), переключатель «Всё оружие открыто», «Назад»."""
         size = surf.get_size()
         bg = _menu_background(size)
         if bg is not None:
@@ -675,7 +707,7 @@ class HUD:
         sub = self.font_md.render("Громкость сохраняется в прогрессе", True, (185, 195, 215))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
 
-        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 252)
+        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 320)
         panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
         panel_surf.fill((10, 12, 18, 150))
         surf.blit(panel_surf, panel.topleft)
@@ -708,6 +740,18 @@ class HUD:
             (150, 165, 190),
         )
         surf.blit(hint, (self.w // 2 - hint.get_width() // 2, panel.bottom - 30))
+
+        toggle = self.settings_toggle_rect()
+        t_active = active == 2
+        t_bg = (46, 40, 22) if t_active else (24, 28, 38)
+        pygame.draw.rect(surf, t_bg, toggle, border_radius=8)
+        pygame.draw.rect(surf, gold if t_active else (70, 78, 98), toggle, 2, border_radius=8)
+        state_txt = "ВКЛЮЧЕНО" if all_weapons_open else "ВЫКЛЮЧЕНО"
+        state_col = (120, 230, 140) if all_weapons_open else (200, 120, 120)
+        label = self.font_sm.render("Всё оружие открыто (без прохождения уровней):", True, (235, 240, 250))
+        state = self.font_sm.render(state_txt, True, state_col)
+        surf.blit(label, (toggle.x + 14, toggle.centery - label.get_height() // 2))
+        surf.blit(state, (toggle.right - state.get_width() - 14, toggle.centery - state.get_height() // 2))
 
         self.settings_back_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))
@@ -1413,6 +1457,13 @@ class HUD:
 
         self.level_card_rects = []
         self.level_diff_rects = []
+        n_cls = len(CLASS_ORDER)
+        cls_w = n_cls * CLASS_CARD_W + (n_cls - 1) * CLASS_CARD_GAP
+        cls_x0 = (self.w - cls_w) // 2
+        self.class_card_rects = [
+            pygame.Rect(cls_x0 + i * (CLASS_CARD_W + CLASS_CARD_GAP), CLASS_ROW_Y, CLASS_CARD_W, CLASS_CARD_H)
+            for i in range(n_cls)
+        ]
         for idx in range(len(LEVELS)):
             col, row = idx % LEVEL_GRID_COLS, idx // LEVEL_GRID_COLS
             card = pygame.Rect(
@@ -1425,6 +1476,44 @@ class HUD:
             for didx in range(n_diff):
                 btn = pygame.Rect(card.x + 12 + didx * (btn_w + btn_gap), card.y + 186, btn_w, 26)
                 self.level_diff_rects.append((btn, idx, didx))
+
+    def class_card_at(self, pos: Tuple[int, int]) -> Optional[str]:
+        """Класс под курсором (id) или None."""
+        self._build_level_layout()
+        for cid, rect in zip(CLASS_ORDER, self.class_card_rects):
+            if rect.collidepoint(pos):
+                return cid
+        return None
+
+    def _draw_class_row(self, surf: pygame.Surface, save: "SaveManager", run_class: str, mouse: Tuple[int, int]) -> None:
+        """Строка карточек классов: выбранный — золотая рамка, наведённый — светлая. Текст — правило класса."""
+        hovered = self.class_card_at(mouse)
+        cx0 = self.class_card_rects[0].x
+        surf.blit(self.font_xs.render("КЛАСС  (Tab, стрелки или клик)", True, (170, 180, 200)), (cx0, CLASS_ROW_Y - 20))
+        for cid, rect in zip(CLASS_ORDER, self.class_card_rects):
+            spec = CHARACTER_CLASSES[cid]
+            unlocked = save.class_unlocked(cid)
+            selected = cid == run_class and unlocked
+            hov = cid == hovered
+            if not unlocked:
+                bg, border = (20, 22, 30), (50, 54, 66)
+            else:
+                bg = (44, 52, 72) if (selected or hov) else (28, 33, 46)
+                border = (255, 215, 85) if selected else ((150, 160, 182) if hov else (80, 92, 118))
+            pygame.draw.rect(surf, bg, rect, border_radius=10)
+            pygame.draw.rect(surf, border, rect, 2, border_radius=10)
+            if unlocked:
+                name_col = (255, 215, 110) if selected else (240, 240, 245)
+                text_col = (170, 180, 200)
+                text = spec.rule
+            else:
+                name_col, text_col = (120, 124, 136), (150, 140, 110)
+                text = save.class_unlock_hint(cid)
+            surf.blit(self.font_sm.render(spec.name, True, name_col), (rect.x + 12, rect.y + 6))
+            self._draw_wrapped_text(
+                surf, text, rect.x + 12, rect.y + 28, rect.w - 24, text_col,
+                font=self.font_xs, line_h=15, max_lines=2,
+            )
 
     def _level_card_at(self, pos: Tuple[int, int]) -> Optional[int]:
         for idx, card in enumerate(self.level_card_rects):
@@ -1448,6 +1537,7 @@ class HUD:
         surf: pygame.Surface,
         save: "SaveManager",
         hover: Optional[Tuple[int, int]] = None,
+        run_class: str = "rifleman",
     ) -> Optional[Tuple[int, int]]:
         """
         Выбор уровня: карточки 1–10 с именем, звёздами и статусом, кнопки сложности.
@@ -1466,12 +1556,13 @@ class HUD:
             surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 72))
 
         self._build_level_layout()
+        self._draw_class_row(surf, save, run_class, mouse)
         clicked = self._level_pair_at(save, mouse) if self._poll_release("level_select") else None
         highlight = hover if hover is not None else self._level_pair_at(save, mouse)
         hovered_card = self._level_card_at(mouse)
 
         for idx, lvl in enumerate(LEVELS):
-            self._draw_level_card(surf, save, idx, lvl, highlight, hovered_card, mouse)
+            self._draw_level_card(surf, save, idx, lvl, highlight, hovered_card, mouse, run_class)
 
         self.level_back_rect.center = (self.w // 2, self.h - 40)
         self._draw_button(surf, self.level_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78))
@@ -1486,6 +1577,7 @@ class HUD:
         highlight: Optional[Tuple[int, int]],
         hovered_card: Optional[int],
         mouse: Tuple[int, int],
+        run_class: str = "rifleman",
     ) -> None:
         card = self.level_card_rects[idx]
         n_diff = len(DIFFICULTIES)
@@ -1518,12 +1610,25 @@ class HUD:
         self._draw_wrapped_text(
             surf, lvl.subtitle, x, card.y + 72, w,
             (170, 180, 200) if unlocked else (90, 94, 106),
-            font=self.font_xs, line_h=15, max_lines=3,
+            font=self.font_xs, line_h=15, max_lines=2,
         )
+
+        # Оружие класса (выбранного на экране) и, у открытого уровня, число открытого оружия (шаг 22 E)
+        cls_weapon = WEAPONS[CHARACTER_CLASSES[run_class].weapon].name if run_class in CHARACTER_CLASSES else ""
+        surf.blit(
+            self.font_xs.render(f"Оружие: {cls_weapon}", True, (235, 200, 120) if unlocked else (100, 96, 84)),
+            (x, card.y + 104),
+        )
+        if unlocked:
+            n_open = sum(1 for wid in WEAPON_ORDER if save.weapon_open(wid))
+            surf.blit(
+                self.font_xs.render(f"{n_open} {_weapons_word(n_open)} открыто", True, (150, 200, 230)),
+                (x, card.y + 118),
+            )
 
         stars = save.stars(idx)
         for s in range(3):
-            _draw_star(surf, card.centerx - 36 + s * 36, card.y + 136, 11, s < stars)
+            _draw_star(surf, card.centerx - 36 + s * 36, card.y + 146, 11, s < stars)
 
         if not unlocked:
             status, status_col = "ЗАКРЫТ", (120, 124, 136)
@@ -1532,7 +1637,7 @@ class HUD:
         else:
             status, status_col = "ДОСТУПЕН", (110, 200, 255)
         st = self.font_xs.render(status, True, status_col)
-        surf.blit(st, (card.centerx - st.get_width() // 2, card.y + 156))
+        surf.blit(st, (card.centerx - st.get_width() // 2, card.y + 160))
 
         if not unlocked:
             self._draw_wrapped_text(
