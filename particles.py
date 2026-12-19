@@ -122,6 +122,22 @@ class ParticleSystem:
         if len(self.particles) > MAX_PARTICLES:
             self.particles = self.particles[-MAX_PARTICLES:]
 
+    def spawn_death_burst(self, x: float, y: float, color: Tuple[int, int, int]) -> None:
+        """Частицы смерти монстра: 3–6 штук в его цвете, живут 0.3–0.5 с."""
+        for _ in range(random.randint(3, 6)):
+            a = random.uniform(0, math.tau)
+            spd = random.uniform(60.0, 150.0)
+            life = random.uniform(0.3, 0.5)
+            self.particles.append(
+                Particle(
+                    x=x, y=y, vx=math.cos(a) * spd, vy=math.sin(a) * spd,
+                    radius=random.uniform(2.5, 4.0), color=color,
+                    life=life, max_life=life, drag=4.5, kind="circle",
+                )
+            )
+        if len(self.particles) > MAX_PARTICLES:
+            self.particles = self.particles[-MAX_PARTICLES:]
+
     def spawn_muzzle_flash(self, x: float, y: float, angle: float, color: Tuple[int, int, int]) -> None:
         """Вспышка и искры при выстреле (дополняет спрайт вспышки из assets.py)."""
         self.particles.append(

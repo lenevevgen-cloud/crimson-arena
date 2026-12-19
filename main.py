@@ -25,7 +25,7 @@ import skilltree
 from assets import generate_all_assets, level_tileset
 from hud import HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
-from monsters import Monster, Pickup, separate_monsters, roll_drops
+from monsters import Monster, Pickup, burst_color, separate_monsters, roll_drops
 from shop import ShopState
 import leaderboard
 import music
@@ -358,6 +358,7 @@ class Game:
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0))
         self.player.kills += 1
         self.hitstop_frames = max(self.hitstop_frames, HITSTOP_KILL_FRAMES)
+        self.particles.spawn_death_burst(m.x, m.y, burst_color(m.mtype))
         if m.mtype == "boss":
             self.particles.add_shake(16.0, 0.5)  # убийство босса: сильная тряска
         self.sound.play("monster_die")

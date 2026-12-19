@@ -49,6 +49,22 @@ class MonsterSpec:
     push_force: float = 120.0
 
 
+# Цвет частиц смерти: средний оттенок спрайта каждого типа, осветлённый, чтобы читался на полу
+MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
+    "zombie": (117, 163, 103),
+    "sprinter": (180, 95, 82),
+    "tank": (141, 113, 160),
+    "spitter": (207, 233, 103),
+    "bomber": (255, 175, 91),
+    "boss": (194, 96, 94),
+}
+
+
+def burst_color(mtype: str) -> Tuple[int, int, int]:
+    """Цвет частиц смерти монстра данного типа."""
+    return MONSTER_BURST_COLORS.get(mtype, (200, 200, 200))
+
+
 MONSTER_SPECS: Dict[str, MonsterSpec] = {
     "zombie": MonsterSpec(
         mtype="zombie",
