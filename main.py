@@ -593,9 +593,20 @@ class Game:
         track = self.hud.settings_track_rect(row)
         self._set_volume_row(row, (x - track.x) / track.w)
 
+    def _abandon_run(self) -> None:
+        """Сбрасывает забег: уровень и монеты пропадают. В прогресс и рекорды ничего не пишется."""
+        self.player = None
+        self.level_rt = None
+        self.monsters = []
+        self.player_bullets = []
+        self.enemy_bullets = []
+        self.pickups = []
+        self.super_flash_timer = 0.0
+
     def _go_menu(self) -> None:
-        """Переход в главное меню: возвращаем музыку меню (на экранах результата она заглушена)."""
+        """Переход в главное меню: возвращаем музыку меню (на экранах результата и в паузе она заглушена)."""
         self.state = STATE_MENU
+        self.music.set_ducked(False)
         self.music.set_state("menu")
 
     def handle_events(self) -> None:
@@ -674,8 +685,12 @@ class Game:
                         self.music.set_ducked(False)
                     elif ev.key == pygame.K_r:
                         self.start_new_run()
-                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.pause_settings_rect.collidepoint(mouse_pos):
-                    self._open_settings()
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if self.hud.pause_settings_rect.collidepoint(mouse_pos):
+                        self._open_settings()
+                    elif self.hud.pause_menu_rect.collidepoint(mouse_pos):
+                        self._abandon_run()
+                        self._go_menu()
             elif self.state == STATE_SETTINGS:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key == pygame.K_ESCAPE:

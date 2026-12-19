@@ -534,6 +534,7 @@ class HUD:
         self.pause_settings_rect.center = (self.w // 2, self.h // 2 + 84)
         self.pause_menu_rect.center = (self.w // 2, self.h // 2 + 144)
         self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78))
+        self._draw_button(surf, self.pause_menu_rect, "В ГЛАВНОЕ МЕНЮ", mouse, (55, 62, 78))
 
     def settings_track_rect(self, row: int) -> pygame.Rect:
         """Шкала ползунка громкости: row 0 — «Музыка», row 1 — «Звуки»."""
