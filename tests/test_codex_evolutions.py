@@ -119,7 +119,7 @@ def test_migrate_v3_file_adds_empty_evolutions() -> None:
     sm.save()
     with open(p, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["version"] == PROGRESS_VERSION == 4
+    assert data["version"] == PROGRESS_VERSION, "файл сохранён в текущей версии формата (была зашита 4 до шагов 27 A–F)"
     assert data["codex_evolutions"] == [] and data["best_score"] == 777
 
 
