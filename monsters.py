@@ -423,6 +423,58 @@ TANK_WEAPON_DROP_CHANCE = 0.30 # танк делится стволом заме
 # Раньше здесь была своя копия без кислоты: кислотный плеватель не выпадал (исправлено в шаге 22 B).
 
 
+# Трупы (шаг 28, задача B). Труп — визуальный след смерти: НЕ в self.monsters, поэтому без хитбокса,
+# не блокирует пули, не получает урона, не является целью наведения, замедлений и эффектов.
+CORPSE_CAP = 40        # максимум трупов на экране; переполнение — убираются старейшие. Стартово 40 (ТЗ шага 28 B)
+CORPSE_BURST_S = 0.10  # вспышка и раздувание спрайта в момент смерти (ТЗ: ~0,1 с), затем труп
+CORPSE_LIFE_S = 0.80   # полный срок трупа (ТЗ: 0,5–1 с); после вспышки — сдув и затухание альфы до нуля
+CORPSE_SCALE_MAX = 1.25  # раздувание в конце вспышки (множитель спрайта)
+CORPSE_SCALE_MIN = 0.80  # сдув к концу жизни трупа
+
+
+class Corpse:
+    """Труп монстра: кадр спрайта на момент смерти, вспышка, сдув и затухание. Без логики боя."""
+
+    __slots__ = ("x", "y", "frame", "age")
+
+    def __init__(self, x: float, y: float, frame: Optional[pygame.Surface], radius: float) -> None:
+        self.x = x
+        self.y = y
+        self.age = 0.0
+        if frame is None:  # спрайта нет — цветной круг того же размера, что и у монстра
+            size = max(2, int(radius * 2))
+            frame = pygame.Surface((size, size), pygame.SRCALPHA)
+            pygame.draw.circle(frame, (200, 70, 80, 255), (size // 2, size // 2), size // 2)
+        self.frame = frame
+
+    def update(self, dt: float) -> bool:
+        """Возвращает False, когда труп пора убрать."""
+        self.age += dt
+        return self.age < CORPSE_LIFE_S
+
+    def draw(self, surf: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        t = self.age
+        sx = int(self.x - cam_x)
+        sy = int(self.y - cam_y)
+        if t < CORPSE_BURST_S:
+            k = t / CORPSE_BURST_S
+            scale = 1.0 + (CORPSE_SCALE_MAX - 1.0) * k
+            alpha = 255
+            flash = True
+        else:
+            k = (t - CORPSE_BURST_S) / (CORPSE_LIFE_S - CORPSE_BURST_S)  # 0..1 после вспышки
+            scale = CORPSE_SCALE_MAX + (CORPSE_SCALE_MIN - CORPSE_SCALE_MAX) * k
+            alpha = int(255 * (1.0 - k))
+            flash = False
+        w = max(1, int(self.frame.get_width() * scale))
+        h = max(1, int(self.frame.get_height() * scale))
+        img = pygame.transform.scale(self.frame, (w, h))  # nearest: дёшево, 40 трупов в кадре
+        if flash:
+            img.fill((110, 110, 110), special_flags=pygame.BLEND_RGB_ADD)  # вспышка при смерти: осветление, силуэт остаётся читаемым
+        img.set_alpha(max(0, min(255, alpha)))
+        surf.blit(img, img.get_rect(center=(sx, sy)))
+
+
 @dataclass
 class Pickup:
     x: float
@@ -1018,27 +1070,13 @@ class Monster:
         if self.mtype == "boss" and self.tg_left:
             self._draw_telegraph(surf, sx, sy)
 
-        # Спрайт: поддерживаем оба формата хранилища —
-        #   плоский: sprites["zombie_down"] = [кадры]  (контрольный проект)
-        #   вложенный: sprites["zombie"] = {"down": [кадры], ...} (сборка арены)
-        entry = monster_sprites.get(f"{self.mtype}_{self.facing}")
-        if entry is None:
-            entry = monster_sprites.get(self.mtype)
-        if entry is None:
+        # Спрайт: кадр выбирает sprite_frame (оба формата хранилища); фолбэк — цветной круг
+        frame = self.sprite_frame(monster_sprites)
+        if frame is None:
             # Фолбэк: цветной круг, если спрайт не найден — игра не падает
             pygame.draw.circle(surf, (200, 70, 80), (sx, sy), int(self.radius))
             pygame.draw.circle(surf, (90, 30, 40), (sx, sy), int(self.radius), 2)
         else:
-            if isinstance(entry, dict):
-                frames = entry.get(self.facing) or next(iter(entry.values()))
-            else:
-                frames = entry
-            if isinstance(frames, pygame.Surface):
-                frame = frames
-            else:
-                frame = frames[int(self.anim_timer) % len(frames)]
-            if self.profile is not None and self.profile.hue:
-                frame = _hue_shifted(frame, self.profile.hue)  # альфа не меняется
             if self.hit_flash > 0.0:
                 # BLEND_RGB_ADD меняет только цвет пикселей спрайта; альфа фона не трогаем,
                 # иначе прозрачный фон становится серым квадратом вокруг монстра
@@ -1048,6 +1086,7 @@ class Monster:
                 frame = flash_surf
             rect = frame.get_rect(center=(sx, sy))
             surf.blit(frame, rect)
+
             if self.slow_timer > 0.0:
                 ice = pygame.Surface((int(self.radius * 2) + 4, int(self.radius * 2) + 4), pygame.SRCALPHA)
                 pygame.draw.circle(ice, (120, 210, 255, 70),
@@ -1071,6 +1110,26 @@ class Monster:
                 [(sx, sy - int(self.radius) - 16), (sx + 4, sy - int(self.radius) - 12),
                  (sx, sy - int(self.radius) - 8), (sx - 4, sy - int(self.radius) - 12)],
             )
+
+    def sprite_frame(self, monster_sprites: Dict[str, object]) -> Optional[pygame.Surface]:
+        """Текущий кадр спрайта с оттенком профиля (без вспышки попадания) или None, если спрайта нет.
+        Поддерживает оба формата хранилища: плоский sprites["zombie_down"] = [кадры] и вложенный sprites["zombie"] = {"down": [кадры]}."""
+        entry = monster_sprites.get(f"{self.mtype}_{self.facing}")
+        if entry is None:
+            entry = monster_sprites.get(self.mtype)
+        if entry is None:
+            return None
+        if isinstance(entry, dict):
+            frames = entry.get(self.facing) or next(iter(entry.values()))
+        else:
+            frames = entry
+        if isinstance(frames, pygame.Surface):
+            frame = frames
+        else:
+            frame = frames[int(self.anim_timer) % len(frames)]
+        if self.profile is not None and self.profile.hue:
+            frame = _hue_shifted(frame, self.profile.hue)  # альфа не меняется
+        return frame
 
 
 def separate_monsters(monsters: List[Monster]) -> None:

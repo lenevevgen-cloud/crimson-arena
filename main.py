@@ -127,6 +127,8 @@ from evolutions import (
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
+    CORPSE_CAP,
+    Corpse,
     ELITE_AFFIX_COLORS,
     ELITE_AFFIX_XP_MULT,
     TOXIC_PUDDLE_DAMAGE,
@@ -410,6 +412,7 @@ class Game:
         self.player: Optional[Player] = None
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
+        self.corpses: List[Corpse] = []  # трупы (шаг 28 B): без хитбокса, вне self.monsters
         self.player_bullets: List[Bullet] = []
         self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
         self._replace_hold = 0.0                 # сколько секунд удержан F рядом с дропом (шаг 27 E)
@@ -534,6 +537,7 @@ class Game:
         # Лечение в начале уровня: доля макс. HP из дерева (поверх восстановления reset_for_new_level)
         self.player.heal(self.player.max_hp * self.tree_bonuses["level_start_heal_add"])
         self.monsters.clear()
+        self.corpses.clear()
         self.player_bullets.clear()
         self.hitstop_frames = 0
         self.combo.reset()
@@ -1236,6 +1240,14 @@ class Game:
             owner=owner, cap=ACID_PUDDLE_MAX,
         )
 
+    def _spawn_corpses(self, dead: List[Monster]) -> None:
+        """Создаёт трупы для погибших монстров (шаг 28 B). Кап CORPSE_CAP: лишние — самые старые."""
+        sprites = self.assets["monsters"]
+        for m in dead:
+            self.corpses.append(Corpse(m.x, m.y, m.sprite_frame(sprites), m.radius))
+        if len(self.corpses) > CORPSE_CAP:
+            del self.corpses[:len(self.corpses) - CORPSE_CAP]
+
     def _on_monster_killed(self, m: Monster, lifesteal: bool = True) -> None:
         """Награда, дроп и вампиризм при смерти монстра. lifesteal=False — без лечения."""
         assert self.player is not None
@@ -1725,6 +1737,7 @@ class Game:
         self._spore_queue = []
         self.ice_slow_timer = 0.0
         self.monsters = []
+        self.corpses = []
         self.player_bullets = []
         self.enemy_bullets = []
         self.pickups = []
@@ -2281,7 +2294,13 @@ class Game:
             alive_ebullets.append(b)
         self.enemy_bullets = alive_ebullets
 
+        # Трупы (шаг 28 B): мёртвые уходят из боя сразу, визуально остаются коротким следом
+        dead_now = [m for m in self.monsters if m.dead]
+        if dead_now:
+            self._spawn_corpses(dead_now)
         self.monsters = [m for m in self.monsters if not m.dead]
+        if self.corpses:
+            self.corpses = [c for c in self.corpses if c.update(dt)]
 
         # Подбор пикапов и магнит опыта/монет
         mag_rad = self.player.upgrades.magnet_radius()
@@ -2467,6 +2486,8 @@ class Game:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
 
         self._draw_puddles(cx, cy)
+        for c in self.corpses:  # трупы под живыми монстрами (шаг 28 B)
+            c.draw(self.screen, cx, cy)
 
         boss_ref: Optional[Monster] = None
         for m in self.monsters:
