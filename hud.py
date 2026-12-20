@@ -164,6 +164,9 @@ def _draw_star(surf: pygame.Surface, cx: int, cy: int, r: int, filled: bool) -> 
 # shop_frame). Генерация выполняется один раз за процесс. Если спрайтов нет, экран
 # рисуется прежними прямоугольниками, игра не падает.
 # ----------------------------------------------------------------------
+# Панель управления в главном меню: y верхнего края (шаг 29 C). Было 232; сдвинута на 4 px вверх,
+# чтобы нижний край (332) не заходил на верх кнопки «ИГРАТЬ» (≈328). Строки текста — относительно панели.
+MENU_PANEL_Y = 228
 _UI_SPRITE_KEYS = ("menu_background", "shop_panel", "shop_frame")
 _UI_SPRITES: Dict[str, Optional[pygame.Surface]] = {}
 _UI_CACHE: Dict[tuple, pygame.Surface] = {}
@@ -707,7 +710,7 @@ class HUD:
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
 
         # Панель управления: полупрозрачная, чтобы строки читались на фоне арены
-        panel = pygame.Rect(self.w // 2 - 440, 232, 880, 100)
+        panel = pygame.Rect(self.w // 2 - 440, MENU_PANEL_Y, 880, 100)  # выше на 4 px: не перекрывает «ИГРАТЬ»
         panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
         panel_surf.fill((10, 12, 18, 150))
         surf.blit(panel_surf, panel.topleft)
@@ -720,7 +723,7 @@ class HUD:
         ]
         for i, line in enumerate(controls):
             t = self.font_sm.render(line, True, (150, 165, 190))
-            surf.blit(t, (self.w // 2 - t.get_width() // 2, 245 + i * 26))
+            surf.blit(t, (self.w // 2 - t.get_width() // 2, MENU_PANEL_Y + 13 + i * 26))
 
         self.menu_start_rect.center = (self.w // 2, 356)
         self.menu_skills_rect.center = (self.w // 2 - 150, 428)

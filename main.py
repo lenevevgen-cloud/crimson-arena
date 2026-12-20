@@ -1824,6 +1824,8 @@ class Game:
             if t <= 0.0:
                 self._menu_pending = None
                 self._menu_activate(key)
+                if self.state != STATE_MENU:
+                    self.menu_fire.reset_frost()  # меню закрыто: подмерзание не переживает переход
                 self._fade_t = MENU_FADE_S
             else:
                 self._menu_pending = (t, key)

@@ -42,7 +42,7 @@ MENU_SOUND_VOLUME = 0.55     # громкость выстрела против 
 MENU_FLASH_S = 0.04          # вспышка у дула, 40 мс (ТЗ)
 MENU_FLASH_R = 16            # радиус вспышки у дула, px
 MENU_FRAGMENT_S = 1.2        # время жизни падающего фрагмента кнопки (ракета)
-MENU_FROST_S = 2.0           # кнопка холоднее на 2 с (ТЗ криоствол); клики работают как обычно
+MENU_FROST_S = 2.0           # кнопка холоднее на 2 с от последнего выстрела криоствола (ТЗ); клики работают как обычно
 MENU_PUFF_CAP = 120          # предел клубов дыма на экране: самые старые уходят первыми
 MENU_PUFF_LIFE = (0.4, 0.6)  # время жизни клуба, с (ТЗ: 0,4–0,6 с)
 MENU_SCAR_ALPHA = 92         # прозрачность следа лазера на фоне: виден, но текст читается
@@ -70,6 +70,7 @@ PROFILES: Dict[str, Dict[str, object]] = {
 SMG_BURST = 4                # очередь ПП: 3–4 дырки (ТЗ), здесь верхний предел
 SHOTGUN_PELLETS = 5          # дробовик: 5 дырок конусом (ТЗ)
 SHOTGUN_SPREAD_PX = 14.0     # шаг между дырками конуса, px: при 9 px дырки сливались в одно пятно (замер по скриншоту)
+SHOTGUN_FAN_S = 6.0          # веер (выбран в шаге 29 C по сравнению 9 / 14 / веер): шаг растёт от центра, S·(|k|+k²/2) px
 SHOTGUN_HOLE_R = 3.8         # радиус дырки дробовика, px
 MINIGUN_STEP_PX = 9.0        # миниган: интервал дырок по пути курсора, px
 MINIGUN_CLUSTER = (6, 8)     # миниган на месте: гроздь 6–8 дырок (ТЗ)
@@ -85,6 +86,14 @@ GHOST_TYPES: Tuple[str, ...] = ("zombie", "spitter", "tank", "sprinter")
 # ----------------------------------------------------------------------
 # Вспомогательная геометрия
 # ----------------------------------------------------------------------
+def _shotgun_offset(i: int) -> float:
+    """Смещение дырки дробовика перпендикулярно траектории (px); i — номер дырки 0..SHOTGUN_PELLETS-1."""
+    k = i - (SHOTGUN_PELLETS - 1) / 2.0  # 0 — центр прицела
+    if SHOTGUN_FAN_S > 0.0:
+        return math.copysign(SHOTGUN_FAN_S * (abs(k) + 0.5 * k * k), k) if k else 0.0
+    return k * SHOTGUN_SPREAD_PX
+
+
 def _ragged_circle(rng: random.Random, x: float, y: float, r: float, n: int = 14, jitter: float = 0.28) -> List[Tuple[float, float]]:
     """Круг с рваным краем: радиус по точкам случайно меняется (jitter), точки по окружности."""
     pts = []
@@ -328,9 +337,9 @@ class MenuFire:
         self.flash_t = MENU_FLASH_S
         self.shots += 1
         self._rng = random.Random(29 * 1009 + self.shots * 7919 + sum(map(ord, wid)))
-        self.sound.play(f"shoot_{wid}", MENU_SOUND_VOLUME)
+        self.sound.play_fx(f"shoot_{wid}", MENU_SOUND_VOLUME)
         if wid == "acid":
-            self.sound.play("hiss", MENU_SOUND_VOLUME)  # шипение кислоты (ТЗ: шипящий звук)
+            self.sound.play_fx("hiss", MENU_SOUND_VOLUME)  # шипение кислоты (ТЗ: шипящий звук)
         # дым у точки попадания
         self._puff_burst(px, py, prof)
         # след: локально по кнопке
@@ -346,7 +355,7 @@ class MenuFire:
         elif wid == "shotgun":
             nx, ny = -d[1], d[0]
             for i in range(SHOTGUN_PELLETS):
-                off = (i - (SHOTGUN_PELLETS - 1) / 2.0) * SHOTGUN_SPREAD_PX
+                off = _shotgun_offset(i)
                 lay.hole(rng, x + nx * off + rng.uniform(-2, 2), y + ny * off + rng.uniform(-2, 2), SHOTGUN_HOLE_R)
         elif wid == "smg":
             for i in range(SMG_BURST):
@@ -507,6 +516,14 @@ class MenuFire:
                 g["x"] = self.screen_w + 60
             elif g["x"] > self.screen_w + 80:
                 g["x"] = -60
+
+    def reset_frost(self) -> None:
+        """Меню закрывается (переход): подмерзание снимается, чтобы при возврате кнопки были обычными."""
+        for lay in self.layers.values():
+            if lay.frost_t > 0.0:
+                lay.frost_t = 0.0
+                lay.version += 1
+        self.frost_key = None
 
     def _rect_of(self, key: str) -> Optional[pygame.Rect]:
         return self._rects.get(key)
