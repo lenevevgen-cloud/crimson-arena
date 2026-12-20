@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable, List
 
+import evolutions
 import rankfx
 import shop
 import skilltree
@@ -132,12 +133,8 @@ def count_open(entries: Iterable[CodexEntry]) -> int:
 
 
 # ----------------------------------------------------------------------
-# Вкладка «Оружие и классы» (шаг 23 E)
-# Эволюции оружия сюда не входят: вкладки-заглушки нет. Место для них — ARSENAL_EXTRA_SECTIONS
-# (пустой кортеж; новый раздел получит вкладка, когда эволюции появятся в игре).
+# Вкладка «Оружие и классы» (шаг 23 E) и раздел «Эволюции» (шаг 26 D)
 # ----------------------------------------------------------------------
-ARSENAL_EXTRA_SECTIONS: Tuple = ()
-
 ARSENAL_OPEN = "open"
 ARSENAL_CLOSED = "closed"
 
@@ -203,3 +200,41 @@ def class_entries(save) -> List[ArsenalEntry]:
 
 def count_arsenal_open(entries: Iterable[ArsenalEntry]) -> int:
     return sum(1 for e in entries if e.status == ARSENAL_OPEN)
+
+
+# ----------------------------------------------------------------------
+# Раздел «Эволюции» (шаг 26 D). Все рецепты видны; до первой активации рецепт и эффект — «???».
+# Название видно всегда (как у «не встречено» в других разделах). Ни название оружия, ни предмет-ингредиент,
+# ни формула до активации не показываются. Открытие — накопитель save.codex_evolutions, навсегда.
+# ----------------------------------------------------------------------
+@dataclass(frozen=True)
+class EvoEntry:
+    uid: str
+    name: str
+    status: str     # ARSENAL_OPEN | ARSENAL_CLOSED
+    recipe: str     # «База + предмет, ранг N» или «???»
+    effect: str     # описание карточки или «???»
+
+
+def evolution_entries(save) -> List[EvoEntry]:
+    out: List[EvoEntry] = []
+    for e in evolutions.EVOLUTIONS:
+        opened = e.uid in save.codex_evolutions
+        out.append(EvoEntry(
+            uid=e.uid, name=e.name,
+            status=ARSENAL_OPEN if opened else ARSENAL_CLOSED,
+            recipe=f"{e.formula}, предмет ранга {e.item_rank}" if opened else UNKNOWN_TEXT,
+            effect=e.effect if opened else UNKNOWN_TEXT,
+        ))
+    return out
+
+
+def evolution_arsenal_entries(save) -> List[ArsenalEntry]:
+    """Записи раздела в форме карточек вкладки «Оружие и классы» (та же отрисовка)."""
+    return [
+        ArsenalEntry(
+            kind="evolution", uid=e.uid, name=e.name, status=e.status,
+            condition=f"рецепт: {e.recipe}", detail=e.effect,
+        )
+        for e in evolution_entries(save)
+    ]

@@ -108,8 +108,9 @@ def test_classes_statuses() -> None:
 
 def test_no_evolution_tab() -> None:
     assert len(CODEX_TABS) == 3, CODEX_TABS
-    assert codex.ARSENAL_EXTRA_SECTIONS == (), "эволюции не отображаются"
+    assert not hasattr(codex, "ARSENAL_EXTRA_SECTIONS"), "заглушка заменена разделом «Эволюции» (шаг 26 D)"
     g = _arsenal_game(f"e_{time.time_ns()}.json")
+    assert len(codex.evolution_entries(g.save)) == 10, "все 10 эволюций в разделе"
     for tab in range(len(CODEX_TABS)):
         g.codex_tab = tab
         g.draw()

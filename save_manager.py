@@ -109,7 +109,7 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 3          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D)
+PROGRESS_VERSION = 4          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -129,6 +129,7 @@ def _default_data() -> Dict[str, object]:
         "codex_shop": [],
         "codex_skills": [],
         "codex_monsters": [],   # бестиарий (D): типы монстров и боссы (boss:N), убитые хоть раз
+        "codex_evolutions": [], # эволюции (шаг 26 D): uid рецептов, активированных хоть раз; миграция v3 -> v4 — пусто
         "settings": {
             "music_volume": DEFAULT_MUSIC_VOLUME,
             "sound_volume": DEFAULT_SOUND_VOLUME,
@@ -189,6 +190,7 @@ class SaveManager:
         self.codex_shop: set = set()          # uid товаров магазина, купленных хоть раз (Кодекс, C)
         self.codex_skills: set = set()        # uid узлов дерева, купленных хоть раз (Кодекс, C)
         self.codex_monsters: set = set()      # ключи бестиария, убитые хоть раз: "zombie", "boss:6" (D)
+        self.codex_evolutions: set = set()    # uid эволюций, активированных хоть раз (шаг 26 D)
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -257,6 +259,7 @@ class SaveManager:
         self.codex_shop = _str_set(data.get("codex_shop"))
         self.codex_skills = _str_set(data.get("codex_skills"))
         self.codex_monsters = _str_set(data.get("codex_monsters"))
+        self.codex_evolutions = _str_set(data.get("codex_evolutions"))
         lc = data.get("last_class")
         self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
         # Согласованность: пройденный уровень открывает следующий
@@ -279,6 +282,7 @@ class SaveManager:
             "codex_shop": sorted(self.codex_shop),
             "codex_skills": sorted(self.codex_skills),
             "codex_monsters": sorted(self.codex_monsters),
+            "codex_evolutions": sorted(self.codex_evolutions),
             "settings": {
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
@@ -475,6 +479,10 @@ class SaveManager:
 
     def record_shop_bought(self, uid: str) -> bool:
         return self._record_codex(self.codex_shop, uid)
+
+    def record_evolution_taken(self, uid: str) -> bool:
+        """Эволюции (шаг 26 D): факт первой активации рецепта; пишется один раз, раскрывает запись в Кодексе навсегда."""
+        return self._record_codex(self.codex_evolutions, uid)
 
     def record_monster_killed(self, key: str) -> bool:
         """Бестиарий (D): ключ типа («zombie») или босса («boss:6»); пишется при первом убийстве."""
