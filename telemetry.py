@@ -94,7 +94,8 @@ class RunTelemetry:
             group = source_group(source)
             self.damage[group] = self.damage.get(group, 0.0) + amount
 
-    def set_death(self, killer: str, source: str, weapon: str, level_num: int) -> None:
+    def set_death(self, killer: str, source: str, weapon: str, level_num: int,
+                  x: Optional[float] = None, y: Optional[float] = None) -> None:
         """Записывает смерть один раз за забег: монстр-убийца (если известен), источник, оружие, уровень, время."""
         if self.death is not None:
             return
@@ -104,6 +105,8 @@ class RunTelemetry:
             "weapon": weapon,
             "level": level_num,
             "time": round(self.run_time, 1),
+            # место смерти для контуров прошлых забегов (шаг 29 F); только для отображения
+            **({"x": round(float(x), 1), "y": round(float(y), 1)} if x is not None and y is not None else {}),
         }
 
     def to_dict(self) -> Dict[str, object]:

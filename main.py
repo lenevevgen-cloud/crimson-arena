@@ -163,7 +163,7 @@ import music
 import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
-    VIGNETTE_COLOR, Ambient, Hitstop, bake_floor, decal_sprite, vignette_alpha, vignette_sprite,
+    VIGNETTE_COLOR, Ambient, Hitstop, bake_floor, death_contour_sprite, decal_sprite, vignette_alpha, vignette_sprite,
 )
 import player as player_module
 from player import (
@@ -441,6 +441,7 @@ class Game:
         self.corpses: List[Corpse] = []  # трупы (шаг 28 B): без хитбокса, вне self.monsters
         self.player_bullets: List[Bullet] = []
         self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
+        self.contours_on = False                 # контуры смертей прошлых забегов видны до первой смерти нового забега (шаг 29 F)
         self._replace_hold = 0.0                 # сколько секунд удержан F рядом с дропом (шаг 27 E)
         self._replace_pick: Optional[Pickup] = None  # дроп, который заменит слот по цифре (после удержания)
         self._replace_target: Optional[Pickup] = None  # ближайший дроп у игрока (полоска удержания рисуется у него)
@@ -534,6 +535,7 @@ class Game:
         player_module.DASH_SPEED = _BASE_DASH_SPEED * self.tree_bonuses["dash_speed_mult"]
         self.shop = ShopState()
         self.telemetry = RunTelemetry()   # телеметрия нового забега (шаг 27 A/B)
+        self.contours_on = True           # контуры прошлых смертей — до первой смерти этого забега (шаг 29 F)
         self._last_hit = ("", "")
         self._replace_hold = 0.0
         self._replace_pick = None
@@ -1068,6 +1070,19 @@ class Game:
             if mult < 1.0:
                 self.particles.arcs.emit(m.x, m.y, back)   # дуга на стороне щита
                 self.sound.play_fx("shield_block", 0.5)     # звон заблокированного удара
+
+    def _death_marks_for_level(self, level_num: int) -> List[Dict[str, float]]:
+        """Контуры прошлых смертей этого уровня (шаг 29 F). Чистая выборка из progress.json."""
+        return [mk for mk in self.save.death_marks if mk["level"] == level_num]
+
+    def _draw_death_contours(self, cx: float, cy: float) -> None:
+        """Пунктирные контуры мест прошлых смертей; только рисование, на бой не влияет (шаг 29 F)."""
+        if not self.contours_on or self.level_rt is None or self.state != STATE_PLAYING:
+            return
+        spr = death_contour_sprite()
+        half = spr.get_width() // 2
+        for mk in self._death_marks_for_level(self.level_idx + 1):  # номер уровня как у смерти (reached_level)
+            self.screen.blit(spr, (int(mk["x"] - cx) - half, int(mk["y"] - cy) - half))
 
     def _update_music_intensity(self) -> None:
         """Раз в кадр: интенсивность для стемов музыки (шаг 29 E). Без аллокаций: окно урона — короткий список."""
@@ -1734,9 +1749,14 @@ class Game:
         self._save_best()
         if not victory:
             attacker, source = self._last_hit
-            self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level)  # шаг 27 A
+            self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level,
+                                     x=self.player.x, y=self.player.y)  # шаг 27 A; место — для контуров (шаг 29 F)
         self.results_run = self.telemetry.to_dict()  # снимок для экрана итогов (шаг 27 C)
         self.save.set_last_run(self.results_run)  # телеметрия забега — в progress.json (шаг 27 A)
+        self.contours_on = False  # первая смерть забега: контуры прошлых забегов гаснут (шаг 29 F)
+        death = self.telemetry.death
+        if not victory and death is not None and "x" in death:
+            self.save.add_death_mark(int(death["level"]), float(death["x"]), float(death["y"]))  # контур в progress.json (шаг 29 F)
         self.save.save()
         self.pending_record = {
             "score": self.player.score,
@@ -2752,6 +2772,7 @@ class Game:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
 
         self._draw_puddles(cx, cy)
+        self._draw_death_contours(cx, cy)  # контуры прошлых смертей — только на арене того же уровня (шаг 29 F)
         for c in self.corpses:  # трупы под живыми монстрами (шаг 28 B)
             c.draw(self.screen, cx, cy)
 

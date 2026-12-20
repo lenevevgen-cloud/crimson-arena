@@ -91,7 +91,8 @@ def test_death_records_killer_source_weapon_level_time() -> None:
     g._finish_run(victory=False, reached_level=3)
     death = g.telemetry.death
     assert death == {"killer": "spitter", "source": "снаряд", "weapon": g.player.current_weapon,
-                     "level": 3, "time": 42.5}, death
+                     "level": 3, "time": 42.5,
+                     "x": round(g.player.x, 1), "y": round(g.player.y, 1)}, death  # место смерти (шаг 29 F)
     saved = g.save.last_run
     assert saved["death"] == death and saved["run_time"] == 42.5
     with open(g.save.path, encoding="utf-8") as f:

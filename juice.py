@@ -241,6 +241,26 @@ def flash_sprite(radius: int, color: Tuple[int, int, int]) -> pygame.Surface:
 _VIGNETTE_CACHE: Dict[Tuple[int, int, Tuple[int, int, int]], pygame.Surface] = {}
 
 
+# Контуры смертей прошлых забегов (шаг 29 F): пунктирный круг — ориентир места, не хитбокс
+DEATH_CONTOUR_R = 30          # радиус контура, px (≈ ширина монстра на экране)
+DEATH_CONTOUR_COLOR = (205, 80, 90)   # приглушённый красный: не путать с врагами и вспышкой урона
+DEATH_CONTOUR_ALPHA = 120     # прозрачность контура (0..255): видно, но не перекрывает бой
+
+
+@lru_cache(maxsize=1)
+def death_contour_sprite() -> pygame.Surface:
+    """Пунктирный круг 8 дуг с зазорами; один спрайт на игру (шаг 29 F)."""
+    r = DEATH_CONTOUR_R
+    size = 2 * r + 8
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    rect = pygame.Rect(4, 4, 2 * r, 2 * r)
+    col = (*DEATH_CONTOUR_COLOR, DEATH_CONTOUR_ALPHA)
+    for i in range(8):
+        a0 = i * math.tau / 8.0
+        pygame.draw.arc(surf, col, rect, a0, a0 + math.tau / 8.0 * 0.6, 2)
+    return surf
+
+
 def vignette_sprite(w: int, h: int, color: Tuple[int, int, int]) -> pygame.Surface:
     """Виньетка: края окрашены в color, центр прозрачен. Кэш по размеру экрана и цвету (шаг 29 A)."""
     key = (w, h, color)

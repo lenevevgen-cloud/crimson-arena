@@ -113,7 +113,8 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 9          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A)
+DEATH_MARKS_MAX = 30       # контуры смертей прошлых забегов (шаг 29 F): хранится не больше стольких, старые уходят первыми
+PROGRESS_VERSION = 10         # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -137,6 +138,8 @@ def _default_data() -> Dict[str, object]:
         "codex_evolutions": [], # эволюции (шаг 26 D): uid рецептов, активированных хоть раз; миграция v3 -> v4 — пусто
         # Телеметрия последнего забега (шаг 27 A/B): словарь telemetry.RunTelemetry.to_dict(); миграция v4 -> v5 — пусто
         "last_run": {},
+        # Контуры смертей прошлых забегов (шаг 29 F): {level, x, y} из last_run; миграция v9 -> v10 — пусто
+        "death_marks": [],
         # Счётчики показанных подсказок (шаг 27 E): «зажми [F] + 1-4» — первые несколько раз; миграция v5 -> v6 — пусто
         "hint_counts": {},
         # Альтернативная цветовая тема (шаг 27 F, косметика): включается кодом в главном меню; миграция v6 -> v7 — False.
@@ -270,6 +273,13 @@ class SaveManager:
         self.screen_shake = settings_raw.get("screen_shake") is not False
         last_run_raw = data.get("last_run")
         self.last_run = dict(last_run_raw) if isinstance(last_run_raw, dict) else {}
+        marks_raw = data.get("death_marks")  # шаг 29 F; в старых файлах поля нет — пусто (миграция v9→v10)
+        self.death_marks = []
+        if isinstance(marks_raw, list):
+            for mk in marks_raw[-DEATH_MARKS_MAX:]:
+                if isinstance(mk, dict) and isinstance(mk.get("level"), int) and isinstance(mk.get("x"), (int, float)) \
+                        and isinstance(mk.get("y"), (int, float)):
+                    self.death_marks.append({"level": int(mk["level"]), "x": float(mk["x"]), "y": float(mk["y"])})
         hints_raw = data.get("hint_counts")
         self.hint_counts = {}
         if isinstance(hints_raw, dict):
@@ -317,6 +327,7 @@ class SaveManager:
             "codex_monsters": sorted(self.codex_monsters),
             "codex_evolutions": sorted(self.codex_evolutions),
             "last_run": self.last_run,
+            "death_marks": self.death_marks,
             "hint_counts": dict(sorted(self.hint_counts.items())),
             "alt_theme": self.alt_theme,
             "settings": {
@@ -456,6 +467,12 @@ class SaveManager:
     def set_last_class(self, cid: str) -> bool:
         """Запоминает выбранный класс и пишет файл. False — ошибка записи."""
         self.last_class = cid
+        return self.save()
+
+    def add_death_mark(self, level: int, x: float, y: float) -> bool:
+        """Контур смерти (шаг 29 F): место смерти на уровне level; хранится до DEATH_MARKS_MAX. False — ошибка записи."""
+        self.death_marks.append({"level": int(level), "x": round(float(x), 1), "y": round(float(y), 1)})
+        del self.death_marks[:-DEATH_MARKS_MAX]
         return self.save()
 
     def set_screen_shake(self, flag: bool) -> bool:

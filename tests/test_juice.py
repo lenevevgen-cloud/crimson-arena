@@ -125,7 +125,7 @@ def test_screen_shake_setting_migrates_and_persists():
     import json
     import tempfile
     from save_manager import PROGRESS_VERSION, SaveManager
-    assert PROGRESS_VERSION == 9
+    assert PROGRESS_VERSION >= 9  # версия растёт с шагами; миграция v8→v9 проверяется ниже
     d = tempfile.mkdtemp()
     path = os.path.join(d, "progress.json")
     with open(path, "w", encoding="utf-8") as f:
@@ -135,7 +135,7 @@ def test_screen_shake_setting_migrates_and_persists():
     assert sm.set_screen_shake(False)
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["settings"]["screen_shake"] is False and data["version"] == 9
+    assert data["settings"]["screen_shake"] is False and data["version"] == PROGRESS_VERSION
     assert SaveManager(path=path).screen_shake is False
 
 
