@@ -2518,7 +2518,10 @@ class Game:
             m.draw(self.screen, cx, cy, self.assets["monsters"])
 
         self._draw_evo_world(cx, cy)
-        self.player.draw(self.screen, cx, cy, self.assets["player"], self.assets["weapons"], self.assets["muzzle"])
+        # скин класса (шаг 28 C): кадры по char_class; неизвестный класс — базовые
+        skins = self.assets.get("player_classes", {})
+        self.player.draw(self.screen, cx, cy, skins.get(self.player.char_class, self.assets["player"]),
+                         self.assets["weapons"], self.assets["muzzle"])
 
         # Дрон поверх арены
         if self.player.shop_rank("combat_drone") > 0:

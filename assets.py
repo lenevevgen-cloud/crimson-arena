@@ -299,6 +299,49 @@ def _generate_player_sprites() -> Dict[str, List[pygame.Surface]]:
     return result
 
 
+# Скины классов (шаг 28 C): перекраска базового кадра игрока. Рядовой — базовый синий (без перекраски).
+# suit / dark / shade / hi — цвета корпуса (PLAYER_SUIT, PLAYER_SUIT_DARK, PLAYER_SUIT_SHADE, PLAYER_SUIT_HI);
+# belt — акцент пояса (PLAYER_BELT), по нему класс читается с одного взгляда. Палитры подобраны так, чтобы не
+# совпадать с врагами и полом арены: зомби/плевун — зелёные, танк — лавандовый, взрыватель — красный. Подбор по скриншотам.
+CLASS_SKINS: Dict[str, Optional[Dict[str, Tuple[int, int, int]]]] = {
+    "rifleman": None,
+    "saboteur": {"suit": (196, 206, 218), "dark": (128, 138, 152), "shade": (84, 92, 106), "hi": (236, 242, 250),
+                 "belt": (255, 196, 60)},   # стальной светлый, жёлтый пояс (Автомат). Зелёный сливался с зомби и плевуном
+    "drummer": {"suit": (222, 92, 170), "dark": (170, 58, 128), "shade": (120, 36, 90), "hi": (250, 150, 210),
+                "belt": (120, 240, 230)},   # маджента, бирюзовый пояс (Дрон). Фиолетовый сливался с танком
+    "berserker": {"suit": (226, 128, 44), "dark": (170, 88, 26), "shade": (118, 58, 18), "hi": (255, 176, 96),
+                  "belt": (255, 240, 140)},  # янтарный, светлый пояс (Ярость)
+}
+
+
+def _recolor_player_frames(base: Dict[str, List[pygame.Surface]], skin: Dict[str, Tuple[int, int, int]]) -> Dict[str, List[pygame.Surface]]:
+    """Копия кадров игрока с заменой цветов корпуса и пояса. Точная замена цвета (PixelArray.replace) — дёшево, один раз."""
+    mapping = [
+        (PLAYER_SUIT, skin["suit"]), (PLAYER_SUIT_DARK, skin["dark"]), (PLAYER_SUIT_SHADE, skin["shade"]),
+        (PLAYER_SUIT_HI, skin["hi"]), (PLAYER_BELT, skin["belt"]),
+    ]
+    out: Dict[str, List[pygame.Surface]] = {}
+    for d, frames in base.items():
+        new_frames = []
+        for fr in frames:
+            surf = fr.copy()
+            pa = pygame.PixelArray(surf)
+            for old, new in mapping:
+                pa.replace(old, new, distance=0)
+            pa.close()
+            new_frames.append(surf)
+        out[d] = new_frames
+    return out
+
+
+def _generate_player_class_sprites(base: Dict[str, List[pygame.Surface]]) -> Dict[str, Dict[str, List[pygame.Surface]]]:
+    """Кадры игрока по классам: {cid: {direction: [кадры]}}. Рядовой — базовые кадры без копии."""
+    result: Dict[str, Dict[str, List[pygame.Surface]]] = {}
+    for cid, skin in CLASS_SKINS.items():
+        result[cid] = base if skin is None else _recolor_player_frames(base, skin)
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Монстры: 6 типов x 4 направления x 4 кадра
 # ---------------------------------------------------------------------------
@@ -1596,8 +1639,10 @@ def generate_all_assets() -> Dict[str, object]:
     default_tiles = _generate_tiles_and_obstacles(decor)
     theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}
     theme_tiles.update(_generate_theme_tiles(decor))
+    _player_base = _generate_player_sprites()  # базовые кадры игрока: один раз, классы — перекраской
     return {
-        "player": _generate_player_sprites(),
+        "player": _player_base,
+        "player_classes": _generate_player_class_sprites(_player_base),  # шаг 28 C: скины классов
         "monsters": _generate_monster_sprites(),
         "weapons": _generate_weapon_sprites(),
         "muzzle": _generate_muzzle_flashes(),
