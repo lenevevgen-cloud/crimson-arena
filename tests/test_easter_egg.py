@@ -84,7 +84,7 @@ def test_sequence_is_fed_only_from_menu_events() -> None:
 
 
 def test_migration_v6_to_v7_defaults_false_and_version_is_7() -> None:
-    assert PROGRESS_VERSION == 7
+    assert PROGRESS_VERSION >= 7  # текущая версия формата; миграция v6→v7 проверяется ниже
     path = os.path.join(tempfile.mkdtemp(), "progress.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"version": 6, "app_version": "1.1.0", "hint_counts": {"replace": 2}}, f)
@@ -94,7 +94,7 @@ def test_migration_v6_to_v7_defaults_false_and_version_is_7() -> None:
     s.save()
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)
-    assert raw["version"] == 7 and raw["alt_theme"] is False
+    assert raw["version"] == PROGRESS_VERSION and raw["alt_theme"] is False
     assert raw.get("app_version") == VERSION, "app_version — версия игры, не путать с version (формат)"
 
 

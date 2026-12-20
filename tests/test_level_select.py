@@ -31,7 +31,7 @@ def test_last_level_migration_and_roundtrip():
     assert sm.set_last_level(4)
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["version"] == PROGRESS_VERSION == 8 and data["last_level"] == 4
+    assert data["version"] == PROGRESS_VERSION >= 8 and data["last_level"] == 4
     assert SaveManager(path=path).last_level == 4
 
 
