@@ -276,6 +276,11 @@ class SoundManager:
         self.sounds["medkit"] = _to_sound(_medkit(), 0.40)
         self.sounds["ammo"] = _to_sound(_ammo(), 0.42)
         self.sounds["drop_tick"] = _to_sound(_drop_tick(), 0.16)
+        # Шипение кислоты (шаг 29 B): короткий высокочастотный шум с затуханием, для выстрела кислотой в меню
+        n_hiss = int(SR * 0.45)
+        # Локальный генератор с фиксированным сидом: глобальный np.random не трогается (эталон шага 29 B).
+        hiss_noise = np.random.default_rng(0x5EED).uniform(-1.0, 1.0, n_hiss)
+        self.sounds["hiss"] = _to_sound(_highpass(hiss_noise, 2800.0) * _env(n_hiss, 0.02, 0.18), 0.32)
         spread = EQUIP_PITCH_SPREAD
         factors = [1.0 - spread + 2.0 * spread * i / (EQUIP_VARIANTS - 1) for i in range(EQUIP_VARIANTS)]
         self.variants["equip"] = [_to_sound(_equip(k), 0.42) for k in factors]

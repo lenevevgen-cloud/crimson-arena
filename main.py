@@ -126,6 +126,7 @@ from evolutions import (
     segment_distance,
 )
 from hud import CODEX_TABS, HUD
+from menu_fx import MENU_FADE_S, MENU_ORDER, MENU_SHOT_DELAY_S, MenuFire  # живое меню (шаг 29 B)
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
     CORPSE_CAP,
@@ -381,6 +382,11 @@ class Game:
         self.assets = generate_all_assets()
         hud_module.preload_ui_sprites(self.assets)  # не генерировать набор заново в первом кадре магазина
         self.sound = SoundManager()
+        self.menu_fire = MenuFire(self.assets, self.sound, (SCREEN_W, SCREEN_H))  # живое меню (шаг 29 B)
+        self._menu_pending: Optional[Tuple[float, str]] = None  # выстрел по кнопке: (время до перехода, кнопка)
+        self._menu_focus = "start"   # фокус клавиатуры (стрелки); по умолчанию «ИГРАТЬ»
+        self._menu_keyboard = False  # фокус виден только после стрелок
+        self._fade_t = 0.0           # короткий фейд перехода, с
         self.music = music.MusicManager()
         self.particles = ParticleSystem()
         self.hud = HUD(SCREEN_W, SCREEN_H)
@@ -1767,6 +1773,71 @@ class Game:
         self.pickups = []
         self.super_flash_timer = 0.0
 
+    def _menu_rect(self, key: str) -> pygame.Rect:
+        """Прямоугольник кнопки главного меню по ключу MENU_ORDER (hitbox не зависит от повреждений)."""
+        return {
+            "start": self.hud.menu_start_rect, "skills": self.hud.menu_skills_rect,
+            "records": self.hud.menu_records_rect, "settings": self.hud.menu_settings_rect,
+            "quit": self.hud.menu_quit_rect, "codex": self.hud.menu_codex_rect,
+        }[key]
+
+    def _menu_key_at(self, pos: Tuple[int, int]) -> Optional[str]:
+        for key in MENU_ORDER:
+            if self._menu_rect(key).collidepoint(pos):
+                return key
+        return None
+
+    def _menu_press(self, key: str, point: Optional[Tuple[int, int]]) -> None:
+        """Выстрел по кнопке. Повторный клик в окне перехода игнорируется (решение шага 29 B)."""
+        if self._menu_pending is not None:
+            return
+        rect = self._menu_rect(key)
+        self._menu_focus = key
+        self.menu_fire.set_weapon_from_save(self.save.last_run)  # оружие последней смерти; без забегов — пистолет
+        self.menu_fire.fire(key, rect, point if point is not None else rect.center)
+        self._menu_pending = (MENU_SHOT_DELAY_S, key)
+
+    def _menu_activate(self, key: str) -> None:
+        """Действие кнопки главного меню (то, что раньше выполнялось сразу по клику)."""
+        if key == "start":
+            self.state = STATE_LEVEL_SELECT
+        elif key == "skills":
+            self.state = STATE_SKILL_TREE
+        elif key == "codex":
+            self.state = STATE_CODEX
+        elif key == "records":
+            self.records_open = True
+        elif key == "settings":
+            self._open_settings()
+        elif key == "quit":
+            self.music.stop_all()
+            pygame.quit()
+            sys.exit(0)
+
+    def _menu_tick(self, dt: float) -> None:
+        """Каждый кадр: живое меню (герой, следы, дым) и отложенный переход после выстрела."""
+        if self.state == STATE_MENU:
+            self.menu_fire.update(dt, pygame.mouse.get_pos())
+        if self._menu_pending is not None:
+            t, key = self._menu_pending
+            t -= dt
+            if t <= 0.0:
+                self._menu_pending = None
+                self._menu_activate(key)
+                self._fade_t = MENU_FADE_S
+            else:
+                self._menu_pending = (t, key)
+        if self._fade_t > 0.0:
+            self._fade_t = max(0.0, self._fade_t - dt)
+
+    def _present(self) -> None:
+        """Вывод кадра. Короткий фейд перехода (MENU_FADE_S) накладывается чёрным поверх экрана."""
+        if self._fade_t > 0.0:
+            shade = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+            shade.fill((0, 0, 0, int(255 * self._fade_t / MENU_FADE_S)))
+            self.screen.blit(shade, (0, 0))
+        pygame.display.flip()
+
     def _go_menu(self) -> None:
         """Переход в главное меню: возвращаем музыку меню (на экранах результата и в паузе она заглушена)."""
         self.state = STATE_MENU
@@ -1798,22 +1869,20 @@ class Game:
                     elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.menu_quit_rect.collidepoint(mouse_pos):
                         self.records_open = False
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                    if self.hud.menu_start_rect.collidepoint(mouse_pos):
-                        self.state = STATE_LEVEL_SELECT
-                    elif self.hud.menu_skills_rect.collidepoint(mouse_pos):
-                        self.state = STATE_SKILL_TREE
-                    elif self.hud.menu_codex_rect.collidepoint(mouse_pos):
-                        self.state = STATE_CODEX
-                    elif self.hud.menu_records_rect.collidepoint(mouse_pos):
-                        self.records_open = True
-                    elif self.hud.menu_settings_rect.collidepoint(mouse_pos):
-                        self._open_settings()
-                    elif self.hud.menu_quit_rect.collidepoint(mouse_pos):
-                        self.music.stop_all()
-                        pygame.quit()
-                        sys.exit(0)
+                    key = self._menu_key_at(mouse_pos)
+                    if key is not None:
+                        self._menu_keyboard = False
+                        self._menu_press(key, mouse_pos)  # выстрел по кнопке, переход через 0.5 с (шаг 29 B)
+                elif ev.type == pygame.MOUSEMOTION:
+                    self._menu_keyboard = False
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT):
+                    step = -1 if ev.key in (pygame.K_UP, pygame.K_LEFT) else 1
+                    idx = MENU_ORDER.index(self._menu_focus) if self._menu_focus in MENU_ORDER else 0
+                    self._menu_focus = MENU_ORDER[(idx + step) % len(MENU_ORDER)]
+                    self._menu_keyboard = True
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    self.state = STATE_LEVEL_SELECT
+                    self._menu_keyboard = True
+                    self._menu_press(self._menu_focus, None)  # Enter — тот же выстрел, герой разворачивается к кнопке
                 elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_c:
                     self.state = STATE_CODEX
             elif self.state == STATE_CODEX:
@@ -2436,14 +2505,14 @@ class Game:
         mouse_pos = pygame.mouse.get_pos()
         if self.state == STATE_LEVEL_SELECT:
             pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class)
-            pygame.display.flip()
+            self._present()
             if pick is not None:
                 self.start_new_run(pick[0], pick[1])
             return
         if self.state == STATE_SKILL_TREE:
             self.hud.draw_skill_tree(self.screen, self.save, None)
             self.hud.draw_skill_tree_footer(self.screen, self.save)
-            pygame.display.flip()
+            self._present()
             return
         if self.state == STATE_CODEX:
             self.hud.draw_codex(
@@ -2451,24 +2520,25 @@ class Game:
                 self.run_seen_upgrades, self.run_seen_shop, self.assets["icons"], self.codex_scroll,
                 self.assets["monsters"],
             )
-            pygame.display.flip()
+            self._present()
             return
         if self.state == STATE_SETTINGS:
             self.hud.draw_settings(
                 self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos,
                 all_weapons_open=self.save.all_weapons_open,
             )
-            pygame.display.flip()
+            self._present()
             return
         if self.state == STATE_MENU:
             if self.records_open:
                 self.hud.draw_records_screen(self.screen, leaderboard.load_entries(), mouse_pos)
             else:
-                self.hud.draw_menu(self.screen, mouse_pos)
+                focus = self._menu_focus if self._menu_keyboard else None
+                self.hud.draw_menu(self.screen, mouse_pos, fx=self.menu_fire, focus=focus)
             if self.best > 0:
                 rec = self.hud.font_sm.render(f"Рекорд: {self.best}", True, (255, 215, 110))
                 self.screen.blit(rec, (SCREEN_W // 2 - rec.get_width() // 2, 542))
-            pygame.display.flip()
+            self._present()
             return
 
         assert self.player is not None and self.level_rt is not None
@@ -2610,13 +2680,14 @@ class Game:
         elif self.state == STATE_NAME_ENTRY:
             self.hud.draw_name_entry(self.screen, self.name_buf, self.pending_record or {}, mouse_pos)
 
-        pygame.display.flip()
+        self._present()
 
     def run(self) -> None:
         _log.info("Crimson Arena v%s (формат progress.json %s)", VERSION, PROGRESS_VERSION)  # шаг 26а
         while True:
             dt = min(0.05, self.clock.tick(FPS) / 1000.0)
             self.handle_events()
+            self._menu_tick(dt)  # живое меню и отложенный переход (шаг 29 B)
             self.update(dt)
             self.draw()
             self.music.update(dt)  # кроссфейды — каждый кадр, в любом состоянии

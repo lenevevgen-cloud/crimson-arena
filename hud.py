@@ -685,8 +685,9 @@ class HUD:
         lbl = self.font_xs.render("ЗАМЕНА: F + 1–4" if ratio >= 1.0 else "удерживай F", True, fill_col)
         surf.blit(lbl, (sx - lbl.get_width() // 2, y + bh + 4))
 
-    def draw_menu(self, surf: pygame.Surface, mouse_pos: Tuple[int, int]) -> None:
-        """Главное меню: фон-арена (assets["menu_background"]) с затемнением, заголовок, панель управления, кнопки."""
+    def draw_menu(self, surf: pygame.Surface, mouse_pos: Tuple[int, int], fx=None, focus: Optional[str] = None) -> None:
+        """Главное меню: фон-арена (assets["menu_background"]) с затемнением, заголовок, панель управления, кнопки.
+        fx — живое меню (menu_fx.MenuFire, шаг 29 B): силуэты под кнопками, повреждения кнопок, герой поверх."""
         size = surf.get_size()
         bg = _menu_background(size)
         if bg is not None:
@@ -694,6 +695,8 @@ class HUD:
             surf.blit(_menu_overlay(size), (0, 0))
         else:
             surf.fill((18, 21, 28))
+        if fx is not None:
+            fx.draw_under(surf)  # силуэты и след лазера приглушены затемнением фона
 
         title = self.font_xl.render("CRIMSON ARENA", True, (235, 65, 75))
         title_shadow = self.font_xl.render("CRIMSON ARENA", True, (0, 0, 0))
@@ -725,14 +728,16 @@ class HUD:
         self.menu_settings_rect.center = (self.w // 2 - 150, 500)
         self.menu_quit_rect.center = (self.w // 2 + 150, 500)
         self.menu_codex_rect.center = (self.w // 2, 572)
-        self._draw_menu_button(surf, self.menu_codex_rect, "КОДЕКС [C]", mouse_pos, (55, 62, 78))
+        self._draw_menu_button(surf, self.menu_codex_rect, "КОДЕКС [C]", mouse_pos, (55, 62, 78), key="codex", fx=fx, focus=focus)
         hint = self.font_xs.render("Улучшения, монстры, оружие и классы — клавиша C", True, (150, 165, 190))
         surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 610))
-        self._draw_menu_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60), primary=True)
-        self._draw_menu_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78))
-        self._draw_menu_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78))
-        self._draw_menu_button(surf, self.menu_settings_rect, "НАСТРОЙКИ", mouse_pos, (55, 62, 78))
-        self._draw_menu_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78))
+        self._draw_menu_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60), primary=True, key="start", fx=fx, focus=focus)
+        self._draw_menu_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78), key="skills", fx=fx, focus=focus)
+        self._draw_menu_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78), key="records", fx=fx, focus=focus)
+        self._draw_menu_button(surf, self.menu_settings_rect, "НАСТРОЙКИ", mouse_pos, (55, 62, 78), key="settings", fx=fx, focus=focus)
+        self._draw_menu_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78), key="quit", fx=fx, focus=focus)
+        if fx is not None:
+            fx.draw_over(surf)  # герой, дым и фрагменты — поверх кнопок, текст читается (рисуется в draw_button)
 
         # Версия — мелко в правом нижнем углу, вне кнопок и рамки панели (шаг 26а)
         ver = self.font_xs.render(f"v{VERSION}", True, (120, 130, 150))
@@ -746,10 +751,19 @@ class HUD:
         mouse_pos: Tuple[int, int],
         base_color: Tuple[int, int, int],
         primary: bool = False,
+        key: Optional[str] = None,
+        fx=None,
+        focus: Optional[str] = None,
     ) -> None:
-        """Кнопка главного меню. При наведении: золотая рамка, акцентная полоса слева, сдвиг текста вправо."""
+        """Кнопка главного меню. При наведении: золотая рамка, акцентная полоса слева, сдвиг текста вправо.
+        С fx (шаг 29 B): кнопка собирается из слоёв повреждений, надпись рисуется поверх."""
         hovered = rect.collidepoint(mouse_pos)
         th = self._theme()
+        if fx is not None and key is not None:
+            text_color = th["accent_text"] if hovered else (255, 255, 255)
+            fx.draw_button(surf, key, rect, label, self.font_md, hovered, primary, base_color,
+                           focus == key, th["accent"], text_color)
+            return
         fill = tuple(min(255, c + 24) for c in base_color) if hovered else base_color
         pygame.draw.rect(surf, fill, rect, border_radius=8)
         if hovered:
