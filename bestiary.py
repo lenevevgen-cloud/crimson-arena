@@ -230,6 +230,16 @@ def entries(save) -> Tuple[BestiaryEntry, ...]:
     return tuple(out)
 
 
+def appears_text(levels: Tuple[int, ...]) -> str:
+    """Строка карточки (шаг 30, часть 2, п.6): «Появляется: ур. 3+» — с первого уровня появления.
+    Один уровень (боссы): «Появляется: ур. 4». Пустой список — «—». Пропуски между уровнями не показываются;
+    полный список остаётся в format_levels (для проверок и подробных мест)."""
+    if not levels:
+        return "Появляется: —"
+    lo = min(levels)
+    return f"Появляется: ур. {lo}" if len(levels) == 1 else f"Появляется: ур. {lo}+"
+
+
 def format_levels(levels: Tuple[int, ...]) -> str:
     """Номера уровней строкой с диапазонами: (1,2,3,5,8,9,10) → «1–3, 5, 8–10»."""
     if not levels:

@@ -16,7 +16,8 @@ import rankfx
 import skilltree
 import bestiary
 import codex
-from bestiary import KIND_BOSS, KIND_MONSTER, MET, MET_LABEL, UNKNOWN_TEXT, UNMET_LABEL, format_levels
+from bestiary import KIND_BOSS, KIND_MONSTER, MET, MET_LABEL, UNKNOWN_TEXT, UNMET_LABEL, appears_text
+from ru_plural import deaths_line
 from codex import (
     ARSENAL_OPEN,
     KIND_SKILL,
@@ -713,7 +714,7 @@ class HUD:
         tx = self.w // 2 - title.get_width() // 2
         surf.blit(title_shadow, (tx + 3, 113))
         surf.blit(title, (tx, 110))
-        sub = self.font_md.render("Top-Down Survival Shooter • 10 уровней • Босс • 20 улучшений • 9 стволов", True, (185, 195, 215))
+        sub = self.font_md.render("Шутер на выживание • 10 уровней • Босс • 20 улучшений • 9 стволов", True, (185, 195, 215))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
 
         # Панель управления: полупрозрачная, чтобы строки читались на фоне арены
@@ -1228,7 +1229,7 @@ class HUD:
             surf.blit(self.font_xs.render("убийств нет", True, (130, 138, 155)), (kills_panel.x + 16, kills_panel.y + 40))
         for i, (mtype, cnt) in enumerate(ranked):
             spec = MONSTER_SPECS.get(mtype)
-            name = spec.name if spec is not None else mtype
+            name = spec.name if spec is not None else "Неизвестный вид"  # без сырых ключей в итогах (шаг 30, часть 2)
             y = kills_panel.y + 36 + i * 22
             surf.blit(self.font_xs.render(name, True, (220, 226, 240)), (kills_panel.x + 16, y))
             ct = self.font_xs.render(str(cnt), True, (255, 210, 80))
@@ -2028,7 +2029,7 @@ class HUD:
         tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
         surf.blit(tag, (rect.x + NEW_ICON_BOX + 16, rect.y + 6))  # метка над текстом, не над иконкой (шаг 30 K)
         if met:
-            lv = self.font_xs.render("Уровни: " + format_levels(entry.levels), True, (130, 230, 255))
+            lv = self.font_xs.render(appears_text(entry.levels), True, (130, 230, 255))
             surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
 
         icon = self._new_icon(entry.mtype, met)
@@ -2042,7 +2043,7 @@ class HUD:
         y_name = rect.y + 22
         death_w = 0
         if met:
-            death = self.font_xs.render(f"от него умер: {entry.deaths} раз", True, (255, 170, 130))
+            death = self.font_xs.render(deaths_line(entry.deaths), True, (255, 170, 130))
             surf.blit(death, (rect.right - 12 - death.get_width(), y_name + 4))
             death_w = death.get_width() + 10
         name = self.font_sm.render(self._fit_text(name_txt, self.font_sm, text_w - death_w), True, name_col)
@@ -2071,7 +2072,7 @@ class HUD:
         tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
         surf.blit(tag, (rect.x + 12, rect.y + 6))
         if met:
-            lv = self.font_xs.render("Уровни: " + format_levels(entry.levels), True, (130, 230, 255))
+            lv = self.font_xs.render(appears_text(entry.levels), True, (130, 230, 255))
             surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
 
         img = sprite if met else self._bestiary_silhouette(entry, sprite)

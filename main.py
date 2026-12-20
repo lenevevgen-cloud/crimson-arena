@@ -163,6 +163,7 @@ from shop import (
 )
 import leaderboard
 import music
+from ru_plural import ammo_word, coins_word  # склонения подбора (шаг 30, часть 2, п.6)
 import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
@@ -1537,7 +1538,7 @@ class Game:
         if self.player.char_class == "berserker":
             value = BERSERK_WEAPON_COIN_MULT * WEAPON_DROP_PRICE.get(wid, 0)
             self.player.coins += value
-            self.particles.spawn_damage_text(self.player.x, self.player.y, f"Берсерк: +{value} монет", color=(255, 210, 80))
+            self.particles.spawn_damage_text(self.player.x, self.player.y, f"Берсерк: +{value} {coins_word(value)}", color=(255, 210, 80))
             return "coin"
         name = WEAPONS[wid].name
         if wid in self.player.owned_weapons:
@@ -1546,7 +1547,7 @@ class Game:
             self.telemetry.dup_ammo += ammo
             self.telemetry.dup_coins += coins
             self.particles.spawn_damage_text(
-                self.player.x, self.player.y, f"+{ammo} снарядов, +{coins} монет", color=(255, 220, 110)
+                self.player.x, self.player.y, f"+{ammo} {ammo_word(ammo)}, +{coins} {coins_word(coins)}", color=(255, 220, 110)
             )
             return "dup"
         if self.player.acquire_weapon(wid):
@@ -1825,7 +1826,7 @@ class Game:
         if self.state in (STATE_PLAYING, STATE_PAUSED, STATE_UPGRADE, STATE_LEVEL_CLEAR) and self.player is not None:
             self.player.coins += CHEAT_COINS
             self.particles.spawn_damage_text(
-                self.player.x, self.player.y - 40, f"+{CHEAT_COINS} монет (чит)", color=(255, 210, 80)
+                self.player.x, self.player.y - 40, f"+{CHEAT_COINS} {coins_word(CHEAT_COINS)} (чит)", color=(255, 210, 80)
             )
 
     def _finish_run(self, victory: bool, reached_level: int) -> None:
@@ -2358,7 +2359,7 @@ class Game:
                 elif p.kind == "coin":
                     self.player.coins += p.value
                     self.sound.play_fx("coin")  # один звук монеты (раньше играли и pickup, и coin)
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} {coins_word(p.value)}", color=(255, 210, 80))
                 else:
                     self.sound.play_fx("pickup")
                     self.player.gain_xp(p.xp_amount)
@@ -2764,7 +2765,7 @@ class Game:
                 self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{absorbed} XP", color=(120, 220, 255))
             if collected_coins > 0:
                 self.player.coins += collected_coins
-                self.particles.spawn_damage_text(self.player.x, self.player.y - 40, f"+{collected_coins} монет", color=(255, 210, 80))
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 40, f"+{collected_coins} {coins_word(collected_coins)}", color=(255, 210, 80))
 
         if self.player.pending_level_ups > 0:
             self.upgrade_choices = self._build_choices()
