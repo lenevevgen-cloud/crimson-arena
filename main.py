@@ -126,7 +126,10 @@ from evolutions import (
     segment_distance,
 )
 from hud import CODEX_TABS, HUD
-from menu_fx import MENU_FADE_S, MENU_ORDER, MENU_SHOT_DELAY_S, MenuFire  # живое меню (шаг 29 B)
+from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, MenuFire  # живое меню (шаг 29 B)
+# Переходы выбора уровня (шаг 29 C, ТЗ): фейд ~160 мс при входе в выбор уровня и при Esc назад.
+LEVEL_FADE_S = 0.16
+LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка вверх/вниз — на 5 карточек (как LEVEL_GRID_COLS в hud)
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
     CORPSE_CAP,
@@ -392,6 +395,10 @@ class Game:
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
         self.hud.alt_theme = self.save.alt_theme  # альтернативная тема (шаг 27 F)
+        self.hud.level_assets = self.assets      # миниатюры карточек уровней: те же тайлы, что у уровня (шаг 29 C)
+        self._level_focus = 0                    # клавиатурный фокус на выборе уровня (стрелки, шаг 29 C)
+        self._level_keyboard = False             # рамка фокуса видна только после стрелок
+        self._fade_total = LEVEL_FADE_S          # длительность текущего фейда (для нормировки)
         self._konami_buf: List[int] = []  # последние клавиши в меню для пасхалки (шаг 27 F)
         # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
         self.run_class = self._usable_class(self.save.last_class)
@@ -1801,6 +1808,8 @@ class Game:
         """Действие кнопки главного меню (то, что раньше выполнялось сразу по клику)."""
         if key == "start":
             self.state = STATE_LEVEL_SELECT
+            self._level_focus = self.save.last_level if self.save.is_level_unlocked(self.save.last_level) else 0
+            self._level_keyboard = False
         elif key == "skills":
             self.state = STATE_SKILL_TREE
         elif key == "codex":
@@ -1826,19 +1835,52 @@ class Game:
                 self._menu_activate(key)
                 if self.state != STATE_MENU:
                     self.menu_fire.reset_frost()  # меню закрыто: подмерзание не переживает переход
-                self._fade_t = MENU_FADE_S
+                self._start_fade()
             else:
                 self._menu_pending = (t, key)
         if self._fade_t > 0.0:
             self._fade_t = max(0.0, self._fade_t - dt)
 
+    def _start_fade(self, seconds: float = LEVEL_FADE_S) -> None:
+        """Фейд перехода: экран из чёрного за seconds (по ТЗ ~160 мс для выбора уровня)."""
+        self._fade_t = seconds
+        self._fade_total = seconds
+
     def _present(self) -> None:
-        """Вывод кадра. Короткий фейд перехода (MENU_FADE_S) накладывается чёрным поверх экрана."""
+        """Вывод кадра. Короткий фейд перехода накладывается чёрным поверх экрана."""
         if self._fade_t > 0.0:
             shade = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
-            shade.fill((0, 0, 0, int(255 * self._fade_t / MENU_FADE_S)))
+            shade.fill((0, 0, 0, max(0, min(255, int(255 * self._fade_t / self._fade_total)))))
             self.screen.blit(shade, (0, 0))
         pygame.display.flip()
+
+    def _start_level(self, level_idx: int, diff_idx: int) -> None:
+        """Старт забега с выбранного уровня; уровень запоминается в progress.json (шаг 29 C)."""
+        self.save.set_last_level(level_idx)
+        self.start_new_run(level_idx, diff_idx)
+
+    def _level_move(self, dx: int, dy: int) -> None:
+        """Стрелки на выборе уровня: фокус на соседнюю карточку по сетке; закрытые не выбираются."""
+        self._level_keyboard = True
+        n = len(LEVELS)
+        col, row = self._level_focus % LEVEL_GRID_COLS_KEYS, self._level_focus // LEVEL_GRID_COLS_KEYS
+        col = max(0, min(LEVEL_GRID_COLS_KEYS - 1, col + dx))
+        row = max(0, row + dy)
+        new = row * LEVEL_GRID_COLS_KEYS + col
+        if 0 <= new < n and self.save.is_level_unlocked(new):
+            self._level_focus = new
+
+    def _level_enter_focus(self) -> None:
+        """Enter на фокусе: та же сложность, что у клика по карточке (лучшая доступная)."""
+        idx = self._level_focus
+        if not self.save.is_level_unlocked(idx):
+            return
+        self._start_level(idx, self.save.highest_available_difficulty(idx, len(DIFFICULTIES)))
+
+    def _level_back(self) -> None:
+        """Назад из выбора уровня в меню с фейдом."""
+        self._go_menu()
+        self._start_fade(LEVEL_FADE_S)
 
     def _go_menu(self) -> None:
         """Переход в главное меню: возвращаем музыку меню (на экранах результата и в паузе она заглушена)."""
@@ -1917,14 +1959,21 @@ class Game:
             elif self.state == STATE_LEVEL_SELECT:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
-                    self._go_menu()
-                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_TAB, pygame.K_RIGHT):
-                    self._cycle_class(1)
-                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_LEFT:
-                    self._cycle_class(-1)
+                    self._level_back()
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_TAB:
+                    self._cycle_class(1)  # класс — Tab (стрелки теперь двигают фокус по карточкам, шаг 29 C)
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
+                    dx = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1}.get(ev.key, 0)
+                    dy = {pygame.K_UP: -1, pygame.K_DOWN: 1}.get(ev.key, 0)
+                    self._level_move(dx, dy)
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    self._level_enter_focus()
+                elif ev.type == pygame.MOUSEMOTION:
+                    self._level_keyboard = False
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.level_back_rect.collidepoint(mouse_pos):
-                    self._go_menu()
+                    self._level_back()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    self._level_keyboard = False
                     cid = self.hud.class_card_at(ev.pos)
                     if cid is not None:
                         self._select_class(cid)
@@ -2506,10 +2555,11 @@ class Game:
     def draw(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
         if self.state == STATE_LEVEL_SELECT:
-            pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class)
+            focus = self._level_focus if self._level_keyboard else None
+            pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class, focus=focus)
             self._present()
             if pick is not None:
-                self.start_new_run(pick[0], pick[1])
+                self._start_level(pick[0], pick[1])
             return
         if self.state == STATE_SKILL_TREE:
             self.hud.draw_skill_tree(self.screen, self.save, None)

@@ -11,6 +11,7 @@
   "player_name": "имя",                 # последнее введённое имя (до 12 символов), предзаполняет ввод
   "weapons_unlocked": ["laser", ...],   # открытое кампанией оружие (шаг 22); пистолет, автомат, дробовик — всегда
   "last_class": "rifleman",             # последний выбранный класс персонажа (шаг 22 C)
+  "last_level": 0,                      # последний выбранный уровень, индекс 0..9 (шаг 29 C)
   "bosses_defeated": [6],               # уровни, где побеждён босс (0-based; шаг 22 D)
   "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
 }
@@ -112,7 +113,7 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 7          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F)
+PROGRESS_VERSION = 8          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -126,6 +127,7 @@ def _default_data() -> Dict[str, object]:
         "player_name": "",
         "weapons_unlocked": [],
         "last_class": "rifleman",
+        "last_level": 0,
         "bosses_defeated": [],
         # Накопители Кодекса (шаг 23 C): что получали/покупали хоть раз за историю
         "codex_upgrades": [],
@@ -198,6 +200,7 @@ class SaveManager:
         self.weapons_unlocked: set = set()    # открытое кампанией оружие (пистолет/автомат/дробовик — всегда)
         self.all_weapons_open = False         # переключатель «Всё оружие открыто» (settings)
         self.last_class = "rifleman"          # последний выбранный класс (валидирует main.py)
+        self.last_level = 0                   # последний выбранный уровень, индекс 0-based (шаг 29 C)
         self.bosses_defeated: set = set()     # уровни (0-based), где побеждён босс (шаг 22 D)
         self.codex_upgrades: set = set()      # uid улучшений из пула, полученных хоть раз (Кодекс, C)
         self.codex_shop: set = set()          # uid товаров магазина, купленных хоть раз (Кодекс, C)
@@ -285,6 +288,8 @@ class SaveManager:
         self.codex_evolutions = _str_set(data.get("codex_evolutions"))
         lc = data.get("last_class")
         self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
+        ll = data.get("last_level")
+        self.last_level = ll if isinstance(ll, int) and not isinstance(ll, bool) and 0 <= ll < self.total_levels else 0
         # Согласованность: пройденный уровень открывает следующий
         for idx in self.cleared:
             self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
@@ -301,6 +306,7 @@ class SaveManager:
             "version": PROGRESS_VERSION,
             "app_version": VERSION,   # версия игры, пишется при каждом сохранении (шаг 26а)
             "last_class": self.last_class,
+            "last_level": self.last_level,
             "bosses_defeated": sorted(self.bosses_defeated),
             "codex_upgrades": sorted(self.codex_upgrades),
             "codex_shop": sorted(self.codex_shop),
@@ -434,6 +440,13 @@ class SaveManager:
     def register_boss_kill(self, level_idx: int) -> bool:
         """Побеждён босс уровня (0-based). Пишет файл. False — ошибка записи."""
         self.bosses_defeated.add(level_idx)
+        return self.save()
+
+    def set_last_level(self, level_idx: int) -> bool:
+        """Запоминает выбранный уровень (0-based) и пишет файл (шаг 29 C). False — ошибка записи."""
+        if not (0 <= level_idx < self.total_levels):
+            return False
+        self.last_level = level_idx
         return self.save()
 
     def set_last_class(self, cid: str) -> bool:
