@@ -504,6 +504,7 @@ class Game:
         self._replace_hold = 0.0
         self._replace_pick = None
         self._replace_target = None
+        self.results_run: Optional[Dict[str, object]] = None  # телеметрия последнего забега для экрана итогов
         self.run_seen_upgrades = set()    # Кодекс (C): новый забег — новое «встречено»
         self.run_seen_shop = set()
         self.records_open = False
@@ -1601,7 +1602,8 @@ class Game:
         if not victory:
             attacker, source = self._last_hit
             self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level)  # шаг 27 A
-        self.save.set_last_run(self.telemetry.to_dict())  # телеметрия забега — в progress.json (шаг 27 A)
+        self.results_run = self.telemetry.to_dict()  # снимок для экрана итогов (шаг 27 C)
+        self.save.set_last_run(self.results_run)  # телеметрия забега — в progress.json (шаг 27 A)
         self.save.save()
         self.pending_record = {
             "score": self.player.score,
@@ -2516,9 +2518,9 @@ class Game:
             self.run_seen_shop.update(s.uid for s in SHOP_POOL)  # Кодекс (C): магазин показан в забеге
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
         elif self.state == STATE_GAME_OVER:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries)
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries, self.results_run)
         elif self.state == STATE_VICTORY:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries)
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries, self.results_run)
         elif self.state == STATE_NAME_ENTRY:
             self.hud.draw_name_entry(self.screen, self.name_buf, self.pending_record or {}, mouse_pos)
 
