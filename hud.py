@@ -805,6 +805,10 @@ class HUD:
         """Строка «Всё оружие открыто» под ползунками (ряд 2)."""
         return pygame.Rect(self.w // 2 - 300, 452, 600, 44)
 
+    def settings_shake_rect(self) -> pygame.Rect:
+        """Строка «Тряска экрана» под переключателем «Всё оружие открыто» (шаг 29 A)."""
+        return pygame.Rect(self.w // 2 - 300, 508, 600, 44)
+
     def settings_track_rect(self, row: int) -> pygame.Rect:
         """Шкала ползунка громкости: row 0 — «Музыка», row 1 — «Звуки»."""
         return pygame.Rect(self.w // 2 - 300, 300 + row * 100, 600, 18)
@@ -817,8 +821,10 @@ class HUD:
         active: int,
         mouse_pos: Tuple[int, int],
         all_weapons_open: bool = False,
+        screen_shake: bool = True,
     ) -> None:
-        """Экран настроек в стиле главного меню: два ползунка (0..1), переключатель «Всё оружие открыто», «Назад»."""
+        """Экран настроек в стиле главного меню: два ползунка (0..1), переключатели «Всё оружие открыто»
+        и «Тряска экрана» (шаг 29 A, строка 3), «Назад»."""
         size = surf.get_size()
         bg = _menu_background(size)
         if bg is not None:
@@ -880,6 +886,18 @@ class HUD:
         state = self.font_sm.render(state_txt, True, state_col)
         surf.blit(label, (toggle.x + 14, toggle.centery - label.get_height() // 2))
         surf.blit(state, (toggle.right - state.get_width() - 14, toggle.centery - state.get_height() // 2))
+
+        shake_rect = self.settings_shake_rect()
+        s_active = active == 3
+        s_bg = (46, 40, 22) if s_active else (24, 28, 38)
+        pygame.draw.rect(surf, s_bg, shake_rect, border_radius=8)
+        pygame.draw.rect(surf, gold if s_active else (70, 78, 98), shake_rect, 2, border_radius=8)
+        sh_txt = "ВКЛЮЧЕНА" if screen_shake else "ВЫКЛЮЧЕНА"
+        sh_col = (120, 230, 140) if screen_shake else (200, 120, 120)
+        sh_label = self.font_sm.render("Тряска экрана (удары и взрывы; HUD не дрожит):", True, (235, 240, 250))
+        sh_state = self.font_sm.render(sh_txt, True, sh_col)
+        surf.blit(sh_label, (shake_rect.x + 14, shake_rect.centery - sh_label.get_height() // 2))
+        surf.blit(sh_state, (shake_rect.right - sh_state.get_width() - 14, shake_rect.centery - sh_state.get_height() // 2))
 
         self.settings_back_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))

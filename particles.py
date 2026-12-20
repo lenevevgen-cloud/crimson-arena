@@ -11,7 +11,7 @@ from typing import List, Tuple
 
 import pygame
 
-from juice import ArcPool, SparkPool  # искры и дуги щита: пулы без аллокаций (шаг 29 A)
+from juice import ArcPool, SparkPool, Trauma  # искры и дуги щита: пулы без аллокаций (шаг 29 A)
 
 MAX_PARTICLES = 600
 MAX_BLOOD_DECALS = 320
@@ -77,8 +77,7 @@ class ParticleSystem:
         self.particles: List[Particle] = []
         self.decals: List[BloodDecal] = []
         self.texts: List[FloatingText] = []
-        self.shake_intensity: float = 0.0
-        self.shake_timer: float = 0.0
+        self.trauma = Trauma()     # тряска мира: trauma 0..1, смещение trauma² × 14 px (шаг 29 A)
         self.sparks = SparkPool()  # направленные искры попадания (шаг 29 A)
         self.arcs = ArcPool()      # дуги заблокированного щитом удара (шаг 29 A)
         self._font = pygame.font.SysFont("arial", 16, bold=True)
@@ -91,20 +90,14 @@ class ParticleSystem:
         self.texts.clear()
         self.sparks.clear()
         self.arcs.clear()
-        self.shake_intensity = 0.0
-        self.shake_timer = 0.0
+        self.trauma.reset()
 
     def add_shake(self, intensity: float, duration: float = 0.25) -> None:
-        self.shake_intensity = max(self.shake_intensity, intensity)
-        self.shake_timer = max(self.shake_timer, duration)
+        self.trauma.add_intensity(intensity)  # duration — старый параметр, распад теперь по trauma
 
     def get_shake_offset(self) -> Tuple[int, int]:
-        if self.shake_timer <= 0.0 or self.shake_intensity <= 0.1:
-            return (0, 0)
-        amp = min(SHAKE_MAX_PX, self.shake_intensity * SHAKE_PX_PER_UNIT)
-        ox = int(random.uniform(-amp, amp))
-        oy = int(random.uniform(-amp, amp))
-        return (ox, oy)
+        """Смещение мира от тряски; HUD им не пользуется (шаг 29 A)."""
+        return self.trauma.offset()
 
     def spawn_blood(self, x: float, y: float, angle: float, count: int = 8, is_kill: bool = False) -> None:
         """Брызги крови при попадании и пятна на полу."""
@@ -245,9 +238,7 @@ class ParticleSystem:
         """Обновляет частицы, текст и тряску."""
         self.sparks.update(dt)
         self.arcs.update(dt)
-        if self.shake_timer > 0.0:
-            self.shake_timer = max(0.0, self.shake_timer - dt)
-            self.shake_intensity = max(0.0, self.shake_intensity - dt * 32.0)
+        self.trauma.update(dt)
         alive_particles: List[Particle] = []
         for p in self.particles:
             p.life -= dt

@@ -13,7 +13,7 @@
   "last_class": "rifleman",             # последний выбранный класс персонажа (шаг 22 C)
   "last_level": 0,                      # последний выбранный уровень, индекс 0..9 (шаг 29 C)
   "bosses_defeated": [6],               # уровни, где побеждён босс (0-based; шаг 22 D)
-  "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
+  "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false, "screen_shake": true}
 }
 
 Версия (шаг 23 A): поле "version" — текущая PROGRESS_VERSION. Файл без поля — версия 0
@@ -113,7 +113,7 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 8          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C)
+PROGRESS_VERSION = 9          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -146,6 +146,7 @@ def _default_data() -> Dict[str, object]:
             "music_volume": DEFAULT_MUSIC_VOLUME,
             "sound_volume": DEFAULT_SOUND_VOLUME,
             "all_weapons_open": False,
+            "screen_shake": True,
         },
     }
 
@@ -265,6 +266,8 @@ class SaveManager:
         self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
         self.all_weapons_open = settings_raw.get("all_weapons_open") is True
+        # тряска экрана (шаг 29 A); поля нет в старых файлах — включена (миграция v8→v9)
+        self.screen_shake = settings_raw.get("screen_shake") is not False
         last_run_raw = data.get("last_run")
         self.last_run = dict(last_run_raw) if isinstance(last_run_raw, dict) else {}
         hints_raw = data.get("hint_counts")
@@ -320,6 +323,7 @@ class SaveManager:
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
                 "all_weapons_open": self.all_weapons_open,
+                "screen_shake": self.screen_shake,
             },
         }
 
@@ -452,6 +456,11 @@ class SaveManager:
     def set_last_class(self, cid: str) -> bool:
         """Запоминает выбранный класс и пишет файл. False — ошибка записи."""
         self.last_class = cid
+        return self.save()
+
+    def set_screen_shake(self, flag: bool) -> bool:
+        """Настройка «Тряска экрана» (шаг 29 A): действует сразу, пишется в progress.json. False — ошибка записи."""
+        self.screen_shake = bool(flag)
         return self.save()
 
     def set_all_weapons_open(self, flag: bool) -> bool:

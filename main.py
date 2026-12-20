@@ -394,6 +394,7 @@ class Game:
         self.particles = ParticleSystem()
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
+        self.particles.trauma.enabled = self.save.screen_shake  # настройка «Тряска экрана» (шаг 29 A)
         self.hud.alt_theme = self.save.alt_theme  # альтернативная тема (шаг 27 F)
         self.hud.level_assets = self.assets      # миниатюры карточек уровней: те же тайлы, что у уровня (шаг 29 C)
         self._level_focus = 0                    # клавиатурный фокус на выборе уровня (стрелки, шаг 29 C)
@@ -1762,6 +1763,12 @@ class Game:
                 return row
         return None
 
+    def _toggle_screen_shake(self) -> None:
+        """Настройка «Тряска экрана» (шаг 29 A): действует сразу; в progress.json пишется через save_manager."""
+        self.save.set_screen_shake(not self.save.screen_shake)
+        self.particles.trauma.enabled = self.save.screen_shake
+        self.sound.play("pickup")
+
     def _toggle_all_weapons(self) -> None:
         """Переключатель «Всё оружие открыто»: действует сразу, пишется в progress.json."""
         self.save.set_all_weapons_open(not self.save.all_weapons_open)
@@ -2040,6 +2047,8 @@ class Game:
                         self._close_settings()
                     elif self.settings_row == 2 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
                         self._toggle_all_weapons()
+                    elif self.settings_row == 3 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
+                        self._toggle_screen_shake()
                     elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
                         delta = SETTINGS_STEP if ev.key == pygame.K_RIGHT else -SETTINGS_STEP
                         cur = self.music_volume if self.settings_row == 0 else self.sound_volume
@@ -2047,13 +2056,16 @@ class Game:
                         if self.settings_row == 1:
                             self.sound.play("pickup")  # образец громкости звуков
                     elif ev.key in (pygame.K_UP, pygame.K_DOWN):
-                        self.settings_row = max(0, min(2, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
+                        self.settings_row = max(0, min(3, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     if self.hud.settings_back_rect.collidepoint(ev.pos):
                         self._close_settings()
                     elif self.hud.settings_toggle_rect().collidepoint(ev.pos):
                         self.settings_row = 2
                         self._toggle_all_weapons()
+                    elif self.hud.settings_shake_rect().collidepoint(ev.pos):
+                        self.settings_row = 3
+                        self._toggle_screen_shake()
                     else:
                         row = self._settings_row_at(ev.pos)
                         if row is not None:
@@ -2589,6 +2601,7 @@ class Game:
             self.hud.draw_settings(
                 self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos,
                 all_weapons_open=self.save.all_weapons_open,
+                screen_shake=self.save.screen_shake,
             )
             self._present()
             return

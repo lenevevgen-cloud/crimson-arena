@@ -121,6 +121,36 @@ def test_shield_block_sound_exists():
     assert "shield_block" in sm.sounds
 
 
+def test_screen_shake_setting_migrates_and_persists():
+    import json
+    import tempfile
+    from save_manager import PROGRESS_VERSION, SaveManager
+    assert PROGRESS_VERSION == 9
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, "progress.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"version": 8, "settings": {"music_volume": 0.5}}, f)  # файл до шага 29 A
+    sm = SaveManager(path=path)
+    assert sm.screen_shake is True, "миграция: поля нет — тряска включена"
+    assert sm.set_screen_shake(False)
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    assert data["settings"]["screen_shake"] is False and data["version"] == 9
+    assert SaveManager(path=path).screen_shake is False
+
+
+def test_shake_moves_world_only_and_hud_rect_is_fixed():
+    """Смещение применяется к миру (main.draw: cam + offset); HUD рисуется без него.
+    Здесь проверяем источник смещения: ParticleSystem.get_shake_offset и отключение настройкой."""
+    from particles import ParticleSystem
+    ps = ParticleSystem()
+    ps.add_shake(16.0, 0.4)
+    offs = {ps.get_shake_offset() for _ in range(20)}
+    assert any(o != (0, 0) for o in offs), "удар даёт тряску мира"
+    ps.trauma.enabled = False
+    assert ps.get_shake_offset() == (0, 0), "выключенная тряска не сдвигает мир"
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     fails = 0
