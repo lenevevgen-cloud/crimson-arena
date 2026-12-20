@@ -103,23 +103,24 @@ def test_last_word_ricochet_secondary_rules() -> None:
     _run(g, mons, 90)
     # первичный крит по танку: 24 × 2
     assert abs((185.0 - tank.hp) - 48.0) < 1e-6, tank.hp
-    # два ближайших получают вторичный рикошет: 60% некритического урона = 14.4, без крита
-    assert abs((48.0 - z_b.hp) - 14.4) < 1e-6 and abs((48.0 - z_c.hp) - 14.4) < 1e-6, (z_b.hp, z_c.hp)
+    # два ближайших получают вторичный рикошет: LAST_WORD_DAMAGE_MULT от некритического урона (24), без крита
+    want = E.LAST_WORD_DAMAGE_MULT * 24.0
+    assert abs((48.0 - z_b.hp) - want) < 1e-6 and abs((48.0 - z_c.hp) - want) < 1e-6, (z_b.hp, z_c.hp, want)
     assert z_far.hp == 48.0, "дальний враг не задет рикошетом"
 
 
-def test_streak_five_hits_guarantee_crit_and_miss_resets() -> None:
+def test_streak_four_hits_guarantee_crit_and_miss_resets() -> None:
     g = _game()
     g.player.evolve("last_word")
     tank = _pin(Monster("tank", PX + 200.0, PY, elite=False)); tank.speed = 0.0
     tank.hp = 1e6
-    for i in range(4):
+    for i in range(3):
         _shoot(g)
         _run(g, [tank], 30)
-    assert g.player.last_word_streak == 4, g.player.last_word_streak
+    assert g.player.last_word_streak == 3, g.player.last_word_streak
     _shoot(g)
     _run(g, [tank], 30)
-    assert g.player.last_word_streak == 0 and g.player.last_word_guaranteed, "5 попаданий — гарантированный крит"
+    assert g.player.last_word_streak == 0 and g.player.last_word_guaranteed, "4 попадания подряд — гарантированный крит"
     shot = _shoot(g)
     assert shot and shot[0].is_crit, "следующий выстрел критический"
     _run(g, [tank], 30)
@@ -217,7 +218,7 @@ def main() -> None:
     os.chdir(tempfile.mkdtemp())
     test_nearest_targets_pure()
     test_last_word_ricochet_secondary_rules()
-    test_streak_five_hits_guarantee_crit_and_miss_resets()
+    test_streak_four_hits_guarantee_crit_and_miss_resets()
     test_weapon_switch_resets_streak()
     test_meat_grinder_shrapnel_and_cap()
     test_wildfire_moving_only_free_and_alternating()

@@ -96,8 +96,8 @@ def offered_card(ready: List[EvolutionDef], rng: Optional[random.Random] = None)
 LAST_WORD_RANGE = 320.0          # радиус рикошета от критического попадания
 LAST_WORD_TARGETS = 2            # сколько ближайших врагов получают рикошет
 LAST_WORD_BOUNCES = 3            # рикошетов на одну вторичную пулю
-LAST_WORD_DAMAGE_MULT = 0.6      # вторичная пуля — 60% некритического урона
-LAST_WORD_STREAK = 5             # попаданий подряд без промаха до гарантированного крита
+LAST_WORD_DAMAGE_MULT = 0.7      # вторичная пуля — 70% некритического урона (шаг 25 A: было 0.6)
+LAST_WORD_STREAK = 4             # попаданий подряд без промаха до гарантированного крита (шаг 25 A: было 5)
 
 MEAT_RANGE = 140.0               # убийство дробью ближе этого — взрыв
 MEAT_SHRAPNEL = 8                # осколков по кругу
