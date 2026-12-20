@@ -1685,10 +1685,10 @@ class Game:
         self.pending_record = None
         if self.pending_victory:
             self.state = STATE_VICTORY
-            self.music.play_victory()  # слои глохнут, звучит аккорд
+            self.music.play_finale("victory")  # слои глохнут кроссфейдом, тема победы (шаг 28 E)
         else:
             self.state = STATE_GAME_OVER
-            self.music.set_state("silence")  # экран результата — без музыки
+            self.music.play_finale("death")  # тема смерти, один проход (шаг 28 E)
 
     def _handle_name_key(self, ev: pygame.event.Event) -> None:
         """Клавиши экрана ввода имени: печать, Backspace, Enter — записать, Esc — записать «Без имени»."""
@@ -2429,7 +2429,7 @@ class Game:
             else:
                 self.shop.open_for(self.player, self.player.coins)
                 self.state = STATE_LEVEL_CLEAR
-                self.music.set_state("silence")  # экран результата и магазина — без музыки
+                self.music.play_finale("level_clear")  # тема конца уровня, один проход (шаг 28 E)
 
     # ------------------------------------------------------------------
     def draw(self) -> None:
