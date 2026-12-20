@@ -122,6 +122,7 @@ MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
     "burrower": (150, 115, 85),  # шаг 30 M1: земляной оттенок
     "resonator": (95, 190, 215),  # шаг 30 M2: бирюзовый оттенок
     "wasp": (235, 190, 40),       # шаг 30 M3: жёлто-чёрный
+    "collector": (150, 120, 200),  # шаг 30 M4: фиолетовый мешок
 }
 
 
@@ -259,6 +260,18 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
         xp_tier="xp_med",
         knockback_resist=0.6,  # не ТЗ: тяжёлый, но не как танк (0.75)
         push_force=120.0,
+    ),
+    # Шаг 30 M4. HP и скорость — из monsters_new (ТЗ: зомби ×1.0 по HP, ×0.9 по скорости); контакта нет
+    "collector": MonsterSpec(
+        mtype="collector",
+        name="Сборщик",
+        hp=MN.COLLECTOR_HP,
+        speed=MN.COLLECTOR_SPEED,
+        radius=MN.COLLECTOR_RADIUS,
+        contact_damage=0.0,  # ТЗ M4: контактного урона нет
+        score=22,            # не ТЗ: около зомби (20)
+        xp_value=14,         # не ТЗ: xp_small
+        xp_tier="xp_small",
     ),
     # Шаг 30 M3. HP и высота — из monsters_new (ТЗ: зомби ×0.8, z=42); контакта нет: урон только пикированием
     "wasp": MonsterSpec(
@@ -953,6 +966,10 @@ class Monster:
                         on_bomber_explode_cb(self)
                     return
 
+        elif self.mtype == "collector":
+            # Сборщик (шаг 30 M4): к предмету на полу, с украденным — к игроку
+            move_x, move_y = MN.collector_move(self, dt, px, py, nx, ny)
+
         elif self.mtype == "wasp":
             # Веспа (шаг 30 M3): облёт на z=42, пунктир и пикирование; таймер телеграфа — только вне рывка игрока
             move_x, move_y = MN.wasp_step(self, dt, px, py, can_fire, arena_w, arena_h)
@@ -1198,13 +1215,15 @@ class Monster:
             self._draw_telegraph(surf, sx, sy)
 
         # Спрайт: кадр выбирает sprite_frame (оба формата хранилища); фолбэк — цветной круг
-        frame = None if self.mtype in ("burrower", "resonator", "wasp") else self.sprite_frame(monster_sprites)
+        frame = None if self.mtype in ("burrower", "resonator", "wasp", "collector") else self.sprite_frame(monster_sprites)
         if self.mtype == "burrower":
             MN.draw_burrower(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M1: холмик/силуэт рисует модуль
         elif self.mtype == "resonator":
             MN.draw_resonator(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M2: корпус, заряд и круг импульса
         elif self.mtype == "wasp":
             MN.draw_wasp(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M3: тело, крылья, пунктир телеграфа
+        elif self.mtype == "collector":
+            MN.draw_collector(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M4: мешок, канал, украденное на спине
         elif frame is None:
             # Фолбэк: цветной круг, если спрайт не найден — игра не падает
             pygame.draw.circle(surf, (200, 70, 80), (sx, sy), int(self.radius))

@@ -170,6 +170,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 12, "sprinter": 14, "tank": 4, "spitter": 6, "bomber": 4, "buffer": 4, "burrower": 2}, 0.38),
             WaveDef({"sprinter": 14, "tank": 5, "spitter": 6, "bomber": 6, "buffer": 3, "toxic": 3, "burrower": 2}, 0.34),
+            WaveDef({"collector": 1}, PRESENT_SPAWN_INTERVAL, present="collector"),  # V(M4): соло, первое появление
             WaveDef({"zombie": 8, "sprinter": 8, "spitter": 4}, 0.55, has_boss=True),
         ],
     ),
@@ -193,7 +194,7 @@ LEVELS: List[LevelDef] = [
         ],
         waves=[
             WaveDef({"zombie": 6, "sprinter": 3}, 0.60),
-            WaveDef({"zombie": 6, "sprinter": 4, "spitter": 2}, 0.55),
+            WaveDef({"zombie": 6, "sprinter": 4, "spitter": 2, "collector": 1}, 0.55),
             WaveDef({"zombie": 5, "sprinter": 5, "spitter": 3, "tank": 3, "shield": 2, "burrower": 1}, 0.50),
             WaveDef({"sprinter": 4, "spitter": 3, "bomber": 4, "tank": 3, "toxic": 2}, 0.46, has_boss=True),
         ],
@@ -244,7 +245,7 @@ LEVELS: List[LevelDef] = [
         ],
         waves=[
             WaveDef({"zombie": 7, "sprinter": 6, "spitter": 3, "toxic": 1}, 0.34),
-            WaveDef({"zombie": 6, "sprinter": 7, "bomber": 4}, 0.32),
+            WaveDef({"zombie": 6, "sprinter": 7, "bomber": 4, "collector": 1}, 0.32),
             WaveDef({"zombie": 6, "sprinter": 6, "spitter": 3, "tank": 4, "shield": 2, "burrower": 2, "resonator": 1}, 0.30),
             WaveDef({"sprinter": 6, "spitter": 4, "bomber": 3, "tank": 3, "buffer": 1}, 0.29, has_boss=True),
         ],
@@ -295,7 +296,7 @@ LEVELS: List[LevelDef] = [
             ObstacleDef(1352, 726, "crate"),
         ],
         waves=[
-            WaveDef({"zombie": 9, "sprinter": 8, "spitter": 3, "toxic": 2}, 0.30),
+            WaveDef({"zombie": 9, "sprinter": 8, "spitter": 3, "toxic": 2, "collector": 1}, 0.30),
             WaveDef({"zombie": 8, "sprinter": 8, "bomber": 3, "buffer": 2, "wasp": 2}, 0.28),
             WaveDef({"zombie": 7, "sprinter": 9, "spitter": 3, "tank": 4, "shield": 2, "burrower": 2, "resonator": 1}, 0.27),
             WaveDef({"zombie": 8, "sprinter": 8, "spitter": 2, "toxic": 2}, 0.26, has_boss=True),

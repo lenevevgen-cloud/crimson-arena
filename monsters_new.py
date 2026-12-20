@@ -78,6 +78,11 @@ class NewState:
     orbit_r: float = 200.0      # M3: радиус облёта, px
     cd: float = 0.0             # M3: до следующего телеграфа, с
     z0: float = 0.0             # M3: высота в начале подъёма/падения
+    last_hp: Optional[float] = None  # M4: HP в прошлом кадре (стаггер — падение HP)
+    tgt: object = None          # M4: предмет на полу, к которому идёт сборщик
+    chan: float = 0.0           # M4: накопленный канал подбора, с
+    carry: Optional[str] = None  # M4: украденный предмет (kind, например "weapon:smg"); один на жизнь
+    carry_color: Optional[Tuple[int, int, int]] = None  # M4: цвет украденного для рисунка на спине
     travel: float = 0.0         # M3: пройдено при пикировании, px
     dive_len: float = 1.0       # M3: длина пикирования, px
     sx: float = 0.0             # M3: старт пикирования (x)
@@ -95,6 +100,8 @@ def new_state(mtype: str) -> Optional[NewState]:
     elif mtype == "resonator":
         st.phase = "idle"
         st.t = st.rng.uniform(1.0, RES_PULSE_CYCLE - RES_CHARGE_S)  # первый импульс — не сразу, разнос по группе
+    elif mtype == "collector":
+        st.phase = "seek"
     elif mtype == "wasp":
         st.phase = "orbit"
         st.angle = st.rng.uniform(0.0, math.tau)
@@ -564,3 +571,130 @@ def draw_wasp(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: 
     dx, dy = m.player_dir if m.player_dir is not None else (1.0, 0.0)
     tip = (sx + dx * (r + 7), sy + dy * (r + 7))
     pygame.draw.polygon(surf, (40, 30, 20), [tip, (sx - dy * 3, sy + dx * 3), (sx + dy * 3, sy - dx * 3)])
+
+
+# ---------------------------------------------------------------------------
+# M4 Сборщик дропа (крадёт оружие с пола, без контакта)
+# ---------------------------------------------------------------------------
+COLLECTOR_ZOMBIE_HP = 48.0        # hp зомби, сверяется тестом
+COLLECTOR_ZOMBIE_SPEED = 92.0     # скорость зомби, сверяется тестом
+COLLECTOR_HP = COLLECTOR_ZOMBIE_HP * 1.0     # ТЗ M4: HP зомби × 1.0
+COLLECTOR_SPEED = COLLECTOR_ZOMBIE_SPEED * 0.9  # ТЗ M4: скорость зомби × 0.9
+COLLECTOR_RADIUS = 16.0           # не ТЗ: как у зомби
+COLLECTOR_CHANNEL_S = 1.5         # ТЗ M4: канал подбора в радиусе предмета
+COLLECTOR_REACH_PAD = 4.0         # не ТЗ: запас радиуса досягаемости канала, px
+COLLECTOR_SEEK_RANGE = 700.0      # не ТЗ: предметы дальше не видны сборщику
+COLLECTOR_HOLD_STOP = 40.0        # не ТЗ: с украденным подходит к игроку и останавливается у него
+COLLECTOR_DEFAULT_COLOR = (255, 225, 95)  # не ТЗ: цвет украденного, если оружие не найдено
+
+
+def _is_stealable(p) -> bool:
+    """ТЗ M4: крадёт оружие с пола (монеты, патроны, аптечки и опыт не трогает — подобранное оружие не активируется)."""
+    return p.kind.startswith("weapon:")
+
+
+def collector_pick(m, pickups) -> Optional[object]:
+    """Ближайший украдываемый предмет на полу в радиусе COLLECTOR_SEEK_RANGE."""
+    best = None
+    best_d = None
+    for p in pickups:
+        if not _is_stealable(p):
+            continue
+        d = math.hypot(p.x - m.x, p.y - m.y)
+        if d > COLLECTOR_SEEK_RANGE:
+            continue
+        if best_d is None or d < best_d:
+            best, best_d = p, d
+    return best
+
+
+def _reach(m, p) -> float:
+    return m.radius + p.radius + COLLECTOR_REACH_PAD
+
+
+def update_collectors(monsters, pickups, dt: float) -> None:
+    """Канал подбора и кража. Вызывается из main перед обновлением монстров.
+
+    Канал идёт, пока сборщик в досягаемости предмета; стаггер (потеря HP) и уход из досягаемости его сбрасывают.
+    Украденный предмет убирается с пола и хранится в nstate.carry (один предмет на жизнь).
+    """
+    from weapons import WEAPONS  # локальный импорт: цикла нет, но модуль монстров не тянет оружие при загрузке
+    for m in monsters:
+        if m.dead or m.mtype != "collector" or m.nstate is None:
+            continue
+        st = m.nstate
+        if st.last_hp is None:
+            st.last_hp = m.hp
+        stagger = m.hp < st.last_hp - 1e-9
+        st.last_hp = m.hp
+        if st.carry is not None:
+            st.tgt = None
+            st.chan = 0.0
+            continue
+        if st.tgt is not None and (st.tgt not in pickups or not _is_stealable(st.tgt)):
+            st.tgt = None
+        if st.tgt is None:
+            st.tgt = collector_pick(m, pickups)
+            st.chan = 0.0
+        if st.tgt is None:
+            continue
+        if stagger:
+            st.chan = 0.0  # стаггер прерывает канал: кадр не засчитывается
+            continue
+        if math.hypot(st.tgt.x - m.x, st.tgt.y - m.y) <= _reach(m, st.tgt):
+            st.chan += dt
+            if st.chan >= COLLECTOR_CHANNEL_S:
+                p = st.tgt
+                pickups.remove(p)
+                wid = p.kind.split(":", 1)[1]
+                st.carry = p.kind
+                spec = WEAPONS.get(wid)
+                st.carry_color = spec.color if spec is not None else COLLECTOR_DEFAULT_COLOR
+                st.tgt = None
+                st.chan = 0.0
+        else:
+            st.chan = 0.0
+
+
+def collector_move(m, dt: float, px: float, py: float, nx: float, ny: float) -> Tuple[float, float]:
+    """Движение сборщика: с украденным — к игроку; к предмету — пока не в досягаемости (тогда стоит и копит канал)."""
+    st = m.nstate
+    if st.carry is not None:
+        dx, dy = px - m.x, py - m.y
+        d = math.hypot(dx, dy)
+        if d <= COLLECTOR_HOLD_STOP:
+            return (0.0, 0.0)
+        return (nx * m.speed, ny * m.speed)
+    if st.tgt is not None:
+        p = st.tgt
+        if math.hypot(p.x - m.x, p.y - m.y) <= _reach(m, p):
+            return (0.0, 0.0)
+        ux, uy = _unit(p.x - m.x, p.y - m.y)
+        return (ux * m.speed, uy * m.speed)
+    return (nx * m.speed, ny * m.speed)
+
+
+def draw_collector(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int) -> None:
+    """Рисунок Сборщика: мешок-корпус, канал подбора кольцом, украденное на спине."""
+    st = m.nstate
+    r = int(COLLECTOR_RADIUS)
+    pygame.draw.circle(surf, (96, 76, 128), (sx, sy), r)
+    pygame.draw.circle(surf, (40, 30, 60), (sx, sy), r, 2)
+    # мешок: узел сверху и складка
+    pygame.draw.line(surf, (40, 30, 60), (sx - 6, sy - r + 2), (sx + 6, sy - r + 2), 2)
+    pygame.draw.circle(surf, (210, 190, 240), (sx, sy), 3)
+    # канал подбора: дуга над корпусом растёт за 1.5 с
+    if st.tgt is not None and st.carry is None and st.chan > 0.0:
+        prog = min(1.0, st.chan / COLLECTOR_CHANNEL_S)
+        rect = pygame.Rect(0, 0, (r + 9) * 2, (r + 9) * 2)
+        rect.center = (sx, sy)
+        pygame.draw.arc(surf, (255, 240, 160), rect, math.pi / 2, math.pi / 2 + math.tau * prog, 3)
+    # украденное на спине: квадрат цвета оружия, противоположно направлению на игрока
+    if st.carry is not None:
+        dx, dy = m.player_dir if m.player_dir is not None else (1.0, 0.0)
+        bx, by = sx - dx * (r * 0.9), sy - dy * (r * 0.9) - 4
+        col = st.carry_color or COLLECTOR_DEFAULT_COLOR
+        rect = pygame.Rect(0, 0, 10, 10)
+        rect.center = (int(bx), int(by))
+        pygame.draw.rect(surf, col, rect)
+        pygame.draw.rect(surf, (30, 24, 40), rect, 2)

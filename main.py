@@ -151,7 +151,7 @@ from monsters import (
     separate_monsters,
     update_buffers,
 )
-from monsters_new import update_resonators  # шаг 30 M2: импульсы Резонатора
+from monsters_new import update_collectors, update_resonators  # M2: импульсы Резонатора; M4: канал Сборщика
 from shop import (
     GRENADE_BELT_RADIUS,
     SHOP_POOL,
@@ -1512,6 +1512,17 @@ class Game:
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
 
+    def _drop_carried_items(self) -> None:
+        """Погибший Сборщик роняет украденное на пол с таймером 20 с (шаг 30 M4).
+
+        Вызывается при уборке мёртвых в основном цикле, чтобы покрыть любой путь смерти (взрыв, эволюции),
+        а не только _on_monster_killed.
+        """
+        for m in self.monsters:
+            if m.dead and m.nstate is not None and m.nstate.carry is not None:
+                self.pickups.append(Pickup(x=m.x, y=m.y, kind=m.nstate.carry, radius=16.0, ttl=WEAPON_FLOOR_TTL))
+                m.nstate.carry = None
+
     def _take_weapon_pickup(self, p: Pickup) -> Optional[str]:
         """Подбор оружия (шаг 27 E). Возвращает звук события (шаг 28 D): «equip» — в пустой слот,
         «dup» — дубликат конвертирован, «coin» — берсерк, «gone» — закрытое пропало (молча);
@@ -2467,6 +2478,7 @@ class Game:
 
         update_buffers(self.monsters, dt * time_scale)
         update_resonators(self.monsters, dt * time_scale)  # импульсы Резонатора (шаг 30 M2)
+        update_collectors(self.monsters, self.pickups, dt * time_scale)  # канал и кража Сборщика (шаг 30 M4)
         for m in self.monsters:
             m.update(
                 dt=dt * time_scale,
@@ -2712,6 +2724,7 @@ class Game:
         dead_now = [m for m in self.monsters if m.dead]
         if dead_now:
             self._spawn_corpses(dead_now)
+        self._drop_carried_items()
         self.monsters = [m for m in self.monsters if not m.dead]
         if self.corpses:
             self.corpses = [c for c in self.corpses if c.update(dt)]

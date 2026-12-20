@@ -28,6 +28,7 @@ EXPECTED_PRESENT = {
     "burrower": 3,   # M1, шаг 30 V
     "resonator": 7,  # M2, шаг 30 V
     "wasp": 9,       # M3, шаг 30 V
+    "collector": 5,  # M4, шаг 30 V
 }
 
 
