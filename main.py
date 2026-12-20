@@ -435,6 +435,7 @@ class Game:
         self.player: Optional[Player] = None
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
+        self._hit_log: List[Tuple[float, float]] = []  # (время забега, урон) за последние DMG_WINDOW_S (шаг 29 E)
         self.corpses: List[Corpse] = []  # трупы (шаг 28 B): без хитбокса, вне self.monsters
         self.player_bullets: List[Bullet] = []
         self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
@@ -544,6 +545,7 @@ class Game:
         self.drone_y = self.player.y - 46.0
         self._load_level(self.run_level)
         self.state = STATE_PLAYING
+        self.music.start_level(self.level_idx)  # синтез стемов уровня — на старте, не в бою (шаг 29 E)
         self.music.set_state("combat")
 
     def _load_level(self, idx: int) -> None:
@@ -1062,6 +1064,26 @@ class Game:
             self.particles.arcs.emit(m.x, m.y, back)   # дуга на стороне щита
             self.sound.play_fx("shield_block", 0.5)     # звон заблокированного удара
 
+    def _update_music_intensity(self) -> None:
+        """Раз в кадр: интенсивность для стемов музыки (шаг 29 E). Без аллокаций: окно урона — короткий список."""
+        if self.player is None:
+            return
+        now = self.telemetry.run_time
+        while self._hit_log and now - self._hit_log[0][0] > music.DMG_WINDOW_S:
+            self._hit_log.pop(0)
+        dmg_window = sum(a for _t, a in self._hit_log)
+        max_hp = max(1.0, float(self.player.max_hp))
+        enemies = 0
+        boss = False
+        for m in self.monsters:
+            if m.dead:
+                continue
+            if m.mtype == "boss":
+                boss = True
+            else:
+                enemies += 1
+        self.music.set_intensity_inputs(enemies, dmg_window / max_hp, boss, self.player.hp / max_hp)
+
     def _hit_player(self, dmg: Damage, shake: Tuple[float, float], attacker: str = "") -> bool:
         """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл.
         attacker — mtype монстра-стрелка, если известен (телеметрия смерти, шаг 27 A)."""
@@ -1069,6 +1091,7 @@ class Game:
             return False
         if self.player.take_damage(dmg.amount, dmg.kx, dmg.ky):
             self._last_hit = (attacker, dmg.source)
+            self._hit_log.append((self.telemetry.run_time, float(dmg.amount)))  # окно урона за 5 с для музыки (шаг 29 E)
             self.sound.play("player_hurt")
             self.particles.add_shake(shake[0], shake[1])
             return True
@@ -2220,6 +2243,7 @@ class Game:
         if self.ambient is not None:
             self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
         self.vignette_t += dt  # время пульсации виньетки при низком HP (шаг 29 A, п.6)
+        self._update_music_intensity()  # вход адаптивной музыки: враги, урон за 5 с, босс, HP (шаг 29 E)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
         if self.synergy_banner is not None:
