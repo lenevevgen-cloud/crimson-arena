@@ -141,6 +141,9 @@ class Player:
         self.last_word_guaranteed = False  # следующий выстрел гарантированно критический
         self.wildfire_cd = 0.0             # накопленное время на ходу (Беглый огонь)
         self.wildfire_side = 1             # чья очередь: +1 справа, -1 слева
+        self.bastion_cd = 0.0              # накопленное время полного разгона (Бастион)
+        self.evo_speed_mult = 1.0          # −15% скорости, пока периметр Бастиона активен (main.py)
+        self.dash_serial = 0               # номер рывка: кто считает «5 разрушений за рывок»
         self.ammo: Dict[str, int] = {
             wid: spec.start_ammo for wid, spec in WEAPONS.items()
         }
@@ -316,6 +319,7 @@ class Player:
             self.dash_dx = math.cos(self.aim_angle)
             self.dash_dy = math.sin(self.aim_angle)
         self.dash_timer = DASH_TIME
+        self.dash_serial += 1
         self.dash_charges -= 1
         # Если заряды ещё остались — короткая пауза между рывками,
         # если это был последний — полная перезарядка
@@ -407,7 +411,7 @@ class Player:
         else:
             length = math.hypot(dx, dy)
             if length > 0.0:
-                spd = BASE_SPEED * self.upgrades.move_speed_mult() * self.speed_mult
+                spd = BASE_SPEED * self.upgrades.move_speed_mult() * self.speed_mult * self.evo_speed_mult
                 vx = (dx / length) * spd
                 vy = (dy / length) * spd
                 self.moving = True

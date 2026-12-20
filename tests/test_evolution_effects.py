@@ -103,23 +103,24 @@ def test_last_word_ricochet_secondary_rules() -> None:
     _run(g, mons, 90)
     # первичный крит по танку: 24 × 2
     assert abs((185.0 - tank.hp) - 48.0) < 1e-6, tank.hp
-    # два ближайших получают вторичный рикошет: 60% некритического урона = 14.4, без крита
-    assert abs((48.0 - z_b.hp) - 14.4) < 1e-6 and abs((48.0 - z_c.hp) - 14.4) < 1e-6, (z_b.hp, z_c.hp)
+    # два ближайших получают вторичный рикошет: LAST_WORD_DAMAGE_MULT от некритического урона (24), без крита
+    want = E.LAST_WORD_DAMAGE_MULT * 24.0
+    assert abs((48.0 - z_b.hp) - want) < 1e-6 and abs((48.0 - z_c.hp) - want) < 1e-6, (z_b.hp, z_c.hp, want)
     assert z_far.hp == 48.0, "дальний враг не задет рикошетом"
 
 
-def test_streak_five_hits_guarantee_crit_and_miss_resets() -> None:
+def test_streak_four_hits_guarantee_crit_and_miss_resets() -> None:
     g = _game()
     g.player.evolve("last_word")
     tank = _pin(Monster("tank", PX + 200.0, PY, elite=False)); tank.speed = 0.0
     tank.hp = 1e6
-    for i in range(4):
+    for i in range(3):
         _shoot(g)
         _run(g, [tank], 30)
-    assert g.player.last_word_streak == 4, g.player.last_word_streak
+    assert g.player.last_word_streak == 3, g.player.last_word_streak
     _shoot(g)
     _run(g, [tank], 30)
-    assert g.player.last_word_streak == 0 and g.player.last_word_guaranteed, "5 попаданий — гарантированный крит"
+    assert g.player.last_word_streak == 0 and g.player.last_word_guaranteed, "4 попадания подряд — гарантированный крит"
     shot = _shoot(g)
     assert shot and shot[0].is_crit, "следующий выстрел критический"
     _run(g, [tank], 30)
@@ -187,15 +188,18 @@ def test_wildfire_moving_only_free_and_alternating() -> None:
     for _ in range(60):          # стоит: ни одного выстрела
         g._update_evolutions(DT, False)
     assert not [b for b in g.player_bullets if b.secondary], "на месте не стреляет"
-    for _ in range(60):          # на ходу: 1 с → два выстрела (каждые 0.4 с)
+    for _ in range(60):          # на ходу: 1 с → floor(1 / WILDFIRE_INTERVAL) выстрелов
         g._update_evolutions(DT, True)
     shots = [b for b in g.player_bullets if b.secondary]
-    assert len(shots) == 2, len(shots)
+    want = int(1.0 / E.WILDFIRE_INTERVAL + 1e-9)
+    assert len(shots) == want, (len(shots), want)
     assert g.player.ammo["smg"] == 37, "патроны не тратятся"
-    assert abs(shots[0].damage - WEAPONS["smg"].damage * 0.35) < 1e-9, shots[0].damage
+    assert abs(shots[0].damage - WEAPONS["smg"].damage * E.WILDFIRE_DAMAGE) < 1e-9, shots[0].damage
     assert all(not b.is_crit for b in shots), "не критует"
-    # поочерёдно слева и справа от ствола
-    assert sorted(round(b.y - PY) for b in shots) == [-14, 14], "очередь поочерёдно слева и справа"
+    # поочерёдно слева и справа от ствола: знак смещения чередуется
+    sides = [round(b.y - PY) for b in shots]
+    assert all(abs(v) == 14 for v in sides), sides
+    assert all(sides[i] == -sides[i + 1] for i in range(len(sides) - 1)), sides
     # цель вне 420 px — выстрела нет
     g.player_bullets = []
     g.player.wildfire_cd = 0.0
@@ -217,7 +221,7 @@ def main() -> None:
     os.chdir(tempfile.mkdtemp())
     test_nearest_targets_pure()
     test_last_word_ricochet_secondary_rules()
-    test_streak_five_hits_guarantee_crit_and_miss_resets()
+    test_streak_four_hits_guarantee_crit_and_miss_resets()
     test_weapon_switch_resets_streak()
     test_meat_grinder_shrapnel_and_cap()
     test_wildfire_moving_only_free_and_alternating()

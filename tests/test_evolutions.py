@@ -55,7 +55,7 @@ def test_ready_recipes_conditions() -> None:
     assert E.ready_recipes({"crit": 5, "berserk": 2}, ["pistol", "shotgun"], set(), True) == []
     # id стабильны и уникальны
     uids = [e.uid for e in E.EVOLUTIONS]
-    assert len(set(uids)) == len(uids) == 3
+    assert len(set(uids)) == len(uids) == 7  # первая волна 3 + вторая 4; всего запланировано 10
 
 
 def test_offer_exactly_when_ready() -> None:

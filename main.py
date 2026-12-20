@@ -43,6 +43,7 @@ from damage import (
     SOURCE_CHAIN,
     SOURCE_CONTACT,
     SOURCE_DRONE,
+    SOURCE_EVOLUTION,
     SOURCE_EXPLOSION,
     SOURCE_ORBITAL,
     SOURCE_PROJECTILE,
@@ -52,6 +53,27 @@ from damage import (
     HitFx,
 )
 from evolutions import (
+    BASTION_AMMO,
+    BASTION_DAMAGE,
+    BASTION_PULSE_INTERVAL,
+    BASTION_PULSES,
+    BASTION_RANGE,
+    BASTION_SLOW,
+    BASTION_SPEED,
+    GRAVE_ARM,
+    GRAVE_BOSS_MULT,
+    GRAVE_BOSS_WINDOW,
+    GRAVE_DAMAGE,
+    GRAVE_FUSE,
+    GRAVE_LIFE,
+    GRAVE_MAX,
+    GRAVE_TRIGGER,
+    GUILLO_BOSS,
+    GUILLO_DAMAGE,
+    GUILLO_DELAY,
+    GUILLO_HALF_WIDTH,
+    GUILLO_MAX,
+    GUILLO_MAX_LEN,
     LAST_WORD_BOUNCES,
     LAST_WORD_DAMAGE_MULT,
     LAST_WORD_RANGE,
@@ -67,11 +89,23 @@ from evolutions import (
     WILDFIRE_INTERVAL,
     WILDFIRE_RANGE,
     WILDFIRE_SIDE_OFFSET,
+    ZERO_COIN_MULT,
+    ZERO_DURATION,
+    ZERO_HITS,
+    ZERO_RECAST_COOLDOWN,
+    ZERO_SHATTER_DAMAGE,
+    ZERO_SHATTER_MAX_PER_DASH,
+    ZERO_SHATTER_RANGE,
+    ZERO_SHATTER_SPLASH,
+    ZERO_SHATTER_SPLASH_RANGE,
+    ZERO_WINDOW,
     EvolutionDef,
+    frost_slow_for,
     is_evolution,
     nearest_targets,
     offered_card,
     ready_recipes,
+    segment_distance,
 )
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
@@ -347,6 +381,12 @@ class Game:
         self.player_bullets: List[Bullet] = []
         self._evo_pending: List[Bullet] = []  # пули эволюций, созданные во время цикла пуль (флашатся после него)
         self._evo_weapon = ""                # оружие прошлого кадра: смена сбрасывает серию Последнего слова
+        self.evo_clock = 0.0                 # игровые секунды эволюций (окна попаданий, задержки)
+        self.evo_mines: List[dict] = []      # мины Могильщика
+        self.evo_beams: List[dict] = []      # ожидающие повторные импульсы Гильотины
+        self._grave_window_end = -1.0        # босс: конец окна, в котором следующие мины — 50%
+        self._zero_serial = -1               # рывок, для которого ведётся бюджет разрушений
+        self._zero_budget = 0
         self.enemy_bullets: List[Bullet] = []
         self.pickups: List[Pickup] = []
         self.upgrade_choices: List[object] = []  # UpgradeDef или EvolutionDef (карточка эволюции)
@@ -453,6 +493,8 @@ class Game:
         self.hitstop_frames = 0
         self.combo.reset()
         self.puddles = []
+        self.evo_mines = []
+        self.evo_beams = []
         self.ice_slow_timer = 0.0
         self.super_flash_timer = 0.0
         self.enemy_bullets.clear()
@@ -531,14 +573,60 @@ class Game:
     # ------------------------------------------------------------------
     # Эволюции оружия (шаг 24 D). Все удары — через _hit_monster / точку урона.
     # ------------------------------------------------------------------
+    def _bastion_armed(self) -> bool:
+        """Периметр Бастиона активен: миниган на полном разгоне с эволюцией."""
+        p = self.player
+        return p is not None and p.evolved.get("minigun") == "bastion" and p.current_weapon == "minigun" and p.spinup >= 0.99
+
+    def _bastion_step(self, dt: float) -> None:
+        """Импульс периметра каждые 0.6 с на полном разгоне; −15% скорости, пока периметр активен."""
+        p = self.player
+        armed = self._bastion_armed()
+        p.evo_speed_mult = (1.0 - BASTION_SLOW) if armed else 1.0
+        if not armed:
+            p.bastion_cd = 0.0
+            return
+        p.bastion_cd += dt
+        if p.bastion_cd < BASTION_PULSE_INTERVAL:
+            return
+        if p.ammo.get("minigun", 0) < BASTION_AMMO:
+            p.bastion_cd = BASTION_PULSE_INTERVAL  # импульс ждёт патроны и не копится
+            return
+        p.bastion_cd -= BASTION_PULSE_INTERVAL
+        p.ammo["minigun"] = p.ammo.get("minigun", 0) - BASTION_AMMO
+        self._bastion_pulse()
+
+    def _bastion_pulse(self) -> None:
+        """Восемь снарядов по кругу, дальность BASTION_RANGE. Один монстр — один раз за импульс."""
+        p = self.player
+        spec = WEAPONS["minigun"]
+        attack = {"ids": set(), "blasts": 0}
+        for i in range(BASTION_PULSES):
+            ang = math.tau * i / BASTION_PULSES
+            b = make_bullet(spec, p.x, p.y, ang, spec.damage * BASTION_DAMAGE, BASTION_SPEED)
+            b.life = BASTION_RANGE / BASTION_SPEED
+            b.secondary = True  # без крита и вампиризма; боссам — 50% по общему правилу
+            b.attack = attack
+            b.base_damage = spec.damage
+            self.player_bullets.append(b)
+
     def _update_evolutions(self, dt: float, moved: bool) -> None:
-        """Смена оружия сбрасывает серию; «Беглый огонь» стреляет на ходу по ближайшему врагу."""
+        """Шаг эволюций: серия, Бастион, Беглый огонь, мины и повторные импульсы (шаги 24-25)."""
         p = self.player
         if p is None:
             return
+        self.evo_clock += dt
         if p.current_weapon != self._evo_weapon:
             self._evo_weapon = p.current_weapon
             p.last_word_streak = 0
+        self._bastion_step(dt)
+        self._wildfire_step(dt, moved)
+        self._update_mines(dt)
+        self._update_beams()
+
+    def _wildfire_step(self, dt: float, moved: bool) -> None:
+        """«Беглый огонь» стреляет на ходу по ближайшему врагу."""
+        p = self.player
         if p.evolved.get("smg") != "wildfire" or p.current_weapon != "smg" or not moved:
             p.wildfire_cd = 0.0  # на месте не стреляет и не копит
             return
@@ -563,6 +651,168 @@ class Game:
         self.player_bullets.append(bullet)
         self.sound.play("shoot_smg", 0.5)
 
+
+    # ------------------------------------------------------------------
+    # Могильщик: мины
+    # ------------------------------------------------------------------
+    def _explode_or_land(self, b: Bullet) -> None:
+        """Конец полёта гранаты: у Могильщика — мина на месте, иначе — обычный взрыв."""
+        if b.evo == "gravedigger" and not b.secondary:
+            self._grave_land(b)
+        else:
+            self._handle_explosion(b.x, b.y, b.explosion_radius, b.damage, False, True)
+
+    def _grave_land(self, b: Bullet) -> None:
+        """Граната упала (монстр, стена или конец полёта) — мина на этом месте, взрыва нет."""
+        if len(self.evo_mines) >= GRAVE_MAX:
+            self._grave_detonate(self.evo_mines.pop(0))  # седьмая детонирует старейшую
+        x = max(4.0, min(self.level_rt.level_def.arena_w - 4.0, b.x))
+        y = max(4.0, min(self.level_rt.level_def.arena_h - 4.0, b.y))
+        self.evo_mines.append({"x": x, "y": y, "age": 0.0, "fuse": -1.0, "base": b.base_damage})
+        self.particles.spawn_damage_text(b.x, b.y - 10, "МИНА", color=(255, 170, 90))
+
+    def _update_mines(self, dt: float) -> None:
+        """Мина активна через GRAVE_ARM; запал GRAVE_FUSE при враге в GRAVE_TRIGGER; жизнь GRAVE_LIFE."""
+        if not self.evo_mines:
+            return
+        alive = [m for m in self.monsters if not m.dead]
+        boom: List[dict] = []
+        for mine in self.evo_mines:
+            mine["age"] += dt
+            if mine["fuse"] < 0.0 and mine["age"] >= GRAVE_ARM:
+                if any(math.hypot(m.x - mine["x"], m.y - mine["y"]) <= GRAVE_TRIGGER for m in alive):
+                    mine["fuse"] = 0.0
+            if mine["fuse"] >= 0.0:
+                mine["fuse"] += dt
+                if mine["fuse"] >= GRAVE_FUSE:
+                    boom.append(mine)
+                    continue
+            if mine["age"] >= GRAVE_LIFE:
+                boom.append(mine)
+        for mine in boom:
+            self.evo_mines.remove(mine)
+            self._grave_detonate(mine)
+
+    def _grave_detonate(self, mine: dict) -> None:
+        self._evo_blast(mine["x"], mine["y"], WEAPONS["grenade"].explosion_radius, GRAVE_DAMAGE * mine["base"])
+
+    def _evo_blast(self, x: float, y: float, radius: float, amount: float) -> None:
+        """Взрыв мины: полный урон в радиусе. Босс: первый удар полный, удары в окне GRAVE_BOSS_WINDOW — 50%."""
+        self.particles.spawn_explosion(x, y, radius, color=(255, 170, 90))
+        self.sound.play("explosion", 0.5)
+        for m in list(self.monsters):
+            if m.dead or not circle_hit(x, y, radius, m.x, m.y, m.radius):
+                continue
+            dx = m.x - x
+            dy = m.y - y
+            d = math.hypot(dx, dy) or 1.0
+            amt = amount
+            if m.mtype == "boss":
+                if self.evo_clock > self._grave_window_end:
+                    self._grave_window_end = self.evo_clock + GRAVE_BOSS_WINDOW
+                else:
+                    amt *= GRAVE_BOSS_MULT
+            self._hit_monster(
+                m,
+                Damage(amt, source=SOURCE_EVOLUTION, kind=KIND_BLAST, kx=(dx / d) * 200.0, ky=(dy / d) * 200.0),
+                HitFx(blood=6, blood_angle=math.atan2(dy, dx), number=True),
+            )
+
+    # ------------------------------------------------------------------
+    # Гильотина: повторные импульсы по следу луча
+    # ------------------------------------------------------------------
+    def _guillotine_register(self, b: Bullet) -> None:
+        """Луч выпущен: след на линии, импульс через GUILLO_DELAY. Больше GUILLO_MAX — старейший сразу."""
+        b.beam_logged = True
+        speed = math.hypot(b.vx, b.vy) or 1.0
+        if len(self.evo_beams) >= GUILLO_MAX:
+            self._guillotine_fire(self.evo_beams.pop(0))
+        self.evo_beams.append({
+            "x": b.x, "y": b.y, "dx": b.vx / speed, "dy": b.vy / speed,
+            "len": min(speed * b.life, GUILLO_MAX_LEN), "t": self.evo_clock + GUILLO_DELAY, "base": b.base_damage,
+        })
+
+    def _update_beams(self) -> None:
+        if not self.evo_beams:
+            return
+        due = [bm for bm in self.evo_beams if self.evo_clock >= bm["t"]]
+        for bm in due:
+            self.evo_beams.remove(bm)
+            self._guillotine_fire(bm)
+
+    def _guillotine_fire(self, bm: dict) -> None:
+        """Импульс пробивает всех врагов на линии. Без крита, вампиризма и новых эффектов."""
+        x0, y0, dx, dy, length = bm["x"], bm["y"], bm["dx"], bm["dy"], bm["len"]
+        self.sound.play("hit")
+        self.particles.spawn_muzzle_flash(x0, y0, math.atan2(dy, dx), (120, 230, 255))
+        for m in list(self.monsters):
+            if m.dead:
+                continue
+            rx = m.x - x0
+            ry = m.y - y0
+            t = rx * dx + ry * dy
+            if t < 0.0 or t > length or abs(rx * dy - ry * dx) > m.radius + GUILLO_HALF_WIDTH:
+                continue
+            amt = bm["base"] * GUILLO_DAMAGE * (GUILLO_BOSS if m.mtype == "boss" else 1.0)
+            self._hit_monster(
+                m,
+                Damage(amt, source=SOURCE_EVOLUTION, crit=False, lifesteal=False, kx=dx * 60.0, ky=dy * 60.0),
+                HitFx(blood=4, blood_angle=math.atan2(dy, dx), number=True),
+            )
+
+    # ------------------------------------------------------------------
+    # Абсолютный ноль: «Хрупкость» и ледяная оболочка
+    # ------------------------------------------------------------------
+    def _frost_on_hit(self, m: Monster) -> None:
+        """Попадание криопушки (игрока, не дрона). ZERO_HITS за ZERO_WINDOW — хрупкость."""
+        if m.dead:
+            return
+        now = self.evo_clock
+        m.frost_hits = [t for t in m.frost_hits if now - t <= ZERO_WINDOW]
+        m.frost_hits.append(now)
+        if len(m.frost_hits) < ZERO_HITS or m.frost_t > 0.0 or m.frost_cd > 0.0:
+            return
+        boss = m.mtype == "boss"
+        m.frost_hits = []
+        m.frost_t = ZERO_DURATION
+        m.frost_slow = frost_slow_for(m.elite, boss)
+        m.shell = not boss  # у боссов оболочки нет, только замедление
+        self.particles.spawn_damage_text(m.x, m.y - 30, "ХРУПКОСТЬ", color=(170, 235, 255))
+
+    def _evo_dash_shatter(self, x0: float, y0: float, is_dashing: bool) -> None:
+        """Рывок проходит ближе ZERO_SHATTER_RANGE к цели с оболочкой — оболочка разбита.
+
+        До ZERO_SHATTER_MAX_PER_DASH разрушений за один рывок (бюджет сбрасывается по dash_serial)."""
+        p = self.player
+        if p is None or not is_dashing:
+            return
+        if self._zero_serial != p.dash_serial:
+            self._zero_serial = p.dash_serial
+            self._zero_budget = 0
+        for m in list(self.monsters):
+            if self._zero_budget >= ZERO_SHATTER_MAX_PER_DASH:
+                break
+            if m.dead or not m.shell or m.frost_t <= 0.0:
+                continue
+            if segment_distance(m.x, m.y, x0, y0, p.x, p.y) <= ZERO_SHATTER_RANGE:
+                self._zero_shatter(m)
+
+    def _zero_shatter(self, m: Monster) -> None:
+        self._zero_budget += 1
+        m.shell = False
+        m.frost_cd = ZERO_RECAST_COOLDOWN
+        m.coin_mult = ZERO_COIN_MULT  # монеты с этой цели x2
+        self.particles.spawn_damage_text(m.x, m.y - 30, "ОБОЛОЧКА РАЗБИТА", color=(170, 235, 255))
+        self._hit_monster(
+            m, Damage(ZERO_SHATTER_DAMAGE, source=SOURCE_EVOLUTION, secondary=True),
+            HitFx(blood=5, blood_angle=0.0, number=True),
+        )
+        for n in list(self.monsters):
+            if n is m or n.dead:
+                continue
+            if math.hypot(n.x - m.x, n.y - m.y) <= ZERO_SHATTER_SPLASH_RANGE:
+                self._hit_monster(n, Damage(ZERO_SHATTER_SPLASH, source=SOURCE_EVOLUTION, secondary=True), HitFx(number=True))
+
     def _evo_on_hit(self, b: Bullet, m: Monster, killed: bool) -> None:
         """Эффекты эволюций на попадании: серия и рикошет «Последнего слова», осколки «Мясорубки»."""
         if self.player is None or not b.evo:
@@ -584,6 +834,8 @@ class Game:
                     self._evo_pending.append(self._evo_bullet(m.x, m.y, t, b, b.bounces_left - 1))
         elif b.evo == "meat_grinder" and not b.secondary and killed:
             self._meat_grinder_burst(m, b)
+        elif b.evo == "absolute_zero" and not b.secondary and b.source != SOURCE_DRONE:
+            self._frost_on_hit(m)
 
     def _evo_bullet(self, x: float, y: float, target: Monster, src: Bullet, bounces: int) -> Bullet:
         """Вторичная пуль «Последнего слова»: 60% некритического урона, летит в цель."""
@@ -767,6 +1019,32 @@ class Game:
             alive.append(pud)
         self.puddles = alive
 
+    def _draw_evo_world(self, cx: float, cy: float) -> None:
+        """Мины Могильщика, след луча Гильотины, периметр Бастиона, оболочки «Хрупкости»."""
+        for mine in self.evo_mines:
+            pos = (int(mine["x"] - cx), int(mine["y"] - cy))
+            armed = mine["age"] >= GRAVE_ARM
+            blink = (mine["fuse"] >= 0.0 and int(mine["fuse"] * 24) % 2 == 0) if armed else False
+            col = (255, 230, 120) if blink else ((255, 120, 60) if armed else (110, 110, 120))
+            pygame.draw.circle(self.screen, col, pos, 9, 0)
+            pygame.draw.circle(self.screen, (25, 20, 20), pos, 9, 2)
+        for bm in self.evo_beams:
+            x0 = bm["x"] - cx
+            y0 = bm["y"] - cy
+            left = max(0.0, bm["t"] - self.evo_clock) / GUILLO_DELAY
+            col = (int(70 + 120 * (1.0 - left)), int(200 + 40 * (1.0 - left)), 255)
+            x1 = x0 + bm["dx"] * min(bm["len"], 900.0)
+            y1 = y0 + bm["dy"] * min(bm["len"], 900.0)
+            pygame.draw.line(self.screen, col, (int(x0), int(y0)), (int(x1), int(y1)), 2)
+        if self._bastion_armed():
+            p = self.player
+            pulse = self.player.bastion_cd / BASTION_PULSE_INTERVAL
+            r = int(BASTION_RANGE * (0.92 + 0.08 * pulse))
+            pygame.draw.circle(self.screen, (255, 205, 120), (int(p.x - cx), int(p.y - cy)), r, 1)
+        for m in self.monsters:
+            if not m.dead and m.shell and m.frost_t > 0.0:
+                pygame.draw.circle(self.screen, (170, 235, 255), (int(m.x - cx), int(m.y - cy)), int(m.radius + 8), 2)
+
     def _draw_puddles(self, cx: float, cy: float) -> None:
         """Лужи: кэшированная поверхность по виду; яркость пульсирует и гаснет за последние 0.6 с."""
         if not self.puddles:
@@ -859,7 +1137,7 @@ class Game:
         drops = roll_drops(m, self.player.upgrades.drop_luck_mult(), self._weapon_drop_pool())
         for drop in drops:
             if drop.kind == "coin":
-                drop.value = self._coin_value(drop.value)
+                drop.value = self._coin_value(drop.value) * m.coin_mult
         elite_extra = int(round(self.tree_bonuses["elite_coin_add"]))
         if m.elite and elite_extra > 0:
             drops.append(Pickup(x=m.x, y=m.y, kind="coin", value=self._coin_value(elite_extra), radius=14.0))
@@ -1188,6 +1466,8 @@ class Game:
         self.level_rt = None
         self.combo.reset()
         self.puddles = []
+        self.evo_mines = []
+        self.evo_beams = []
         self.ice_slow_timer = 0.0
         self.monsters = []
         self.player_bullets = []
@@ -1434,6 +1714,7 @@ class Game:
         if self.ice_slow_timer > 0.0:
             self.player.x = px0 + (self.player.x - px0) * ICE_SLOW_FACTOR
             self.player.y = py0 + (self.player.y - py0) * ICE_SLOW_FACTOR
+        self._evo_dash_shatter(px0, py0, is_dashing)
         if is_dashing:
             self.particles.spawn_dash_trail(self.player.x, self.player.y)
         self.player.ensure_weapon_ready()
@@ -1587,6 +1868,9 @@ class Game:
         alive_pbullets: List[Bullet] = []
         for b in self.player_bullets:
             destroyed = False
+            landed = False
+            if b.evo == "guillotine" and not b.secondary and not b.beam_logged:
+                self._guillotine_register(b)
             steer_homing(b, self.monsters, dt)
             speed = math.hypot(b.vx, b.vy)
             steps = max(1, math.ceil(speed * dt / BULLET_STEP_PX))
@@ -1594,6 +1878,7 @@ class Game:
             for _ in range(steps):
                 if not b.update(sdt):
                     destroyed = True
+                    landed = True
                     break
                 if b.x < 0 or b.x > aw or b.y < 0 or b.y > ah:
                     if b.ricochet_left > 0:
@@ -1610,6 +1895,9 @@ class Game:
                         self.particles.spawn_muzzle_flash(b.x, b.y, b.angle, b.color)
                     else:
                         destroyed = True
+                        landed = True  # вылет за арену — приземление (мина Могильщика у края)
+                        b.x = max(4.0, min(aw - 4.0, b.x))
+                        b.y = max(4.0, min(ah - 4.0, b.y))
                         break
                 hit_wall = False
                 for rect in obstacles:
@@ -1620,7 +1908,7 @@ class Game:
                             self.particles.spawn_muzzle_flash(b.x, b.y, b.angle, b.color)
                             break
                         if b.explosion_radius > 0:
-                            self._handle_explosion(b.x, b.y, b.explosion_radius, b.damage, False, True)
+                            self._explode_or_land(b)
                         destroyed = True
                         break
                 if destroyed:
@@ -1637,7 +1925,7 @@ class Game:
                     if circle_hit(b.x, b.y, b.radius, m.x, m.y, m.radius):
                         b.hit_ids.add(id(m))
                         if b.explosion_radius > 0:
-                            self._handle_explosion(b.x, b.y, b.explosion_radius, b.damage, False, True)
+                            self._explode_or_land(b)
                             destroyed = True
                             removed = True
                             break
@@ -1682,6 +1970,8 @@ class Game:
                             break
                 if removed:
                     break
+            if landed and b.evo == "gravedigger" and not b.secondary and b.explosion_radius > 0:
+                self._grave_land(b)  # конец полёта — мина (попадания и стены дают мину через _explode_or_land)
             if destroyed and b.evo == "last_word" and not b.secondary and not b.hit_ids:
                 self.player.last_word_streak = 0  # промах сбрасывает серию «Последнего слова»
             if destroyed and b.acid_puddle:
@@ -1899,6 +2189,7 @@ class Game:
                 boss_ref = m
             m.draw(self.screen, cx, cy, self.assets["monsters"])
 
+        self._draw_evo_world(cx, cy)
         self.player.draw(self.screen, cx, cy, self.assets["player"], self.assets["weapons"], self.assets["muzzle"])
 
         # Дрон поверх арены
