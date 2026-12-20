@@ -2389,6 +2389,7 @@ class Game:
                 dt=dt * time_scale,
                 px=self.player.x,
                 py=self.player.y,
+                player_dashing=self.player.dash_timer > 0.0,  # рывок: дальние не стреляют (шаг 30, решение)
                 arena_w=aw,
                 arena_h=ah,
                 obstacles=obstacles,

@@ -706,9 +706,13 @@ class Monster:
         spawn_minion_cb: Callable[[str, float, float], None] | None = None,
         on_boss_phase2_cb: Callable[[], None] | None = None,
         on_bomber_explode_cb: Callable[["Monster"], None] | None = None,
+        player_dashing: bool = False,
     ) -> None:
         if self.dead:
             return
+        # Решение шага 30 (рывок): пока игрок в рывке, дальние монстры НЕ стреляют и НЕ запускают телеграф;
+        # контактный урон не гейтится (он в main, его не трогаем). Откладывается, не отменяется навсегда.
+        can_fire = not player_dashing
 
         self.anim_timer += dt * (6.0 if self.mtype != "tank" else 3.5)
         if self.hit_flash > 0.0:
@@ -784,7 +788,7 @@ class Monster:
                 move_x, move_y = -ny * self.speed * 0.5 * side, nx * self.speed * 0.5 * side
 
             self.attack_cd -= dt
-            if self.attack_cd <= 0.0 and dist < TOXIC_SHOT_RANGE:
+            if self.attack_cd <= 0.0 and dist < TOXIC_SHOT_RANGE and can_fire:
                 self.attack_cd = random.uniform(*TOXIC_SHOT_CD)
                 spd = TOXIC_SHOT_SPEED
                 enemy_bullets.append(
@@ -833,7 +837,7 @@ class Monster:
                 move_x, move_y = -ny * self.speed * 0.65 * side, nx * self.speed * 0.65 * side
 
             self.attack_cd -= dt
-            if self.attack_cd <= 0.0 and dist < 560:
+            if self.attack_cd <= 0.0 and dist < 560 and can_fire:
                 self.attack_cd = random.uniform(1.6, 2.2)
                 ang = math.atan2(dy, dx)
                 spd = 320.0
@@ -899,7 +903,7 @@ class Monster:
 
             # Веерная стрельба по игроку
             self.attack_cd -= dt
-            if self.attack_cd <= 0.0:
+            if self.attack_cd <= 0.0 and can_fire:
                 self.attack_cd = p.fan_cd_2 if ph2 else p.fan_cd_1
                 base_ang = math.atan2(dy, dx)
                 count = max(2, p.fan_count_2 if ph2 else p.fan_count_1)
@@ -928,7 +932,7 @@ class Monster:
                     )
 
             # Круговая нова (с фазы p.nova_phase; nova_count 0 — новы нет)
-            if p.nova_count and self.phase >= p.nova_phase:
+            if p.nova_count and self.phase >= p.nova_phase and can_fire:
                 self.nova_cd -= dt
                 if self.nova_cd <= 0.0:
                     self.nova_cd = p.nova_cd
@@ -966,7 +970,8 @@ class Monster:
                     sy = max(40, min(arena_h - 40, self.y + math.sin(ang) * 90))
                     spawn_minion_cb(random.choice(pool), sx, sy)
 
-            self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
+            if can_fire:
+                self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
 
         # Аффикс «Рывковый»: периодический рывок к игроку (кулдаун 2.6–3.8 с, рывок 0.35 с)
         if self.elite and self.affix == "dash" and self.mtype != "boss":
