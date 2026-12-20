@@ -1984,7 +1984,8 @@ class Game:
 
         # Стрельба («Ярость боли» и «Фугас» применяются внутри try_shoot)
         fired_now = False
-        if pygame.mouse.get_pressed()[0]:
+        trigger_held = bool(pygame.mouse.get_pressed()[0])  # огонь зажат (телеметрия «стрельбы», шаг 27 B)
+        if trigger_held:
             new_bullets, wid, muzzle = self.player.try_shoot()
             # crit_damage_mult дерева: player.py задаёт крит x2.0 константой, докручиваем разницу
             crit_extra = self.tree_bonuses["crit_damage_mult"] / 2.0 - 1.0
@@ -1997,8 +1998,9 @@ class Game:
                 self.player_bullets.extend(new_bullets)
                 self.sound.play(f"shoot_{wid}")
                 self.particles.spawn_muzzle_flash(muzzle[0], muzzle[1], self.player.aim_angle, new_bullets[0].color)
-        # телеметрия: время ношения и стрельбы по текущему оружию (шаг 27 B, задача E п.7)
-        self.telemetry.add_time(self.player.current_weapon, dt, fired_now)
+        # телеметрия: время ношения и стрельбы по текущему оружию (шаг 27 B, задача E п.7).
+        # «Стрельба» = огонь зажат с этим оружием в руках (не кадры с выстрелом: те занижали время в разы)
+        self.telemetry.add_time(self.player.current_weapon, dt, trigger_held)
 
         self._update_camera()
 
