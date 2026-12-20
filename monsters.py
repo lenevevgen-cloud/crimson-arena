@@ -501,6 +501,13 @@ class Monster:
         # Замедление (криопушка): стекается до 50%
         self.slow_factor = 0.0
         self.slow_timer = 0.0
+        # «Хрупкость» Абсолютного нуля (шаг 25 C): замедление, оболочка, кулдаун, монеты x2
+        self.frost_t = 0.0          # секунд хрупкости осталось
+        self.frost_slow = 0.0       # замедление хрупкости (берётся максимум с криопушкой)
+        self.frost_cd = 0.0         # секунд до повторной хрупкости после разрушения оболочки
+        self.shell = False          # ледяная оболочка (нет у боссов)
+        self.frost_hits: list = []  # времена попаданий криопушки (игровые секунды)
+        self.coin_mult = 1          # множитель монет с этой цели
 
         # Для Взрывателя
         self.fuse_armed = False
@@ -629,7 +636,15 @@ class Monster:
             if self.slow_timer <= 0.0:
                 self.slow_timer = 0.0
                 self.slow_factor = 0.0
-        speed_mult = 1.0 - self.slow_factor
+        if self.frost_t > 0.0:
+            self.frost_t -= dt
+            if self.frost_t <= 0.0:
+                self.frost_t = 0.0
+                self.frost_slow = 0.0
+                self.shell = False
+        if self.frost_cd > 0.0:
+            self.frost_cd = max(0.0, self.frost_cd - dt)
+        speed_mult = 1.0 - max(self.slow_factor, self.frost_slow)
         # Бафф Раздувателя: истекает, сбрасывает множители
         if self.buff_t > 0.0:
             self.buff_t -= dt

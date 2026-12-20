@@ -251,6 +251,7 @@ class Bullet:
     attack: "dict | None" = None  # общий контекст залпа: {'ids': set, 'blasts': int}
     bounces_left: int = 0        # рикошетов осталось (Последнее слово)
     base_damage: float = 0.0     # некритический урон залпа без вторичного множителя
+    beam_logged: bool = False    # луч Гильотины уже записан в очередь повторных импульсов
 
     def update(self, dt: float) -> bool:
         """Двигает пулю. False — пора удалять (время жизни вышло)."""
