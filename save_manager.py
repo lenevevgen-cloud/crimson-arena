@@ -38,6 +38,7 @@ from typing import Dict, Optional, Tuple
 
 from appdir import data_path
 from version import VERSION
+from display import MODE_WINDOW, valid_mode
 
 PROGRESS_FILE = data_path("progress.json")
 
@@ -114,7 +115,7 @@ def sanitize_name(raw: str) -> str:
 
 
 DEATH_MARKS_MAX = 30       # контуры смертей прошлых забегов (шаг 29 F): хранится не больше стольких, старые уходят первыми
-PROGRESS_VERSION = 12         # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F; 11 — презентации новых видов, шаг 30 V; 12 — встречи, счётчики убийств и смертей от видов, шаг 30 K)
+PROGRESS_VERSION = 13         # текущая версия формата progress.json (13 — режим экрана, шаг 29б; ниже — см. историю) (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F; 11 — презентации новых видов, шаг 30 V; 12 — встречи, счётчики убийств и смертей от видов, шаг 30 K)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -156,6 +157,7 @@ def _default_data() -> Dict[str, object]:
             "sound_volume": DEFAULT_SOUND_VOLUME,
             "all_weapons_open": False,
             "screen_shake": True,
+            "display_mode": 0,  # режим экрана: 0 окно, 1 без рамки, 2 полный экран (шаг 29б)
         },
     }
 
@@ -233,6 +235,7 @@ class SaveManager:
         self.death_by: Dict[str, int] = {}     # смерти игрока от вида (шаг 30 K); пишутся при save()
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
+        self.display_mode = MODE_WINDOW       # режим экрана: окно / без рамки / полный экран (шаг 29б)
         self._last_payload: Optional[str] = None  # последний записанный (или загруженный) JSON, шаг 30 часть 3
         self.load()  # _last_payload = None: при выходе первый раз пишем файл (в т. ч. миграция старого формата)
 
@@ -292,6 +295,9 @@ class SaveManager:
         self.all_weapons_open = settings_raw.get("all_weapons_open") is True
         # тряска экрана (шаг 29 A); поля нет в старых файлах — включена (миграция v8→v9)
         self.screen_shake = settings_raw.get("screen_shake") is not False
+        # режим экрана (шаг 29б); мусор и поле из старых файлов — окно (миграция v12→v13)
+        mode_raw = settings_raw.get("display_mode")
+        self.display_mode = mode_raw if valid_mode(mode_raw) else MODE_WINDOW
         last_run_raw = data.get("last_run")
         self.last_run = dict(last_run_raw) if isinstance(last_run_raw, dict) else {}
         marks_raw = data.get("death_marks")  # шаг 29 F; в старых файлах поля нет — пусто (миграция v9→v10)
@@ -364,6 +370,7 @@ class SaveManager:
                 "sound_volume": self.sound_volume,
                 "all_weapons_open": self.all_weapons_open,
                 "screen_shake": self.screen_shake,
+                "display_mode": self.display_mode,
             },
         }
 
@@ -525,6 +532,11 @@ class SaveManager:
     def set_screen_shake(self, flag: bool) -> bool:
         """Настройка «Тряска экрана» (шаг 29 A): действует сразу, пишется в progress.json. False — ошибка записи."""
         self.screen_shake = bool(flag)
+        return self.save()
+
+    def set_display_mode(self, mode: int) -> bool:
+        """Режим экрана (шаг 29б): запоминается в progress.json и применяется при старте. Мусор — окно."""
+        self.display_mode = mode if valid_mode(mode) else MODE_WINDOW
         return self.save()
 
     def set_all_weapons_open(self, flag: bool) -> bool:
