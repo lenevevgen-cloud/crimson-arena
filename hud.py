@@ -335,48 +335,6 @@ def _btn_w(font: pygame.font.Font, label: str, min_w: int, pad: int = 40) -> int
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
 
-    def _draw_super_indicators(self, surf: pygame.Surface, player: Player, base_y: int) -> None:
-        """Индикаторы суперов Q/E над панелью оружия: иконка + круговая шкала кулдауна, как у РЫВКА.
-
-        Шкала заполняется от 0 (сразу после каста) до полной (готов). Готовая иконка золотая и пульсирует.
-        Показываются только купленные суперы.
-        """
-        items = []
-        if player.shop_rank("orbital_strike") > 0:
-            items.append(("orbital", "ОРБИТА [Q]", player.orbital_cd, player.orbital_cd_total))
-        if player.shop_rank("time_dilation") > 0:
-            items.append(("slowmo", "ЗАМЕДЛЕНИЕ [E]", player.slowmo_cd, player.slowmo_cd_total))
-        ticks = pygame.time.get_ticks()
-        for i, (kind, label, cd, total) in enumerate(items):
-            x = 26 + i * 230
-            ready = cd <= 0.0
-            frac = 1.0 if ready else max(0.0, min(1.0, 1.0 - cd / max(0.01, total)))
-            cx, cy, r = x + 16, base_y + 16, 14
-            gold = (255, 210, 80)
-            if ready:
-                pulse = 0.5 + 0.5 * math.sin(ticks / 1000.0 * 2.0 * math.pi * 1.6)
-                glow = pygame.Surface((2 * (r + 9), 2 * (r + 9)), pygame.SRCALPHA)
-                pygame.draw.circle(glow, (*gold, int(60 + 90 * pulse)), (r + 9, r + 9), int(r + 4 + 3 * pulse))
-                surf.blit(glow, (cx - r - 9, cy - r - 9))
-            pygame.draw.circle(surf, (14, 16, 22), (cx, cy), r)
-            pygame.draw.circle(surf, (50, 56, 70), (cx, cy), r, 3)               # трек шкалы
-            if frac > 0.0:
-                ring_col = gold if ready else (100, 235, 200)
-                rect = pygame.Rect(cx - r, cy - r, 2 * r, 2 * r)
-                # дуга по часовой стрелке от верхней точки
-                pygame.draw.arc(surf, ring_col, rect, math.pi / 2 - 2 * math.pi * frac, math.pi / 2, 3)
-            icon_col = gold if ready else (170, 180, 200)
-            if kind == "orbital":                                                # луч с прицелом
-                pygame.draw.line(surf, icon_col, (cx, cy - 8), (cx, cy + 4), 2)
-                pygame.draw.circle(surf, icon_col, (cx, cy + 6), 2)
-            else:                                                                # часы
-                pygame.draw.circle(surf, icon_col, (cx, cy), 7, 1)
-                pygame.draw.line(surf, icon_col, (cx, cy), (cx, cy - 5), 1)
-                pygame.draw.line(surf, icon_col, (cx, cy), (cx + 4, cy + 1), 1)
-            status = f"{label}: ГОТОВ" if ready else f"{label}: {max(0.0, cd):.1f}с"
-            col = gold if ready else (130, 140, 160)
-            surf.blit(self.font_xs.render(status, True, col), (x + 38, base_y + 9))
-
     def __init__(self, screen_w: int, screen_h: int) -> None:
         self.w = screen_w
         self.h = screen_h
@@ -522,9 +480,6 @@ class HUD:
         charges = f" x{player.dash_charges}" if player.max_dash_charges > 1 else ""
         dash_label = f"РЫВОК [Space]: ГОТОВ{charges}" if dash_ready else f"РЫВОК: {max(0.0, player.dash_cd_timer):.1f}с"
         surf.blit(self.font_xs.render(dash_label, True, dash_col), (26, 84))
-        if player.medkits > 0 or player.shield_charges > 0:
-            cons = f"[H] аптечка: {player.medkits}    щит: {player.shield_charges}"
-            surf.blit(self.font_xs.render(cons, True, (150, 235, 170)), (26, 102))
 
         # Класс под левой панелью; у Берсерка — короткая заметка правила (шаг 22 C)
         spec = CHARACTER_CLASSES.get(getattr(player, "char_class", "rifleman"), CHARACTER_CLASSES["rifleman"])
@@ -580,7 +535,7 @@ class HUD:
             label = "МИНИГАН: ПОЛНЫЙ РАЗГОН" if spin >= 0.99 else f"РАЗГОН: {int(spin * 100)}%"
             surf.blit(self.font_xs.render(label, True, spin_col), (bar_x, bar_y - 15))
 
-        self._draw_super_indicators(surf, player, sy0 - 58)
+        self._draw_consumables(surf, player)  # панель расходников слева внизу (шаг 27 D)
 
         for idx, wid in enumerate(player.inventory_slots()):
             x = sx0 + idx * (slot_w + gap)
@@ -629,6 +584,56 @@ class HUD:
                 ammo_col = (140, 245, 175) if player.ammo.get(wid, 0) > 0 else (235, 80, 80)
             atxt = self.font_sm.render(ammo_str, True, ammo_col)
             surf.blit(atxt, (x + slot_w - atxt.get_width() - 8, sy0 + 27))
+
+    def _draw_consumables(self, surf: pygame.Surface, player: Player) -> None:
+        """Панель расходников (шаг 27 D): аптечка [H], щит (пассивно), орбитальный удар [Q], замедление [E].
+        Кулдауны — из Player (orbital_cd / slowmo_cd); неприобретённые показываются «не куплено».
+        Панель слева внизу, арсенал и верхние панели не трогает."""
+        rows = 4
+        pw, ph = 246, 30 + rows * 24 + 8
+        px, py = 14, self.h - 14 - ph
+        panel = pygame.Surface((pw, ph), pygame.SRCALPHA)
+        panel.fill((14, 16, 22, 185))
+        surf.blit(panel, (px, py))
+        pygame.draw.rect(surf, (60, 68, 86), (px, py, pw, ph), 2, border_radius=6)
+        surf.blit(self.font_xs.render("РАСХОДНИКИ", True, (255, 215, 110)), (px + 10, py + 8))
+
+        dim = (95, 100, 112)
+        ok = (140, 245, 175)
+        y = py + 30
+
+        def row(label: str, value: str, col, bar: float = -1.0) -> None:
+            nonlocal y
+            surf.blit(self.font_xs.render(label, True, (215, 222, 235) if col != dim else dim), (px + 10, y))
+            vtxt = self.font_xs.render(value, True, col)
+            surf.blit(vtxt, (px + pw - vtxt.get_width() - 10, y))
+            if bar >= 0.0:  # полоска кулдауна под строкой
+                pygame.draw.rect(surf, (30, 34, 44), (px + 10, y + 17, pw - 20, 3), border_radius=2)
+                pygame.draw.rect(surf, (120, 170, 220), (px + 10, y + 17, int((pw - 20) * max(0.0, min(1.0, bar))), 3), border_radius=2)
+            y += 24
+
+        row("[H] аптечка", f"x{player.medkits}", ok if player.medkits > 0 else dim)
+        row("щит (авто)", f"x{player.shield_charges}", ok if player.shield_charges > 0 else dim)
+
+        if player.shop_rank("orbital_strike") > 0:
+            if player.orbital_cd > 0.0:
+                frac = player.orbital_cd / max(0.01, player.orbital_cd_total)
+                row("[Q] орбитальный удар", f"{player.orbital_cd:.1f}с", (150, 190, 230), bar=1.0 - frac)
+            else:
+                row("[Q] орбитальный удар", "ГОТОВ", ok)
+        else:
+            row("[Q] орбитальный удар", "не куплено", dim)
+
+        if player.shop_rank("time_dilation") > 0:
+            if player.slowmo_timer > 0.0:
+                row("[E] замедление", f"ДЕЙСТВУЕТ {player.slowmo_timer:.1f}с", (150, 220, 255))
+            elif player.slowmo_cd > 0.0:
+                frac = player.slowmo_cd / max(0.01, player.slowmo_cd_total)
+                row("[E] замедление", f"{player.slowmo_cd:.1f}с", (150, 190, 230), bar=1.0 - frac)
+            else:
+                row("[E] замедление", "ГОТОВ", ok)
+        else:
+            row("[E] замедление", "не куплено", dim)
 
     def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int) -> None:
         """Таймер оружия на полу (шаг 27 E): целые секунды крупно, десятые мельче («20», «19,4»).
