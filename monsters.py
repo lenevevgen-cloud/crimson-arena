@@ -520,7 +520,7 @@ class Pickup:
 
 
 # Вспышка монстра при уроне: ~3 кадра при 60 FPS. Замирает вместе с миром (hit-stop).
-HIT_FLASH_S = 0.045
+from juice import HIT_FLASH_CAP_S, HIT_FLASH_S  # флэш попадания 0.075 с, кап продления 0.09 с (шаг 29 A)
 
 
 class Monster:
@@ -668,7 +668,8 @@ class Monster:
     def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0, is_crit: bool = False) -> bool:
         """Наносит урон монстру. Возвращает True, если монстр погиб. Крит — красная вспышка, обычный — белая."""
         self.hp -= self.incoming_damage(amount, kx, ky)
-        self.hit_flash = HIT_FLASH_S
+        # повторные попадания продлевают флэш, но не дольше HIT_FLASH_CAP_S
+        self.hit_flash = min(HIT_FLASH_CAP_S, max(self.hit_flash, HIT_FLASH_S))
         self.hit_flash_crit = is_crit
         resist = 1.0 - self.spec.knockback_resist
         self.kvx += kx * resist

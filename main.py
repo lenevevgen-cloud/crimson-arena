@@ -1026,6 +1026,16 @@ class Game:
         self.particles.spawn_explosion(m.x, m.y, 36.0)
         self.sound.play("explosion", 0.5)
 
+    def _juice_on_hit(self, m: Monster, b, kx: float, ky: float) -> None:
+        """Сок попадания (шаг 29 A): направленные искры от места удара (назад, к стрелку);
+        если щит принял удар спереди — отдельная дуга и звон. Ничего не влияет на урон."""
+        back = math.atan2(-b.vy, -b.vx)  # искры летят назад, против направления пули
+        color = (255, 90, 70) if b.is_crit else (255, 236, 170)
+        self.particles.sparks.emit(b.x, b.y, back, color)
+        if m.mtype == "shield" and m.directional_mult(kx, ky) < 1.0:
+            self.particles.arcs.emit(m.x, m.y, back)   # дуга на стороне щита
+            self.sound.play_fx("shield_block", 0.5)     # звон заблокированного удара
+
     def _hit_player(self, dmg: Damage, shake: Tuple[float, float], attacker: str = "") -> bool:
         """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл.
         attacker — mtype монстра-стрелка, если известен (телеметрия смерти, шаг 27 A)."""
@@ -2430,6 +2440,7 @@ class Game:
                             ),
                             HitFx(blood=6, blood_angle=b.angle, blood_pos=(b.x, b.y), number=True),
                         )
+                        self._juice_on_hit(m, b, kx, ky)  # искры, дуга и звон щита (шаг 29 A)
                         if b.slow_factor > 0.0:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         if b.attack is not None:

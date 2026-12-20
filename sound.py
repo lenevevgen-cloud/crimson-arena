@@ -281,6 +281,11 @@ class SoundManager:
         # Локальный генератор с фиксированным сидом: глобальный np.random не трогается (эталон шага 29 B).
         hiss_noise = np.random.default_rng(0x5EED).uniform(-1.0, 1.0, n_hiss)
         self.sounds["hiss"] = _to_sound(_highpass(hiss_noise, 2800.0) * _env(n_hiss, 0.02, 0.18), 0.32)
+        # Звон щита (шаг 29 A): два металлических тона с быстрым спадом; без RNG (детерминировано)
+        n_ping = int(SR * 0.22)
+        tt = np.arange(n_ping) / SR
+        ping = 0.6 * np.sin(2 * math.pi * 1700.0 * tt) + 0.4 * np.sin(2 * math.pi * 2450.0 * tt)
+        self.sounds["shield_block"] = _to_sound(ping * np.exp(-tt * 26.0), 0.28)
         spread = EQUIP_PITCH_SPREAD
         factors = [1.0 - spread + 2.0 * spread * i / (EQUIP_VARIANTS - 1) for i in range(EQUIP_VARIANTS)]
         self.variants["equip"] = [_to_sound(_equip(k), 0.42) for k in factors]

@@ -11,6 +11,8 @@ from typing import List, Tuple
 
 import pygame
 
+from juice import ArcPool, SparkPool  # искры и дуги щита: пулы без аллокаций (шаг 29 A)
+
 MAX_PARTICLES = 600
 MAX_BLOOD_DECALS = 320
 
@@ -77,6 +79,8 @@ class ParticleSystem:
         self.texts: List[FloatingText] = []
         self.shake_intensity: float = 0.0
         self.shake_timer: float = 0.0
+        self.sparks = SparkPool()  # направленные искры попадания (шаг 29 A)
+        self.arcs = ArcPool()      # дуги заблокированного щитом удара (шаг 29 A)
         self._font = pygame.font.SysFont("arial", 16, bold=True)
         self._font_big = pygame.font.SysFont("arial", 24, bold=True)
 
@@ -85,6 +89,8 @@ class ParticleSystem:
         self.particles.clear()
         self.decals.clear()
         self.texts.clear()
+        self.sparks.clear()
+        self.arcs.clear()
         self.shake_intensity = 0.0
         self.shake_timer = 0.0
 
@@ -237,6 +243,8 @@ class ParticleSystem:
 
     def update(self, dt: float) -> None:
         """Обновляет частицы, текст и тряску."""
+        self.sparks.update(dt)
+        self.arcs.update(dt)
         if self.shake_timer > 0.0:
             self.shake_timer = max(0.0, self.shake_timer - dt)
             self.shake_intensity = max(0.0, self.shake_intensity - dt * 32.0)
@@ -270,6 +278,8 @@ class ParticleSystem:
 
     def draw_particles(self, surf: pygame.Surface, cam_x: float, cam_y: float) -> None:
         """Рисует активные частицы и всплывающий урон."""
+        self.arcs.draw(surf, cam_x, cam_y)
+        self.sparks.draw(surf, cam_x, cam_y)
         for p in self.particles:
             sx = int(p.x - cam_x)
             sy = int(p.y - cam_y)
