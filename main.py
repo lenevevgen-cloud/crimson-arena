@@ -14,6 +14,7 @@ MENU -> PLAYING -> PAUSED / UPGRADE -> LEVEL_CLEAR -> GAME_OVER / VICTORY.
 """
 from __future__ import annotations
 
+import logging
 import math
 import random
 import sys
@@ -162,7 +163,8 @@ from player import (
     WEAPON_DROP_PRICE,
     Player,
 )
-from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, SaveManager, is_name_char, sanitize_name
+from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, PROGRESS_VERSION, SaveManager, is_name_char, sanitize_name
+from version import VERSION
 from sound import SoundManager
 from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
@@ -260,6 +262,7 @@ CHAIN_LIGHTNING_RADIUS = 170.0  # допущение: в бэкапе радиу
 ICE_AURA_RADIUS = 140.0
 
 STATE_MENU = "MENU"
+_log = logging.getLogger("crimson_arena")  # старт: версия игры и формат сохранения (шаг 26а)
 STATE_PLAYING = "PLAYING"
 STATE_PAUSED = "PAUSED"
 STATE_UPGRADE = "UPGRADE"
@@ -2397,6 +2400,7 @@ class Game:
         pygame.display.flip()
 
     def run(self) -> None:
+        _log.info("Crimson Arena v%s (формат progress.json %s)", VERSION, PROGRESS_VERSION)  # шаг 26а
         while True:
             dt = min(0.05, self.clock.tick(FPS) / 1000.0)
             self.handle_events()
@@ -2406,4 +2410,5 @@ class Game:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     Game().run()

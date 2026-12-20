@@ -35,6 +35,7 @@ from upgrades import SYNERGIES_BY_UPGRADE, UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
 from weapons import WEAPON_ORDER, WEAPONS
 from save_manager import MAX_NAME_LEN
+from version import VERSION
 
 if TYPE_CHECKING:
     from save_manager import SaveManager
@@ -683,6 +684,10 @@ class HUD:
         self._draw_menu_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78))
         self._draw_menu_button(surf, self.menu_settings_rect, "НАСТРОЙКИ", mouse_pos, (55, 62, 78))
         self._draw_menu_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78))
+
+        # Версия — мелко в правом нижнем углу, вне кнопок и рамки панели (шаг 26а)
+        ver = self.font_xs.render(f"v{VERSION}", True, (120, 130, 150))
+        surf.blit(ver, (self.w - ver.get_width() - 10, self.h - ver.get_height() - 8))
 
     def _draw_menu_button(
         self,

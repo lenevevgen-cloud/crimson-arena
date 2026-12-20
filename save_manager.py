@@ -19,6 +19,8 @@
 (старый формат): миграция заполняет отсутствующие поля дефолтами, существующие не трогает.
 Файл новее текущей версии загружается как есть, с предупреждением в лог.
 Сохранение всегда пишет текущую версию.
+Поле "app_version" (шаг 26а) — версия игры из version.py (строка). Поля нет — до-версионность:
+записывается текущая версия при первом сохранении. Поле "version" выше — версия формата, не игры.
 
 Отсутствующий или битый файл переживается так же, как BEST_FILE в main.py:
 молча берутся значения по умолчанию, игра не падает.
@@ -34,6 +36,7 @@ import tempfile
 from typing import Dict, Tuple
 
 from appdir import data_path
+from version import VERSION
 
 PROGRESS_FILE = data_path("progress.json")
 
@@ -149,6 +152,9 @@ def _migrate(raw: Dict[str, object]) -> Dict[str, object]:
     миграция только добавляет отсутствующие поля дефолтами."""
     version = _file_version(raw)
     data = dict(raw)
+    if not isinstance(raw.get("app_version"), str):
+        # до-версионность (шаг 26а): поля app_version нет — запишется текущая версия при первом сохранении
+        _log.info("progress.json без app_version (до-версионность); будет записано %s", VERSION)
     if version > PROGRESS_VERSION:
         _log.warning(
             "progress.json: версия %s новее поддерживаемой (%s); загружено как есть",
@@ -276,6 +282,7 @@ class SaveManager:
             "player_name": self.player_name,
             "weapons_unlocked": sorted(self.weapons_unlocked),
             "version": PROGRESS_VERSION,
+            "app_version": VERSION,   # версия игры, пишется при каждом сохранении (шаг 26а)
             "last_class": self.last_class,
             "bosses_defeated": sorted(self.bosses_defeated),
             "codex_upgrades": sorted(self.codex_upgrades),
