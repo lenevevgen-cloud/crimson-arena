@@ -99,6 +99,22 @@ from evolutions import (
     ZERO_SHATTER_SPLASH,
     ZERO_SHATTER_SPLASH_RANGE,
     ZERO_WINDOW,
+    CORONA_ARC_S,
+    CORONA_COOLDOWN,
+    CORONA_HITS,
+    CORONA_JUMPS,
+    CORONA_RANGE,
+    DOOM_FIRE_DAMAGE,
+    DOOM_FIRE_R,
+    DOOM_FIRE_S,
+    DOOM_JUMP_FIRE_S,
+    DOOM_MAX_PUDDLES,
+    DOOM_JUMP_RANGE,
+    DOOM_TICK,
+    SPORE_RADIUS,
+    corona_jump_damage,
+    infect_stacks,
+    spore_burst_damage,
     EvolutionDef,
     frost_slow_for,
     is_evolution,
@@ -384,6 +400,8 @@ class Game:
         self.evo_clock = 0.0                 # игровые секунды эволюций (окна попаданий, задержки)
         self.evo_mines: List[dict] = []      # мины Могильщика
         self.evo_beams: List[dict] = []      # ожидающие повторные импульсы Гильотины
+        self.evo_arcs: List[dict] = []       # дуги Коронного разряда (только визуал)
+        self._spore_queue: List[Tuple[float, float, int, float]] = []  # взрывы спор — на следующем кадре
         self._grave_window_end = -1.0        # босс: конец окна, в котором следующие мины — 50%
         self._zero_serial = -1               # рывок, для которого ведётся бюджет разрушений
         self._zero_budget = 0
@@ -495,6 +513,8 @@ class Game:
         self.puddles = []
         self.evo_mines = []
         self.evo_beams = []
+        self.evo_arcs = []
+        self._spore_queue = []
         self.ice_slow_timer = 0.0
         self.super_flash_timer = 0.0
         self.enemy_bullets.clear()
@@ -623,6 +643,7 @@ class Game:
         self._wildfire_step(dt, moved)
         self._update_mines(dt)
         self._update_beams()
+        self._update_spores(dt)
 
     def _wildfire_step(self, dt: float, moved: bool) -> None:
         """«Беглый огонь» стреляет на ходу по ближайшему врагу."""
@@ -661,6 +682,8 @@ class Game:
             self._grave_land(b)
         else:
             self._handle_explosion(b.x, b.y, b.explosion_radius, b.damage, False, True)
+            if b.evo == "doom" and not b.secondary:
+                self._doom_fire(b.x, b.y, b.base_damage)
 
     def _grave_land(self, b: Bullet) -> None:
         """Граната упала (монстр, стена или конец полёта) — мина на этом месте, взрыва нет."""
@@ -813,6 +836,89 @@ class Game:
             if math.hypot(n.x - m.x, n.y - m.y) <= ZERO_SHATTER_SPLASH_RANGE:
                 self._hit_monster(n, Damage(ZERO_SHATTER_SPLASH, source=SOURCE_EVOLUTION, secondary=True), HitFx(number=True))
 
+    # ------------------------------------------------------------------
+    # Третья волна (шаг 26 B): Судный день, Коронный разряд, Чёрная плесень.
+    # Урон — через _hit_monster (точка урона); вторичные удары — secondary=True.
+    # ------------------------------------------------------------------
+    def _doom_fire(self, x: float, y: float, base: float) -> None:
+        """Ракета взорвалась: горящий участок на месте взрыва (лужа огня, бьёт монстров)."""
+        self.add_puddle(x, y, "fire", "monsters", DOOM_FIRE_S, DOOM_FIRE_R, DOOM_FIRE_DAMAGE * base, DOOM_TICK,
+                        owner="doom", cap=DOOM_MAX_PUDDLES)
+
+    def _doom_on_death(self, m: Monster) -> None:
+        """Горящий враг погиб на участке «Судного дня»: огонь прыгает на ближайшего врага в радиусе (один прыжок)."""
+        src = [
+            p for p in self.puddles
+            if p["owner"] == "doom" and math.hypot(m.x - float(p["x"]), m.y - float(p["y"])) < float(p["r"]) + m.radius
+        ]
+        if not src:
+            return
+        near = [t for t in self.monsters if not t.dead and t is not m and math.hypot(t.x - m.x, t.y - m.y) <= DOOM_JUMP_RANGE]
+        if not near:
+            return
+        t = min(near, key=lambda q: math.hypot(q.x - m.x, q.y - m.y))
+        dmg = max(float(p["dmg"]) for p in src)
+        # прыжковый участок владеет owner="doom_jump": его смерть не запускает следующий прыжок
+        self.add_puddle(t.x, t.y, "fire", "monsters", DOOM_JUMP_FIRE_S, DOOM_FIRE_R, dmg, DOOM_TICK,
+                        owner="doom_jump", cap=DOOM_MAX_PUDDLES)
+
+    def _corona_charge(self, m: Monster, base: float) -> None:
+        """Попадание плазмы по врагу. Третье — разряд на ближайших врагов; после разряда — перезарядка."""
+        if m.corona_cd > 0.0:
+            return
+        m.corona_hits += 1
+        if m.corona_hits < CORONA_HITS:
+            return
+        m.corona_hits = 0
+        m.corona_cd = CORONA_COOLDOWN
+        near = sorted(
+            (t for t in self.monsters if not t.dead and t is not m and math.hypot(t.x - m.x, t.y - m.y) <= CORONA_RANGE),
+            key=lambda t: math.hypot(t.x - m.x, t.y - m.y),
+        )[:CORONA_JUMPS]
+        dmg = corona_jump_damage(base)
+        for t in near:
+            dx = t.x - m.x
+            dy = t.y - m.y
+            d = math.hypot(dx, dy) or 1.0
+            self.evo_arcs.append({"x0": m.x, "y0": m.y, "x1": t.x, "y1": t.y, "t": self.evo_clock + CORONA_ARC_S})
+            self._hit_monster(
+                t,
+                Damage(dmg, source=SOURCE_EVOLUTION, secondary=True, kx=(dx / d) * 120.0, ky=(dy / d) * 120.0),
+                HitFx(text_color=(140, 200, 255)),
+            )
+
+    def _spore_infect(self, m: Monster, base: float) -> None:
+        """Стак заражения (до SPORE_MAX). base — базовый урон кислоты, от которого считается взрыв спор."""
+        m.infect = infect_stacks(m.infect)
+        m.infect_base = base
+
+    def _update_spores(self, dt: float) -> None:
+        """Перезарядка зарядов, дуги разряда и взрывы спор погибших (взрыв — на следующем кадре после смерти)."""
+        for m in self.monsters:
+            if not m.dead and m.corona_cd > 0.0:
+                m.corona_cd = max(0.0, m.corona_cd - dt)
+        if self.evo_arcs:
+            self.evo_arcs = [a for a in self.evo_arcs if a["t"] > self.evo_clock]
+        if not self._spore_queue:
+            return
+        queue, self._spore_queue = self._spore_queue, []
+        for x, y, stacks, base in queue:
+            dmg = spore_burst_damage(stacks, base)
+            self.particles.spawn_explosion(x, y, SPORE_RADIUS, color=(150, 255, 80))
+            self.sound.play("explosion", 0.4)
+            for v in list(self.monsters):
+                if v.dead or math.hypot(v.x - x, v.y - y) > SPORE_RADIUS + v.radius:
+                    continue
+                self._spore_infect(v, base)  # стак получают все в радиусе, в том числе тот, кто погибнет от взрыва
+                dx = v.x - x
+                dy = v.y - y
+                d = math.hypot(dx, dy) or 1.0
+                self._hit_monster(
+                    v,
+                    Damage(dmg, source=SOURCE_EVOLUTION, secondary=True, kx=(dx / d) * 120.0, ky=(dy / d) * 120.0),
+                    HitFx(blood=4, blood_angle=math.atan2(dy, dx), number=True),
+                )
+
     def _evo_on_hit(self, b: Bullet, m: Monster, killed: bool) -> None:
         """Эффекты эволюций на попадании: серия и рикошет «Последнего слова», осколки «Мясорубки»."""
         if self.player is None or not b.evo:
@@ -836,6 +942,8 @@ class Game:
             self._meat_grinder_burst(m, b)
         elif b.evo == "absolute_zero" and not b.secondary and b.source != SOURCE_DRONE:
             self._frost_on_hit(m)
+        elif b.evo == "corona" and not b.secondary:
+            self._corona_charge(m, b.base_damage)
 
     def _evo_bullet(self, x: float, y: float, target: Monster, src: Bullet, bounces: int) -> Bullet:
         """Вторичная пуль «Последнего слова»: 60% некритического урона, летит в цель."""
@@ -994,7 +1102,8 @@ class Game:
     def _update_puddles(self, dt: float) -> None:
         """Лужи живут t секунд; внутри каждые period секунд — урон цели (игроку или монстрам)."""
         alive: List[Dict[str, Union[float, str]]] = []
-        for pud in self.puddles:
+        snapshot = list(self.puddles)
+        for pud in snapshot:
             pud["t"] -= dt
             if pud["t"] <= 0.0:
                 continue
@@ -1017,7 +1126,10 @@ class Game:
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
                         self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
             alive.append(pud)
-        self.puddles = alive
+        # лужи, вытесненные капом во время обхода, не воскресают; новые (прыжок огня) — добавляются
+        kept = [p for p in alive if any(p is q for q in self.puddles)]
+        added = [p for p in self.puddles if not any(p is q for q in snapshot)]
+        self.puddles = kept + added
 
     def _draw_evo_world(self, cx: float, cy: float) -> None:
         """Мины Могильщика, след луча Гильотины, периметр Бастиона, оболочки «Хрупкости»."""
@@ -1041,8 +1153,21 @@ class Game:
             pulse = self.player.bastion_cd / BASTION_PULSE_INTERVAL
             r = int(BASTION_RANGE * (0.92 + 0.08 * pulse))
             pygame.draw.circle(self.screen, (255, 205, 120), (int(p.x - cx), int(p.y - cy)), r, 1)
+        for arc in self.evo_arcs:
+            left = max(0.0, arc["t"] - self.evo_clock) / CORONA_ARC_S
+            col = (int(120 + 100 * left), int(200 + 40 * left), 255)
+            pygame.draw.line(
+                self.screen, col,
+                (int(arc["x0"] - cx), int(arc["y0"] - cy)), (int(arc["x1"] - cx), int(arc["y1"] - cy)), 2,
+            )
         for m in self.monsters:
-            if not m.dead and m.shell and m.frost_t > 0.0:
+            if m.dead:
+                continue
+            for i in range(m.infect):  # споры: зелёные точки над врагом, по стаку
+                pygame.draw.circle(self.screen, (150, 255, 80), (int(m.x - cx) - 6 + 6 * i, int(m.y - cy) - int(m.radius) - 10), 3)
+            for i in range(m.corona_hits):  # заряд плазмы: голубые точки, по попаданию
+                pygame.draw.circle(self.screen, (120, 200, 255), (int(m.x - cx) - 4 + 8 * i, int(m.y - cy) - int(m.radius) - 20), 2)
+            if m.shell and m.frost_t > 0.0:
                 pygame.draw.circle(self.screen, (170, 235, 255), (int(m.x - cx), int(m.y - cy)), int(m.radius + 8), 2)
 
     def _draw_puddles(self, cx: float, cy: float) -> None:
@@ -1081,6 +1206,9 @@ class Game:
     def _on_monster_killed(self, m: Monster, lifesteal: bool = True) -> None:
         """Награда, дроп и вампиризм при смерти монстра. lifesteal=False — без лечения."""
         assert self.player is not None
+        if m.infect > 0:
+            self._spore_queue.append((m.x, m.y, m.infect, m.infect_base))  # взрыв спор — на следующем кадре
+        self._doom_on_death(m)
         if m.elite and m.affix == "fire":
             self.add_puddle(m.x, m.y, "fire", "player", FIRE_PUDDLE_S, FIRE_PUDDLE_R, FIRE_PUDDLE_DAMAGE, FIRE_PUDDLE_TICK)
         if m.mtype == "boss":
@@ -1468,6 +1596,8 @@ class Game:
         self.puddles = []
         self.evo_mines = []
         self.evo_beams = []
+        self.evo_arcs = []
+        self._spore_queue = []
         self.ice_slow_timer = 0.0
         self.monsters = []
         self.player_bullets = []
@@ -1925,6 +2055,8 @@ class Game:
                     if circle_hit(b.x, b.y, b.radius, m.x, m.y, m.radius):
                         b.hit_ids.add(id(m))
                         if b.explosion_radius > 0:
+                            if b.evo == "corona" and not b.secondary:
+                                self._corona_charge(m, b.base_damage)  # плазма взрывается: заряд — по касанию первой цели
                             self._explode_or_land(b)
                             destroyed = True
                             removed = True
@@ -1933,6 +2065,8 @@ class Game:
                         kx = (b.vx / ln) * b.knockback
                         ky = (b.vy / ln) * b.knockback
                         self.sound.play("hit")
+                        if b.evo == "black_mold" and not b.secondary:
+                            self._spore_infect(m, b.base_damage)  # до удара: и смертельный выстрел даёт стак
                         killed = self._hit_monster(
                             m,
                             Damage(

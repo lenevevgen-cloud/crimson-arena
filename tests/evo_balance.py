@@ -127,12 +127,17 @@ BUILDS = {
     "grenade": ("grenade", "magnet", 2, "gravedigger"),
     "laser": ("laser", "accuracy", 2, "guillotine"),
     "cryo": ("cryo", "luck", 2, "absolute_zero"),
+    # третья волна (шаг 26 B)
+    "missile": ("missile", "explosion", 2, "doom"),
+    "plasma": ("plasma", "pierce", 2, "corona"),
+    "acid": ("acid", "fire_rate", 2, "black_mold"),
 }
 
 # Какой сценарий «свой» для эволюции (по спецификации), остальные — для контроля
 OWN = {
     "pistol": "group_static", "shotgun": "blob", "smg": "group_moving",
     "minigun": "ring_close", "grenade": "group_static", "laser": "blob", "cryo": "group_dash",
+    "missile": "group_static", "plasma": "group_static", "acid": "blob",
 }
 # Сценарии, которые прогоняются для каждого билда (свой + контроль)
 RUN_SCENARIOS = {
@@ -143,6 +148,9 @@ RUN_SCENARIOS = {
     "grenade": ("group_static", "single", "boss"),
     "laser": ("blob", "single", "boss"),
     "cryo": ("group_dash", "group_static", "single", "boss"),
+    "missile": ("group_static", "single", "boss"),
+    "plasma": ("group_static", "single", "boss"),
+    "acid": ("blob", "group_static", "single", "boss"),
 }
 
 
