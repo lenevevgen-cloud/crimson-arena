@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from upgrades import UpgradeState
 from evolutions import EVOLUTION_MAP
-from weapons import WEAPONS, WEAPON_ORDER, Bullet, make_bullet, spread_angle
+from weapons import SHOP_HOMING_TURN, WEAPONS, WEAPON_ORDER, Bullet, make_bullet, spread_angle
 
 # --- Числа контрольного проекта (истина по балансу) ---
 BASE_SPEED = 245.0
@@ -555,7 +555,7 @@ class Player:
             if self.shop_rank("ricochet") > 0:
                 bullet.ricochet_left = max(bullet.ricochet_left, 1)
             if self.shop_rank("homing") > 0:
-                bullet.homing = max(bullet.homing, 2.2)
+                bullet.homing = max(bullet.homing, SHOP_HOMING_TURN)  # предмет «Самонаводящиеся пули» (шаг 26а)
             bullets.append(bullet)
 
         if forced_crit:
