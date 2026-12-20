@@ -188,15 +188,18 @@ def test_wildfire_moving_only_free_and_alternating() -> None:
     for _ in range(60):          # стоит: ни одного выстрела
         g._update_evolutions(DT, False)
     assert not [b for b in g.player_bullets if b.secondary], "на месте не стреляет"
-    for _ in range(60):          # на ходу: 1 с → два выстрела (каждые 0.4 с)
+    for _ in range(60):          # на ходу: 1 с → floor(1 / WILDFIRE_INTERVAL) выстрелов
         g._update_evolutions(DT, True)
     shots = [b for b in g.player_bullets if b.secondary]
-    assert len(shots) == 2, len(shots)
+    want = int(1.0 / E.WILDFIRE_INTERVAL + 1e-9)
+    assert len(shots) == want, (len(shots), want)
     assert g.player.ammo["smg"] == 37, "патроны не тратятся"
-    assert abs(shots[0].damage - WEAPONS["smg"].damage * 0.35) < 1e-9, shots[0].damage
+    assert abs(shots[0].damage - WEAPONS["smg"].damage * E.WILDFIRE_DAMAGE) < 1e-9, shots[0].damage
     assert all(not b.is_crit for b in shots), "не критует"
-    # поочерёдно слева и справа от ствола
-    assert sorted(round(b.y - PY) for b in shots) == [-14, 14], "очередь поочерёдно слева и справа"
+    # поочерёдно слева и справа от ствола: знак смещения чередуется
+    sides = [round(b.y - PY) for b in shots]
+    assert all(abs(v) == 14 for v in sides), sides
+    assert all(sides[i] == -sides[i + 1] for i in range(len(sides) - 1)), sides
     # цель вне 420 px — выстрела нет
     g.player_bullets = []
     g.player.wildfire_cd = 0.0
