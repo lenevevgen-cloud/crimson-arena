@@ -18,6 +18,7 @@ import logging
 import math
 import random
 import sys
+from dataclasses import replace
 from typing import Dict, List, Optional, Tuple, Union
 
 import pygame
@@ -132,6 +133,7 @@ from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, MenuFire  # живое мен
 LEVEL_FADE_S = 0.16
 LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка вверх/вниз — на 5 карточек (как LEVEL_GRID_COLS в hud)
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
+import monsters_new as MN  # шаг 30: константы Рыхлителя (приземление, маркер, 30% от взрывов)
 from monsters import (
     MONSTER_SPECS,  # имена монстров для подсказки итогов (шаг 29 D)
     CORPSE_CAP,
@@ -649,8 +651,49 @@ class Game:
         self._apply_difficulty(minion)
         self.monsters.append(minion)
 
+    def _drain_monster_events(self, m: Monster) -> None:
+        """События новых видов (шаг 30): монстр пишет их в m.events, здесь — побочные эффекты."""
+        for ev in m.events:
+            if ev[0] == "land":
+                self._burrow_land(m, float(ev[1]), float(ev[2]))
+        m.events.clear()
+
+    def _burrow_land(self, m: Monster, x: float, y: float) -> None:
+        """Приземление Рыхлителя (ТЗ M1): урон игроку по площади радиусом 70 px.
+
+        Центр маркера не ближе 70 px к игроку, поэтому стоящий на месте игрок попадает краем круга,
+        а тот, кто сделал шаг по ходу маркера, уходит. Урон = контактный урон танка × 0.8 (×
+        множитель уровня и баффа, как у контакта).
+        """
+        if self.player is None:
+            return
+        self.particles.spawn_death_burst(x, y, burst_color(m.mtype))
+        self.particles.add_shake(6.0, 0.2)
+        self.sound.play("hit")
+        d = math.hypot(self.player.x - x, self.player.y - y)
+        if d > MN.BURROW_BLAST_R + self.player.radius:
+            return
+        dx, dy = self.player.x - x, self.player.y - y
+        dd = d or 1.0
+        push = MONSTER_SPECS["tank"].push_force  # толчок как у танка (тот же «вид» удара)
+        dmg_scale = 1.0 + 0.22 * self.level_idx    # та же шкала, что у контакта (см. цикл контактного урона)
+        self._hit_player(
+            Damage(
+                MN.BURROW_TANK_CONTACT * MN.BURROW_LAND_MULT * dmg_scale * m.dmg_mult(),
+                owner=OWNER_MONSTER, source=SOURCE_EXPLOSION, kind=KIND_BLAST,
+                kx=(dx / dd) * push, ky=(dy / dd) * push,
+            ),
+            shake=(10.0, 0.25),
+            attacker=m.mtype,
+        )
+
     def _hit_monster(self, m: Monster, dmg: Damage, fx: HitFx = HitFx()) -> bool:
         """Единая точка урона по монстру (шаг 24 B). Возвращает True, если монстр погиб."""
+        if m.burrowed:
+            # Рыхлитель под землёй (шаг 30 M1): обычный урон не попадает, взрыв (KIND_BLAST) — ×0.3
+            if dmg.kind != KIND_BLAST:
+                return False
+            dmg = replace(dmg, amount=dmg.amount * MN.BURROW_BLAST_MULT)
         d = dmg.effective(m.mtype == "boss")
         if d.owner != OWNER_MONSTER:
             self.telemetry.add_damage(d.source, d.amount)  # телеметрия: урон по группам (шаг 27 B)
@@ -1254,7 +1297,7 @@ class Game:
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
                 for m in self.monsters:
-                    if m.dead or m.flying:  # лужи бьют только по земле (шаг 30 Z)
+                    if m.dead or m.flying or m.burrowed:  # лужи бьют только по земле (шаг 30 Z; под землёй — M1)
                         continue
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
                         self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
@@ -2398,7 +2441,11 @@ class Game:
                 spawn_minion_cb=self._spawn_minion,
                 on_boss_phase2_cb=on_boss_phase2,
                 on_bomber_explode_cb=on_bomber_explode,
+                player_vx=self.player.vx,  # маркер Рыхлителя идёт по ходу игрока (шаг 30 M1)
+                player_vy=self.player.vy,
             )
+            if m.events:
+                self._drain_monster_events(m)
         separate_monsters(self.monsters)
 
         # «Ледяная аура»: замедление вокруг игрока
@@ -2449,7 +2496,7 @@ class Game:
         # Контактный урон: монстры кусаются сильнее на поздних уровнях
         dmg_scale = 1.0 + 0.22 * self.level_idx
         for m in self.monsters:
-            if m.dead:
+            if m.dead or m.spec.contact_damage <= 0.0 or m.burrowed:  # без контакта: Рыхлитель, Сборщик (шаг 30)
                 continue
             if circle_hit(self.player.x, self.player.y, self.player.radius, m.x, m.y, m.radius):
                 dx = self.player.x - m.x
@@ -2524,7 +2571,7 @@ class Game:
 
                 removed = False
                 for m in self.monsters:
-                    if m.dead or id(m) in b.hit_ids:
+                    if m.dead or id(m) in b.hit_ids or m.burrowed:  # под землёй прямой удар не проходит (M1)
                         continue
                     if not layer_ok(b, m.flying):  # слой попадания (шаг 30 Z)
                         continue

@@ -25,6 +25,7 @@ import pygame
 
 from assets import elite_aura_surface
 from weapons import WEAPON_DROP_POOL, Bullet
+import monsters_new as MN  # новые виды шага 30 (Рыхлитель, Резонатор, Веспа, Сборщик)
 
 # Обход препятствий: монстр, который упёрся в препятствие и не сдвигается, уходит вбок на UNSTICK_DETOUR_S
 UNSTICK_BLOCK_S = 0.35     # сколько секунд упираться, прежде чем обходить
@@ -118,6 +119,7 @@ MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
     "shield": (160, 170, 185),
     "toxic": (110, 214, 150),
     "buffer": (236, 160, 210),
+    "burrower": (150, 115, 85),  # шаг 30 M1: земляной оттенок
 }
 
 
@@ -241,6 +243,20 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
         xp_tier="xp_large",
         knockback_resist=0.92,
         push_force=520.0,
+    ),
+    # Шаг 30 M1. HP и радиус — из monsters_new (ТЗ); контактного урона нет: урон только приземлением.
+    "burrower": MonsterSpec(
+        mtype="burrower",
+        name="Рыхлитель",
+        hp=MN.BURROW_HP,
+        speed=sum(MN.BURROW_SPEED) / 2.0,  # средняя скорость; экземпляр берёт свою из диапазона ТЗ
+        radius=MN.BURROW_RADIUS,
+        contact_damage=0.0,  # не ТЗ: контакта нет (ТЗ M1 задаёт урон только приземлению)
+        score=50,            # не ТЗ: между танком (60) и щитоносцем (42)
+        xp_value=32,         # не ТЗ: xp_med, как у танка по ступени
+        xp_tier="xp_med",
+        knockback_resist=0.6,  # не ТЗ: тяжёлый, но не как танк (0.75)
+        push_force=120.0,
     ),
 }
 
@@ -556,6 +572,12 @@ class Monster:
         # Высота и слой (шаг 30 Z): z = 0 у всех наземных монстров — поведение и эталон не меняются
         self.flying = bool(self.spec.flying)
         self.z = FLY_Z_DEFAULT if self.flying else 0.0
+        # Новые виды (шаг 30): состояние автомата, очередь событий для main, флаги укрытия и прыжка
+        self.nstate = MN.new_state(mtype)
+        self.events: list = []        # события для main.py: ("land", x, y), ...
+        self.burrowed = False         # под землёй: прямые пули не попадают, взрывы — ×0.3 (ТЗ M1)
+        self.leaping = False          # в прыжке: обход препятствий не нужен, позиция задана дугой
+        self.player_dir: Optional[Tuple[float, float]] = None  # направление на игрока (для бур-конуса)
         # Аффикс элиты: переданный или случайный; у обычных монстров аффикса нет
         self.affix: "str | None" = None
         if self.elite:
@@ -570,6 +592,8 @@ class Monster:
         self.hp = self.max_hp
         base_speed = self.profile.speed if self.profile is not None else self.spec.speed
         self.speed = base_speed * speed_scale * elite_speed
+        if self.nstate is not None and mtype == "burrower":
+            self.speed = MN.burrower_speed(self.nstate.rng, speed_scale, elite_speed)  # ТЗ M1: 85–110 px/с
         self.radius = self.profile.radius if self.profile is not None else self.spec.radius
         self.anim_timer = random.uniform(0.0, 1.0)
         self.hit_flash = 0.0
@@ -711,9 +735,14 @@ class Monster:
         on_boss_phase2_cb: Callable[[], None] | None = None,
         on_bomber_explode_cb: Callable[["Monster"], None] | None = None,
         player_dashing: bool = False,
+        player_vx: float = 0.0,
+        player_vy: float = 0.0,
     ) -> None:
         if self.dead:
             return
+        dpx, dpy = px - self.x, py - self.y
+        dpd = math.hypot(dpx, dpy) or 1.0
+        self.player_dir = (dpx / dpd, dpy / dpd)  # направление на игрока (бур Рыхлителя, шаг 30 M1)
         # Решение шага 30 (рывок): пока игрок в рывке, дальние монстры НЕ стреляют и НЕ запускают телеграф;
         # контактный урон не гейтится (он в main, его не трогаем). Откладывается, не отменяется навсегда.
         can_fire = not player_dashing
@@ -881,6 +910,11 @@ class Monster:
                         on_bomber_explode_cb(self)
                     return
 
+        elif self.mtype == "burrower":
+            # Рыхлитель (шаг 30 M1): подземный цикл BURROW → WARN → LEAP → VULN (см. monsters_new)
+            move_x, move_y = MN.burrower_step(self, dt, px, py, nx, ny, dist, player_vx, player_vy,
+                                              arena_w, arena_h)
+
         elif self.mtype == "boss":
             p = self.profile
             # Переход во 2 фазу
@@ -978,7 +1012,7 @@ class Monster:
                 self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
 
         # Аффикс «Рывковый»: периодический рывок к игроку (кулдаун 2.6–3.8 с, рывок 0.35 с)
-        if self.elite and self.affix == "dash" and self.mtype != "boss":
+        if self.elite and self.affix == "dash" and self.mtype != "boss" and self.mtype not in MN.NEW_TYPES:
             if self.affix_dash_timer > 0.0:
                 self.affix_dash_timer -= dt
                 move_x = self.affix_dash_dir[0] * self.speed * ELITE_DASH_MULT
@@ -1024,7 +1058,7 @@ class Monster:
         self.y = max(self.radius + 8, min(arena_h - self.radius - 8, self.y))
 
         # Столкновение с препятствиями (круг-прямоугольник)
-        for rect in ([] if self.flying else obstacles):  # летающие перелетают препятствия (шаг 30 Z)
+        for rect in ([] if (self.flying or self.leaping) else obstacles):  # летающие и прыгающие — над препятствиями (шаг 30 Z, M1)
             cx = max(rect.left, min(self.x, rect.right))
             cy = max(rect.top, min(self.y, rect.bottom))
             ox = self.x - cx
@@ -1110,8 +1144,10 @@ class Monster:
             self._draw_telegraph(surf, sx, sy)
 
         # Спрайт: кадр выбирает sprite_frame (оба формата хранилища); фолбэк — цветной круг
-        frame = self.sprite_frame(monster_sprites)
-        if frame is None:
+        frame = None if self.mtype == "burrower" else self.sprite_frame(monster_sprites)
+        if self.mtype == "burrower":
+            MN.draw_burrower(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M1: холмик/силуэт рисует модуль
+        elif frame is None:
             # Фолбэк: цветной круг, если спрайт не найден — игра не падает
             pygame.draw.circle(surf, (200, 70, 80), (sx, sy), int(self.radius))
             pygame.draw.circle(surf, (90, 30, 40), (sx, sy), int(self.radius), 2)
