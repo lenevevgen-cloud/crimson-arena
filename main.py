@@ -182,6 +182,7 @@ from telemetry import GROUP_LABEL, RunTelemetry
 from sound import SoundManager, DROP_TICK_LAST_S
 from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
+    layer_ok,  # слой попадания летающих/наземных (шаг 30 Z)
     ACID_PUDDLE_DAMAGE,
     ACID_PUDDLE_MAX,
     ACID_PUDDLE_R,
@@ -1253,7 +1254,7 @@ class Game:
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
                 for m in self.monsters:
-                    if m.dead:
+                    if m.dead or m.flying:  # лужи бьют только по земле (шаг 30 Z)
                         continue
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
                         self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
@@ -2525,6 +2526,8 @@ class Game:
                 for m in self.monsters:
                     if m.dead or id(m) in b.hit_ids:
                         continue
+                    if not layer_ok(b, m.flying):  # слой попадания (шаг 30 Z)
+                        continue
                     if b.secondary and b.attack is not None and id(m) in b.attack["ids"]:
                         continue  # вторичный удар: одна цель один раз за атаку
                     if circle_hit(b.x, b.y, b.radius, m.x, m.y, m.radius):
@@ -2778,7 +2781,8 @@ class Game:
             c.draw(self.screen, cx, cy)
 
         boss_ref: Optional[Monster] = None
-        for m in self.monsters:
+        # порядок наложения по высоте: наземные ниже, летающие поверх (шаг 30 Z)
+        for m in sorted(self.monsters, key=lambda mm: (mm.z, mm.y)):
             if m.mtype == "boss":
                 boss_ref = m
             m.draw(self.screen, cx, cy, self.assets["monsters"])

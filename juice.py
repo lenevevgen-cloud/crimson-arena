@@ -241,6 +241,22 @@ def flash_sprite(radius: int, color: Tuple[int, int, int]) -> pygame.Surface:
 _VIGNETTE_CACHE: Dict[Tuple[int, int, Tuple[int, int, int]], pygame.Surface] = {}
 
 
+# Высота полёта (шаг 30 Z): z — высота тела над землёй, пиксели. Тень — эллипс на (x, y), не двигается с z.
+FLY_Z_DEFAULT = 42.0          # высота полёта по умолчанию, из ТЗ шага 30 (Веспа: z ~ 42)
+SHADOW_ALPHA = 95             # прозрачность тени летящего существа (0..255): читается на тёмном полу
+SHADOW_ASPECT = 0.55          # отношение высоты тени к ширине (эллипс, сплюснутый)
+
+
+@lru_cache(maxsize=32)
+def shadow_sprite(rx: int) -> pygame.Surface:
+    """Тень летящего: эллипс rx × rx·SHADOW_ASPECT; кэш по радиусу (шаг 30 Z)."""
+    rx = max(3, int(rx))
+    ry = max(2, int(rx * SHADOW_ASPECT))
+    surf = pygame.Surface((rx * 2 + 2, ry * 2 + 2), pygame.SRCALPHA)
+    pygame.draw.ellipse(surf, (0, 0, 0, SHADOW_ALPHA), (1, 1, rx * 2, ry * 2))
+    return surf
+
+
 # Контуры смертей прошлых забегов (шаг 29 F): пунктирный круг — ориентир места, не хитбокс
 DEATH_CONTOUR_R = 30          # радиус контура, px (≈ ширина монстра на экране)
 DEATH_CONTOUR_COLOR = (205, 80, 90)   # приглушённый красный: не путать с врагами и вспышкой урона

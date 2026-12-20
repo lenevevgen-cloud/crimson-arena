@@ -237,6 +237,8 @@ class Bullet:
     is_crit: bool = False
     # --- новые свойства ---
     homing: float = 0.0
+    hits_air: bool = True     # бьёт летающих (шаг 30 Z): обычное оружие и наведение — да, огонь по полу — нет
+    hits_ground: bool = True  # бьёт наземных (шаг 30 Z)
     ricochet_left: int = 0
     slow_factor: float = 0.0
     slow_duration: float = 0.0
@@ -302,6 +304,11 @@ class Bullet:
 # Доворот пуль предмета «Самонаводящиеся пули» (магазин, player.py) — рад/с.
 # Было 2.2 (шаг 26 до хотфикса). Нерф по замеру (tests/evo_balance.py, 8 сидов): см. PR шага 26а.
 SHOP_HOMING_TURN = 1.2
+
+
+def layer_ok(bullet: "Bullet", monster_flying: bool) -> bool:
+    """Слой попадания (шаг 30 Z): летающего бьёт hits_air, наземного — hits_ground."""
+    return bullet.hits_air if monster_flying else bullet.hits_ground
 
 
 def steer_homing(bullet: Bullet, monsters: Sequence["object"], dt: float) -> None:

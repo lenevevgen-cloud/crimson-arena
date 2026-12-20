@@ -104,6 +104,7 @@ class MonsterSpec:
     xp_tier: str
     knockback_resist: float = 0.0
     push_force: float = 120.0
+    flying: bool = False  # летает: z > 0, игнорирует препятствия, не бьют лужи и огонь по полу (шаг 30 Z)
 
 
 # Цвет частиц смерти: средний оттенок спрайта каждого типа, осветлённый, чтобы читался на полу
@@ -520,7 +521,7 @@ class Pickup:
 
 
 # Вспышка монстра при уроне: ~3 кадра при 60 FPS. Замирает вместе с миром (hit-stop).
-from juice import HIT_FLASH_CAP_S, HIT_FLASH_S  # флэш попадания 0.075 с, кап продления 0.09 с (шаг 29 A)
+from juice import FLY_Z_DEFAULT, HIT_FLASH_CAP_S, HIT_FLASH_S, shadow_sprite  # флэш 0.075 с (шаг 29 A); высота и тень (шаг 30 Z)
 
 
 class Monster:
@@ -552,6 +553,9 @@ class Monster:
         if elite is None:
             elite = mtype != "boss" and random.random() < ELITE_CHANCE
         self.elite = elite and mtype != "boss"
+        # Высота и слой (шаг 30 Z): z = 0 у всех наземных монстров — поведение и эталон не меняются
+        self.flying = bool(self.spec.flying)
+        self.z = FLY_Z_DEFAULT if self.flying else 0.0
         # Аффикс элиты: переданный или случайный; у обычных монстров аффикса нет
         self.affix: "str | None" = None
         if self.elite:
@@ -1020,7 +1024,7 @@ class Monster:
         self.y = max(self.radius + 8, min(arena_h - self.radius - 8, self.y))
 
         # Столкновение с препятствиями (круг-прямоугольник)
-        for rect in obstacles:
+        for rect in ([] if self.flying else obstacles):  # летающие перелетают препятствия (шаг 30 Z)
             cx = max(rect.left, min(self.x, rect.right))
             cy = max(rect.top, min(self.y, rect.bottom))
             ox = self.x - cx
@@ -1074,6 +1078,11 @@ class Monster:
     def draw(self, surf: pygame.Surface, cam_x: float, cam_y: float, monster_sprites: Dict[str, List[pygame.Surface]]) -> None:
         sx = int(self.x - cam_x)
         sy = int(self.y - cam_y)
+        if self.z > 0.5:
+            # тень на земле под существом; тело поднимается на z (шаг 30 Z)
+            shadow = shadow_sprite(max(4, int(self.radius * 1.1)))
+            surf.blit(shadow, (sx - shadow.get_width() // 2, sy - shadow.get_height() // 2))
+            sy -= int(self.z)
 
         # Аура элиты — цвет аффикса, пульсирует; поверхность берётся из кэша
         if self.elite:
