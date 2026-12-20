@@ -8,6 +8,7 @@
 
 Запуск: python tests/test_clear_release.py
 """
+import functools
 import math
 import os
 import sys
@@ -30,9 +31,21 @@ REMAINDERS = (0.05, 0.5, 3.0, 12.0, 25.0, 34.9)
 LIMIT = L.CLEAR_RELEASE_MAX + DT + 1e-9
 
 
-# Догоняющие волны (levels.CATCH_UP_SPEED) проверяются в tests/test_catchup.py. Здесь они выключены,
-# иначе волны выходят быстрее и цикл «зачистка на каждой таймерной волне» не успевает измерить выпуск.
-L.CATCH_UP_SPEED = 1.0
+def _catch_up_off(fn):
+    """Догоняющие волны (levels.CATCH_UP_SPEED) выключены на время теста и возвращаются после него.
+
+    Проверяются в tests/test_catchup.py. Раньше значение ставилось на уровне модуля и утекало в другие
+    тесты процесса (pytest собирает все файлы в одном процессе); теперь протечки нет (tests/test_isolation.py).
+    """
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        old = L.CATCH_UP_SPEED
+        L.CATCH_UP_SPEED = 1.0  # иначе волны выходят быстрее и цикл «зачистка на каждой таймерной волне» не успевает измерить выпуск
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            L.CATCH_UP_SPEED = old
+    return wrapper
 
 
 def _level_clear_time(level_idx: int, remainder: float) -> list:
@@ -71,6 +84,7 @@ def _level_clear_time(level_idx: int, remainder: float) -> list:
     return times
 
 
+@_catch_up_off
 def test_level_runtime_any_remainder() -> None:
     worst = 0.0
     for lvl in range(len(L.LEVELS)):
@@ -112,6 +126,7 @@ def _kill(g: M.Game, m: Monster) -> None:
     g._on_monster_killed(m)
 
 
+@_catch_up_off
 def test_game_any_remainder() -> None:
     for rem in REMAINDERS:
         g = _game(0)
@@ -129,6 +144,7 @@ def test_game_any_remainder() -> None:
         assert t <= LIMIT, f"Game, остаток {rem} с: выпуск через {t:.2f} с игрового времени"
 
 
+@_catch_up_off
 def test_stuck_monster_behind_pillar_does_not_block_clear() -> None:
     """Монстр застрял за препятствием на линии к игроку. Монстр НЕ убивается автоматически.
 
@@ -168,6 +184,7 @@ def test_stuck_monster_behind_pillar_does_not_block_clear() -> None:
     assert gap <= LIMIT, f"выпуск через {gap:.2f} с после гибели застрявшего монстра"
 
 
+@_catch_up_off
 def main() -> int:
     pygame.init()
     pygame.display.set_mode((1280, 720))

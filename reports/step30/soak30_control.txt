@@ -1,0 +1,76 @@
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:228: UserWarning: 'fc-list' is missing, system fonts cannot be loaded on your platform
+  warnings.warn(
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:500: UserWarning: The system font 'arial' couldn't be found. Verify your font name input. Using the default font instead.
+  warnings.warn(
+t=5s upd=0.13 drw=1.48 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=10s upd=0.17 drw=1.60 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=15s upd=0.17 drw=1.67 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=20s upd=0.16 drw=1.67 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=25s upd=0.17 drw=1.70 mons=9 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=30s upd=0.18 drw=1.73 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=35s upd=0.18 drw=1.72 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=40s upd=0.18 drw=1.72 mons=4 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=45s upd=0.19 drw=1.78 mons=9 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=50s upd=0.20 drw=1.84 mons=13 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=55s upd=0.22 drw=1.90 mons=10 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=60s upd=0.22 drw=1.91 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=65s upd=0.22 drw=1.93 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=70s upd=0.23 drw=1.96 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=75s upd=0.22 drw=1.98 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=80s upd=0.22 drw=1.98 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=85s upd=0.21 drw=1.98 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=90s upd=0.20 drw=1.95 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=95s upd=0.19 drw=1.90 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=100s upd=0.18 drw=1.87 mons=12 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=105s upd=0.18 drw=1.89 mons=11 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=110s upd=0.19 drw=1.93 mons=11 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=115s upd=0.19 drw=1.95 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=120s upd=0.20 drw=1.96 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=125s upd=0.20 drw=1.96 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=130s upd=0.21 drw=1.99 mons=4 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=135s upd=0.22 drw=2.04 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=140s upd=0.22 drw=2.10 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=145s upd=0.23 drw=2.13 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=150s upd=0.22 drw=2.12 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=155s upd=0.22 drw=2.10 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=160s upd=0.21 drw=2.08 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=165s upd=0.21 drw=2.07 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=170s upd=0.21 drw=2.07 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=175s upd=0.21 drw=2.08 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=180s upd=0.22 drw=2.10 mons=4 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=185s upd=0.22 drw=2.09 mons=4 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=190s upd=0.21 drw=2.06 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=195s upd=0.21 drw=2.02 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=200s upd=0.21 drw=2.02 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=205s upd=0.20 drw=1.97 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=210s upd=0.19 drw=1.94 mons=8 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=215s upd=0.19 drw=1.91 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=220s upd=0.19 drw=1.86 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=225s upd=0.18 drw=1.81 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=230s upd=0.17 drw=1.74 mons=8 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=235s upd=0.17 drw=1.71 mons=14 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=240s upd=0.18 drw=1.73 mons=10 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=245s upd=0.19 drw=1.74 mons=8 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=250s upd=0.19 drw=1.74 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=255s upd=0.20 drw=1.74 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=260s upd=0.20 drw=1.75 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=265s upd=0.20 drw=1.73 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=270s upd=0.20 drw=1.76 mons=11 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=275s upd=0.22 drw=1.82 mons=11 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=280s upd=0.23 drw=1.88 mons=10 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=285s upd=0.23 drw=1.92 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=290s upd=0.22 drw=1.93 mons=8 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=295s upd=0.22 drw=1.97 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+кадров 18000; средний кадр 2.13 мс; p99 3.40 мс; max 19.00 мс
+ошибок 0; клики-сбросы 1; выборов улучшений 12
+рывков принято 200, отказано 0
+горящих участков одновременно max 6; дуги разряда (новые) 40; прыжковые участки на кадрах 4589
+эволюция потеряна 0 раз, оружие переоткрыто 0, переключено обратно 0
+ПРОГОН: забегов 2 суммарно убийств 151 урон по группам {'weapon': 22043.9, 'evolution': 1062.2, 'consumable': 0.0, 'other': 2242.5}
+ПРОГОН: время ношения {'missile': 150.0, 'plasma': 150.0} стрельбы {'missile': 150.0, 'plasma': 150.0}
+ИТОГИ run_time 112.4 kills 61 dmg {'weapon': 8754.7, 'evolution': 394.4, 'consumable': 0.0, 'other': 972.3}
+носил {'missile': 55.4, 'plasma': 57.0} стрелял {'missile': 55.4, 'plasma': 57.0} death {'killer': 'zombie', 'source': 'контакт', 'weapon': 'plasma', 'level': 6, 'time': 112.4, 'x': 1158.1, 'y': 959.9}
+dup 1 12 2 replace 0 pick 1
+СНИМОК: самый длинный забег 187.6 с, убийств 90
+снимок итогов: /home/user/s25/results_soak27.png

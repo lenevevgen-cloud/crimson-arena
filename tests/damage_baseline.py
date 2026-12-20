@@ -24,7 +24,6 @@ import pygame  # noqa: E402
 
 import main as M  # noqa: E402
 import juice as _juice  # noqa: E402
-_juice.VISUAL_JUICE = False  # visual juice off: hitstop выключен, time_scale = 1.0 в харнессе и эталоне (шаг 29 A)
 from monsters import BOSS_PROFILES, MONSTER_SPECS, Monster  # noqa: E402
 from weapons import WEAPONS, make_bullet  # noqa: E402
 
@@ -226,6 +225,17 @@ def _orbital() -> dict:
 
 
 def collect() -> dict:
+    """Эталон сценариев. Visual juice выключен на время сбора (hitstop off, time_scale = 1.0 в харнессе и эталоне,
+    шаг 29 A) и возвращается после него: раньше флаг ставился при импорте и утекал в другие тесты процесса."""
+    old = _juice.VISUAL_JUICE
+    _juice.VISUAL_JUICE = False
+    try:
+        return _collect_scenarios()
+    finally:
+        _juice.VISUAL_JUICE = old
+
+
+def _collect_scenarios() -> dict:
     out = {}
     for mtype in REGULAR:
         out[f"ttk.{mtype}"] = _ttk(mtype)

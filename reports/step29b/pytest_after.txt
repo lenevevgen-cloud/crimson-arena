@@ -1,0 +1,39 @@
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 59%]
+........................................................................ [ 78%]
+........................................................................ [ 98%]
+......                                                                   [100%]
+=============================== warnings summary ===============================
+tests/test_juice.py::test_blood_stamps_into_floor_not_a_decal_list
+  /home/user/crimson-arena/tests/test_juice.py:170: DeprecationWarning: pygame.image.tostring deprecated since 2.3.0
+    before = pygame.image.tostring(g.floor_surf.subsurface(pygame.Rect(300, 200, 200, 200)), "RGB")
+
+tests/test_juice.py::test_blood_stamps_into_floor_not_a_decal_list
+  /home/user/crimson-arena/tests/test_juice.py:173: DeprecationWarning: pygame.image.tostring deprecated since 2.3.0
+    after = pygame.image.tostring(g.floor_surf.subsurface(pygame.Rect(300, 200, 200, 200)), "RGB")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 20 durations =============================
+5.99s call     tests/test_clear_release.py::test_game_any_remainder
+2.33s call     tests/test_acid_weapon.py::test_puddle_where_bullet_ends
+1.74s call     tests/test_clear_release.py::test_stuck_monster_behind_pillar_does_not_block_clear
+0.40s call     tests/test_build_cache.py::test_cached_assets_match_fresh_generation
+0.29s call     tests/test_build_cache.py::test_sfx_managers_independent_and_match_fresh
+0.29s call     tests/test_clear_release.py::test_level_runtime_any_remainder
+0.16s call     tests/test_shop_cache.py::test_cached_matches_direct_and_invalidates
+0.15s call     tests/test_inventory.py::test_full_slots_keep_drop_on_floor_with_timer
+0.11s call     tests/test_finale_music.py::test_finales_quieter_than_shot
+0.11s call     tests/test_finale_music.py::test_build_is_fast
+0.10s call     tests/test_finale_music.py::test_themes_length_and_tail
+0.10s call     tests/test_damage_point.py::test_all_damage_goes_through_point
+0.08s call     tests/test_banish.py::test_r_tab_x_do_not_conflict
+0.07s call     tests/test_shop_cache.py::test_upgrade_screen_frames_under_limit
+0.07s call     tests/test_codex_progress.py::test_codex_draw_time
+0.07s call     tests/test_presentation.py::test_banner_and_flag_once_per_progress
+0.07s call     tests/test_banish.py::test_x_banishes_hovered_without_spending_level
+0.06s call     tests/test_codex_shell.py::test_esc_from_every_tab
+0.06s call     tests/test_regression.py::test_eleven_states_draw
+0.06s call     tests/test_menu_fx.py::test_menu_fx_does_not_touch_global_random
+366 passed, 2 warnings in 15.85s
+PYTEST_EXIT=0

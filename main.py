@@ -18,6 +18,7 @@ import logging
 import math
 import random
 import sys
+from dataclasses import replace
 from typing import Dict, List, Optional, Tuple, Union
 
 import pygame
@@ -132,8 +133,11 @@ from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, MenuFire  # живое мен
 LEVEL_FADE_S = 0.16
 LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка вверх/вниз — на 5 карточек (как LEVEL_GRID_COLS в hud)
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
+import monsters_new as MN  # шаг 30: константы Рыхлителя (приземление, маркер, 30% от взрывов)
 from monsters import (
+    BOSS_PROFILES,  # шаг 30, часть 3: прогрев оттенка спрайта босса при загрузке уровня
     MONSTER_SPECS,  # имена монстров для подсказки итогов (шаг 29 D)
+    prewarm_boss_hue,
     CORPSE_CAP,
     Corpse,
     ELITE_AFFIX_COLORS,
@@ -149,6 +153,7 @@ from monsters import (
     separate_monsters,
     update_buffers,
 )
+from monsters_new import update_collectors, update_resonators  # M2: импульсы Резонатора; M4: канал Сборщика
 from shop import (
     GRENADE_BELT_RADIUS,
     SHOP_POOL,
@@ -160,10 +165,12 @@ from shop import (
 )
 import leaderboard
 import music
+from ru_plural import ammo_word, coins_word  # склонения подбора (шаг 30, часть 2, п.6)
 import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
-    VIGNETTE_COLOR, Ambient, Hitstop, bake_floor, death_contour_sprite, decal_sprite, vignette_alpha, vignette_sprite,
+    VIGNETTE_COLOR, Ambient, Hitstop, Vignette, bake_floor, blit_flash_band, death_contour_sprite, decal_sprite,
+    vignette_flash_band, vignette_sprite,
 )
 import player as player_module
 from player import (
@@ -294,6 +301,7 @@ STATE_UPGRADE = "UPGRADE"
 
 REROLLS_PER_RUN = 1   # клавиша R на экране улучшений: один переброс за забег
 SYNERGY_BANNER_S = 2.0  # баннер «СИНЕРГИЯ: …» в HUD, не мешает игре
+MONSTER_BANNER_S = 2.6  # баннер презентации нового вида (шаг 30 V): имя вида и строка «опасен»
 UPGRADE_CHOICES = 3
 STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
 STATE_GAME_OVER = "GAME_OVER"
@@ -378,6 +386,9 @@ def floor_variant_index(gx: int, gy: int, level_number: int) -> int:
     return FLOOR_CLEAN_VARIANTS + (h >> 8) % (FLOOR_VARIANTS - FLOOR_CLEAN_VARIANTS)
 
 
+WINDOW_TITLE = "Crimson Arena — шутер на выживание"  # заголовок окна ОС (шаг 30, часть 3, п.7)
+
+
 class Game:
     """Главный класс игры, связывающий все модули."""
 
@@ -385,7 +396,7 @@ class Game:
         # Формат микшера задаём ДО инициализации: музыка и SFX используют один буфер
         music.pre_init()  # ДО pygame.init(): 44100 Гц под саундтрек
         pygame.init()
-        pygame.display.set_caption("Crimson Arena — Top-Down Shooter")
+        pygame.display.set_caption(WINDOW_TITLE)
         self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
         self.fullscreen = False  # Alt+Enter переключает режим
         self.clock = pygame.time.Clock()
@@ -431,6 +442,7 @@ class Game:
         self.floor_surf: Optional[pygame.Surface] = None  # пререндер пола текущего уровня (шаг 29 A)
         self.ambient: Optional[Ambient] = None            # фоновые объекты биома: 20–30 штук (шаг 29 A, п.5)
         self.vignette_t = 0.0                             # таймер пульсации красной виньетки (шаг 29 A, п.6)
+        self.vignette = Vignette()                        # плавное угасание на 30% HP и вспышка урона (шаг 30, часть 3, п.6)
         self.diff_idx = 0          # сложность текущего забега (индекс в DIFFICULTIES)
         self.run_level = 0         # уровень, с которого начат текущий забег
         self.run_diff = 0
@@ -462,6 +474,7 @@ class Game:
         self.upgrade_choices: List[object] = []  # UpgradeDef или EvolutionDef (карточка эволюции)
         self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
         self.synergy_banner: Optional[Dict[str, object]] = None
+        self.monster_banner: Optional[Dict[str, object]] = None  # презентация вида (шаг 30 V)
         self.cam_x = 0.0
         self.cam_y = 0.0
         self.floor_map: List[List[int]] = []
@@ -524,6 +537,7 @@ class Game:
         self.tree_bonuses = skilltree.compute_bonuses(self.save)
         self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
         self.synergy_banner: Optional[Dict[str, object]] = None  # баннер синергии; новый забег без него
+        self.monster_banner = None  # презентация вида; новый забег без неё
         start = LEVELS[self.run_level]
         self.run_class = self._usable_class(self.run_class)  # закрытый класс не берётся в забег
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
@@ -557,6 +571,9 @@ class Game:
         assert self.player is not None
         self.level_idx = idx
         self.level_rt = LevelRuntime(idx)
+        boss_profile = BOSS_PROFILES.get(self.level_rt.level_def.level_num)
+        if boss_profile is not None:
+            prewarm_boss_hue(self.assets["monsters"], boss_profile.hue)  # кадры босса до боя (шаг 30, часть 3, п.2)
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
         # Заряды рывка: базовые (с «Двойным рывком» из магазина) + бонус дерева
@@ -649,8 +666,73 @@ class Game:
         self._apply_difficulty(minion)
         self.monsters.append(minion)
 
+    def _drain_monster_events(self, m: Monster) -> None:
+        """События новых видов (шаг 30): монстр пишет их в m.events, здесь — побочные эффекты."""
+        for ev in m.events:
+            if ev[0] == "land":
+                self._burrow_land(m, float(ev[1]), float(ev[2]))
+            elif ev[0] == "dive_hit":
+                self._wasp_hit(m)
+            elif ev[0] == "squeal":
+                self.sound.play("wasp_squeal")  # визг телеграфа веспы (шаг 30 M3)
+        m.events.clear()
+
+    def _wasp_hit(self, m: Monster) -> None:
+        """Попадание пикирования Веспы (ТЗ M3): контактный урон зомби × 1.2, одиночный, толчок от веспы."""
+        if self.player is None:
+            return
+        self.particles.spawn_death_burst(m.x, m.y, burst_color(m.mtype))
+        self.particles.add_shake(8.0, 0.2)
+        dx, dy = self.player.x - m.x, self.player.y - m.y
+        dd = math.hypot(dx, dy) or 1.0
+        push = m.spec.push_force
+        dmg_scale = 1.0 + 0.22 * self.level_idx  # та же шкала, что у контакта
+        self._hit_player(
+            Damage(
+                MN.WASP_ZOMBIE_CONTACT * MN.WASP_HIT_MULT * dmg_scale * m.dmg_mult(),
+                owner=OWNER_MONSTER, source=SOURCE_CONTACT,
+                kx=(dx / dd) * push, ky=(dy / dd) * push,
+            ),
+            shake=(8.0, 0.2),
+            attacker=m.mtype,
+        )
+
+    def _burrow_land(self, m: Monster, x: float, y: float) -> None:
+        """Приземление Рыхлителя (ТЗ M1): урон игроку по площади радиусом 70 px.
+
+        Центр маркера не ближе 70 px к игроку, поэтому стоящий на месте игрок попадает краем круга,
+        а тот, кто сделал шаг по ходу маркера, уходит. Урон = контактный урон танка × 0.8 (×
+        множитель уровня и баффа, как у контакта).
+        """
+        if self.player is None:
+            return
+        self.particles.spawn_death_burst(x, y, burst_color(m.mtype))
+        self.particles.add_shake(6.0, 0.2)
+        self.sound.play("hit")
+        d = math.hypot(self.player.x - x, self.player.y - y)
+        if d > MN.BURROW_BLAST_R + self.player.radius:
+            return
+        dx, dy = self.player.x - x, self.player.y - y
+        dd = d or 1.0
+        push = MONSTER_SPECS["tank"].push_force  # толчок как у танка (тот же «вид» удара)
+        dmg_scale = 1.0 + 0.22 * self.level_idx    # та же шкала, что у контакта (см. цикл контактного урона)
+        self._hit_player(
+            Damage(
+                MN.BURROW_TANK_CONTACT * MN.BURROW_LAND_MULT * dmg_scale * m.dmg_mult(),
+                owner=OWNER_MONSTER, source=SOURCE_EXPLOSION, kind=KIND_BLAST,
+                kx=(dx / dd) * push, ky=(dy / dd) * push,
+            ),
+            shake=(10.0, 0.25),
+            attacker=m.mtype,
+        )
+
     def _hit_monster(self, m: Monster, dmg: Damage, fx: HitFx = HitFx()) -> bool:
         """Единая точка урона по монстру (шаг 24 B). Возвращает True, если монстр погиб."""
+        if m.burrowed:
+            # Рыхлитель под землёй (шаг 30 M1): обычный урон не попадает, взрыв (KIND_BLAST) — ×0.3
+            if dmg.kind != KIND_BLAST:
+                return False
+            dmg = replace(dmg, amount=dmg.amount * MN.BURROW_BLAST_MULT)
         d = dmg.effective(m.mtype == "boss")
         if d.owner != OWNER_MONSTER:
             self.telemetry.add_damage(d.source, d.amount)  # телеметрия: урон по группам (шаг 27 B)
@@ -1113,6 +1195,7 @@ class Game:
         if self.player.take_damage(dmg.amount, dmg.kx, dmg.ky):
             self._last_hit = (attacker, dmg.source)
             self._hit_log.append((self.telemetry.run_time, float(dmg.amount)))  # окно урона за 5 с для музыки (шаг 29 E)
+            self.vignette.on_damage(float(dmg.amount))  # вспышка по краям при получении урона (шаг 30, часть 3, п.6)
             self.sound.play("player_hurt")
             self.particles.add_shake(shake[0], shake[1])
             return True
@@ -1254,7 +1337,7 @@ class Game:
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
                 for m in self.monsters:
-                    if m.dead or m.flying:  # лужи бьют только по земле (шаг 30 Z)
+                    if m.dead or m.airborne or m.burrowed:  # лужи бьют только по земле (шаг 30 Z; под землёй — M1; летящая веспа — M3)
                         continue
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
                         self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
@@ -1377,6 +1460,7 @@ class Game:
             self.save.register_boss_kill(self.level_idx)  # открывает Берсерка на уровне 7 (шаг 22 D)
         # бестиарий (D): накопитель «встречен» — тип или босс уровня пишутся при первом убийстве
         self.save.record_monster_killed(bestiary.kill_key(m.mtype, self.level_rt.level_def.level_num))
+        self.save.count_kill(bestiary.kill_key(m.mtype, self.level_rt.level_def.level_num))  # счётчик убийств (шаг 30 K)
         self.telemetry.add_kill(m.mtype)  # телеметрия: убийства по типам (шаг 27 B)
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
@@ -1441,6 +1525,17 @@ class Game:
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
 
+    def _drop_carried_items(self) -> None:
+        """Погибший Сборщик роняет украденное на пол с таймером 20 с (шаг 30 M4).
+
+        Вызывается при уборке мёртвых в основном цикле, чтобы покрыть любой путь смерти (взрыв, эволюции),
+        а не только _on_monster_killed.
+        """
+        for m in self.monsters:
+            if m.dead and m.nstate is not None and m.nstate.carry is not None:
+                self.pickups.append(Pickup(x=m.x, y=m.y, kind=m.nstate.carry, radius=16.0, ttl=WEAPON_FLOOR_TTL))
+                m.nstate.carry = None
+
     def _take_weapon_pickup(self, p: Pickup) -> Optional[str]:
         """Подбор оружия (шаг 27 E). Возвращает звук события (шаг 28 D): «equip» — в пустой слот,
         «dup» — дубликат конвертирован, «coin» — берсерк, «gone» — закрытое пропало (молча);
@@ -1454,7 +1549,7 @@ class Game:
         if self.player.char_class == "berserker":
             value = BERSERK_WEAPON_COIN_MULT * WEAPON_DROP_PRICE.get(wid, 0)
             self.player.coins += value
-            self.particles.spawn_damage_text(self.player.x, self.player.y, f"Берсерк: +{value} монет", color=(255, 210, 80))
+            self.particles.spawn_damage_text(self.player.x, self.player.y, f"Берсерк: +{value} {coins_word(value)}", color=(255, 210, 80))
             return "coin"
         name = WEAPONS[wid].name
         if wid in self.player.owned_weapons:
@@ -1463,7 +1558,7 @@ class Game:
             self.telemetry.dup_ammo += ammo
             self.telemetry.dup_coins += coins
             self.particles.spawn_damage_text(
-                self.player.x, self.player.y, f"+{ammo} снарядов, +{coins} монет", color=(255, 220, 110)
+                self.player.x, self.player.y, f"+{ammo} {ammo_word(ammo)}, +{coins} {coins_word(coins)}", color=(255, 220, 110)
             )
             return "dup"
         if self.player.acquire_weapon(wid):
@@ -1742,7 +1837,7 @@ class Game:
         if self.state in (STATE_PLAYING, STATE_PAUSED, STATE_UPGRADE, STATE_LEVEL_CLEAR) and self.player is not None:
             self.player.coins += CHEAT_COINS
             self.particles.spawn_damage_text(
-                self.player.x, self.player.y - 40, f"+{CHEAT_COINS} монет (чит)", color=(255, 210, 80)
+                self.player.x, self.player.y - 40, f"+{CHEAT_COINS} {coins_word(CHEAT_COINS)} (чит)", color=(255, 210, 80)
             )
 
     def _finish_run(self, victory: bool, reached_level: int) -> None:
@@ -1752,6 +1847,7 @@ class Game:
             attacker, source = self._last_hit
             self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level,
                                      x=self.player.x, y=self.player.y)  # шаг 27 A; место — для контуров (шаг 29 F)
+            self.save.add_death_by(attacker)  # смерти от вида для карточки бестиария (шаг 30 K)
         self.results_run = self.telemetry.to_dict()  # снимок для экрана итогов (шаг 27 C)
         self.save.set_last_run(self.results_run)  # телеметрия забега — в progress.json (шаг 27 A)
         self.contours_on = False  # первая смерть забега: контуры прошлых забегов гаснут (шаг 29 F)
@@ -1869,7 +1965,12 @@ class Game:
         self._set_volume_row(row, (x - track.x) / track.w)
 
     def _abandon_run(self) -> None:
-        """Сбрасывает забег: уровень и монеты пропадают. В прогресс и рекорды ничего не пишется."""
+        """Сбрасывает забег: уровень и монеты пропадают. В рекорды и результаты ничего не пишется.
+
+        Накопители бестиария (убийства по видам, шаг 30 K) сохраняются сразу: без этого они терялись
+        при выходе в меню из боя (правка шага 30, часть 2). Счёт, монеты и уровень не сохраняются.
+        """
+        self.save.save()
         self.player = None
         self.level_rt = None
         self.combo.reset()
@@ -1994,13 +2095,23 @@ class Game:
         self.music.set_ducked(False)
         self.music.set_state("menu")
 
+    def _save_on_quit(self) -> bool:
+        """Сохраняет прогресс при выходе, если он изменился с последней записи (шаг 30, часть 3, п.3).
+        Несохранённые счётчики бестиария записываются; после _finish_run и выхода в меню второй записи нет."""
+        return self.save.save_if_changed()
+
+    def _on_quit(self) -> None:
+        """Штатный выход (закрыть окно): сохранение до выхода, затем музыка и pygame."""
+        self._save_on_quit()
+        self.music.stop_all()
+        pygame.quit()
+        sys.exit(0)
+
     def handle_events(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
-                self.music.stop_all()
-                pygame.quit()
-                sys.exit(0)
+                self._on_quit()
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_RETURN and ev.mod & pygame.KMOD_ALT:
                 self.toggle_fullscreen()  # Alt+Enter: в любом состоянии, дальше не передаём
                 continue
@@ -2269,7 +2380,7 @@ class Game:
                 elif p.kind == "coin":
                     self.player.coins += p.value
                     self.sound.play_fx("coin")  # один звук монеты (раньше играли и pickup, и coin)
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} {coins_word(p.value)}", color=(255, 210, 80))
                 else:
                     self.sound.play_fx("pickup")
                     self.player.gain_xp(p.xp_amount)
@@ -2286,9 +2397,14 @@ class Game:
         if self.ambient is not None:
             self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
         self.vignette_t += dt  # время пульсации виньетки при низком HP (шаг 29 A, п.6)
+        self.vignette.update(dt, self.player.hp / max(1, self.player.max_hp) if self.player is not None else 1.0)
         self._update_music_intensity()  # вход адаптивной музыки: враги, урон за 5 с, босс, HP (шаг 29 E)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
+        if self.monster_banner is not None:
+            self.monster_banner["t"] = float(self.monster_banner["t"]) - dt
+            if float(self.monster_banner["t"]) <= 0.0:
+                self.monster_banner = None
         if self.synergy_banner is not None:
             self.synergy_banner["t"] = float(self.synergy_banner["t"]) - dt
             if float(self.synergy_banner["t"]) <= 0.0:
@@ -2359,6 +2475,8 @@ class Game:
         )
         for new_m in self.monsters[n_before:]:
             self._apply_difficulty(new_m)
+            if new_m.mtype in bestiary.NEW_TYPES:
+                self.save.mark_seen(new_m.mtype)  # бестиарий (шаг 30 K): вид «встречен» при появлении в бою
         if boss_spawned:
             self.sound.play("boss_roar")
             self.particles.add_shake(10.0, 0.45)
@@ -2369,6 +2487,12 @@ class Game:
         if rel > self._last_released:
             self._last_released = rel
             if not self.level_rt.level_def.waves[rel - 1].has_boss:
+                self.sound.play("wave_start")
+            present = self.level_rt.level_def.waves[rel - 1].present
+            if present and not self.save.is_presented(present):
+                # Презентация вида: баннер и отметка в прогрессе — один раз (шаг 30 V); волна спавнит одну фигуру
+                self.save.mark_presented(present)
+                self.monster_banner = {"mtype": present, "t": MONSTER_BANNER_S}
                 self.sound.play("wave_start")
 
         # --- Динамическая музыка: напряжённый слой на волнах с танками/боссом ---
@@ -2385,6 +2509,8 @@ class Game:
             self.particles.spawn_damage_text(self.player.x, self.player.y - 30, "ФАЗА II: ЯРОСТЬ", color=(255, 120, 60))
 
         update_buffers(self.monsters, dt * time_scale)
+        update_resonators(self.monsters, dt * time_scale)  # импульсы Резонатора (шаг 30 M2)
+        update_collectors(self.monsters, self.pickups, dt * time_scale)  # канал и кража Сборщика (шаг 30 M4)
         for m in self.monsters:
             m.update(
                 dt=dt * time_scale,
@@ -2398,7 +2524,11 @@ class Game:
                 spawn_minion_cb=self._spawn_minion,
                 on_boss_phase2_cb=on_boss_phase2,
                 on_bomber_explode_cb=on_bomber_explode,
+                player_vx=self.player.vx,  # маркер Рыхлителя идёт по ходу игрока (шаг 30 M1)
+                player_vy=self.player.vy,
             )
+            if m.events:
+                self._drain_monster_events(m)
         separate_monsters(self.monsters)
 
         # «Ледяная аура»: замедление вокруг игрока
@@ -2449,7 +2579,7 @@ class Game:
         # Контактный урон: монстры кусаются сильнее на поздних уровнях
         dmg_scale = 1.0 + 0.22 * self.level_idx
         for m in self.monsters:
-            if m.dead:
+            if m.dead or m.spec.contact_damage <= 0.0 or m.burrowed:  # без контакта: Рыхлитель, Сборщик (шаг 30)
                 continue
             if circle_hit(self.player.x, self.player.y, self.player.radius, m.x, m.y, m.radius):
                 dx = self.player.x - m.x
@@ -2524,9 +2654,9 @@ class Game:
 
                 removed = False
                 for m in self.monsters:
-                    if m.dead or id(m) in b.hit_ids:
+                    if m.dead or id(m) in b.hit_ids or m.burrowed:  # под землёй прямой удар не проходит (M1)
                         continue
-                    if not layer_ok(b, m.flying):  # слой попадания (шаг 30 Z)
+                    if not layer_ok(b, m.airborne):  # слой попадания (шаг 30 Z; оглушённая на земле веспа — наземная, M3)
                         continue
                     if b.secondary and b.attack is not None and id(m) in b.attack["ids"]:
                         continue  # вторичный удар: одна цель один раз за атаку
@@ -2626,6 +2756,7 @@ class Game:
         dead_now = [m for m in self.monsters if m.dead]
         if dead_now:
             self._spawn_corpses(dead_now)
+        self._drop_carried_items()
         self.monsters = [m for m in self.monsters if not m.dead]
         if self.corpses:
             self.corpses = [c for c in self.corpses if c.update(dt)]
@@ -2656,7 +2787,7 @@ class Game:
                 self.particles.spawn_damage_text(self.player.x, self.player.y - 20, f"+{absorbed} XP", color=(120, 220, 255))
             if collected_coins > 0:
                 self.player.coins += collected_coins
-                self.particles.spawn_damage_text(self.player.x, self.player.y - 40, f"+{collected_coins} монет", color=(255, 210, 80))
+                self.particles.spawn_damage_text(self.player.x, self.player.y - 40, f"+{collected_coins} {coins_word(collected_coins)}", color=(255, 210, 80))
 
         if self.player.pending_level_ups > 0:
             self.upgrade_choices = self._build_choices()
@@ -2822,11 +2953,13 @@ class Game:
 
         # виньетка при HP < 30% — мировой слой, HUD рисуется поверх без неё (шаг 29 A, п.6)
         if self.player is not None:
-            v_alpha = vignette_alpha(self.player.hp / max(1, self.player.max_hp), self.vignette_t)
-            if v_alpha > 0:
+            low_a, flash_a = self.vignette.parts(self.vignette_t, self.player.hp / max(1, self.player.max_hp))
+            if low_a > 0 and low_a >= flash_a:  # низкий HP: полный спрайт, как раньше
                 vig = vignette_sprite(SCREEN_W, SCREEN_H, VIGNETTE_COLOR)
-                vig.set_alpha(v_alpha)
+                vig.set_alpha(low_a)
                 self.screen.blit(vig, (0, 0))
+            elif flash_a > 0:  # вспышка урона: только полоса у краёв (p99, шаг 30 часть 3)
+                blit_flash_band(self.screen, vignette_flash_band(SCREEN_W, SCREEN_H, VIGNETTE_COLOR), flash_a)
 
         self.hud.draw_hud(
             self.screen,
@@ -2844,6 +2977,12 @@ class Game:
             weapon_open=self.save.weapon_open,
         )
 
+        if self.monster_banner is not None and self.state == STATE_PLAYING:
+            mb = str(self.monster_banner["mtype"])
+            self.hud.draw_monster_banner(
+                self.screen, MONSTER_SPECS[mb].name.upper(), bestiary.DANGER_TEXT.get(mb, ""),
+                float(self.monster_banner["t"]),
+            )
         if self.synergy_banner is not None and self.state == STATE_PLAYING:
             self.hud.draw_synergy_banner(
                 self.screen, str(self.synergy_banner["name"]), str(self.synergy_banner["effect"]),

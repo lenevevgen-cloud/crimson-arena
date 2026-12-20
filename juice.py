@@ -296,6 +296,49 @@ def vignette_sprite(w: int, h: int, color: Tuple[int, int, int]) -> pygame.Surfa
     return surf
 
 
+VIGNETTE_FADE_S = 0.3         # плавное появление/угасание виньетки на границе 30% HP, с (шаг 30, часть 3, п.6)
+VIGNETTE_FLASH_S = 0.12       # вспышка по краям при получении урона, с: 0,1–0,15 (шаг 30, часть 3, п.6)
+VIGNETTE_FLASH_ALPHA = 170    # пик вспышки урона (0..255); гаснет линейно за VIGNETTE_FLASH_S
+
+
+FLASH_BAND_FRAC = 0.12  # толщина полосы вспышки: доля меньшей стороны экрана (шаг 30, часть 3, п.6, p99)
+_FLASH_BAND_CACHE: Dict[Tuple[int, int, Tuple[int, int, int]], Tuple[pygame.Surface, int]] = {}
+
+
+def vignette_flash_band(w: int, h: int, color: Tuple[int, int, int]) -> Tuple[pygame.Surface, int]:
+    """Спрайт вспышки урона: кольцо только у краёв, толщиной FLASH_BAND_FRAC от меньшей стороны, кешируется.
+
+    Полный спрайт виньетки (vignette_sprite) блитится на весь экран; вспышка видна на ~16% кадров боя, и её полный
+    blit сдвигал p99 (~0,7 мс на кадр). Полоса блитится четырьмя прямоугольниками: ~1/3 площади экрана."""
+    key = (w, h, color)
+    hit = _FLASH_BAND_CACHE.get(key)
+    if hit is not None:
+        return hit
+    band = max(8, int(min(w, h) * FLASH_BAND_FRAC))
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    steps = 12
+    ring = max(1, band // steps)
+    for i in range(steps):
+        k = i / steps
+        inset = int(band * k)
+        alpha = int(255 * (1.0 - k) ** 2.2)
+        pygame.draw.rect(surf, (*color, alpha), (inset, inset, w - 2 * inset, h - 2 * inset), ring)
+    res = (surf, band)
+    _FLASH_BAND_CACHE[key] = res
+    return res
+
+
+def blit_flash_band(dst: pygame.Surface, band: Tuple[pygame.Surface, int], alpha: int) -> None:
+    """Четыре полосы по краям (без центра): площадь блита — ~1/3 экрана, новых поверхностей нет."""
+    surf, t = band
+    w, h = surf.get_size()
+    surf.set_alpha(alpha)
+    dst.blit(surf, (0, 0), area=pygame.Rect(0, 0, w, t))            # верх
+    dst.blit(surf, (0, h - t), area=pygame.Rect(0, h - t, w, t))    # низ
+    dst.blit(surf, (0, t), area=pygame.Rect(0, t, t, h - 2 * t))    # лево
+    dst.blit(surf, (w - t, t), area=pygame.Rect(w - t, t, t, h - 2 * t))  # право
+
+
 def vignette_alpha(hp_frac: float, t: float) -> int:
     """Прозрачность красной виньетки: 0 при HP ≥ 30%, иначе пульсация VIGNETTE_PULSE_HZ."""
     if hp_frac >= VIGNETTE_HP:
@@ -303,6 +346,47 @@ def vignette_alpha(hp_frac: float, t: float) -> int:
     depth = (VIGNETTE_HP - max(0.0, hp_frac)) / VIGNETTE_HP   # 0..1, чем ниже HP, тем сильнее
     pulse = 0.5 + 0.5 * math.sin(2.0 * math.pi * VIGNETTE_PULSE_HZ * t)
     return int(VIGNETTE_MAX_ALPHA * (0.35 + 0.65 * depth) * (0.4 + 0.6 * pulse))
+
+
+class Vignette:
+    """Состояние виньетки (шаг 30, часть 3, п.6): плавное угасание на границе 30% HP и вспышка при уроне.
+
+    fade — 0..1, стремится к 1 при HP < 30% и к 0 выше; меняется за VIGNETTE_FADE_S (линейно).
+    flash_t — оставшееся время вспышки; перезапускается каждым уроном (не суммируется).
+    Спрайт не создаётся здесь: рисуется кэшированный vignette_sprite с нужной прозрачностью.
+    """
+
+    def __init__(self) -> None:
+        self.fade = 0.0
+        self.flash_t = 0.0
+
+    def on_damage(self, amount: float) -> None:
+        """Событие урона по игроку: вспышка перезапускается; урон 0 её не даёт."""
+        if amount > 0.0:
+            self.flash_t = VIGNETTE_FLASH_S
+
+    def update(self, dt: float, hp_frac: float) -> None:
+        target = 1.0 if hp_frac < VIGNETTE_HP else 0.0
+        step = dt / VIGNETTE_FADE_S
+        if self.fade < target:
+            self.fade = min(target, self.fade + step)
+        elif self.fade > target:
+            self.fade = max(target, self.fade - step)
+        self.flash_t = max(0.0, self.flash_t - dt)
+
+    def parts(self, t: float, hp_frac: float) -> Tuple[int, int]:
+        """(прозрачность низкого HP с плавным fade, прозрачность вспышки урона)."""
+        low = 0.0
+        if self.fade > 0.0:
+            depth = min(1.0, max(0.0, (VIGNETTE_HP - max(0.0, hp_frac)) / VIGNETTE_HP))
+            pulse = 0.5 + 0.5 * math.sin(2.0 * math.pi * VIGNETTE_PULSE_HZ * t)
+            low = VIGNETTE_MAX_ALPHA * (0.35 + 0.65 * depth) * (0.4 + 0.6 * pulse) * self.fade
+        flash = VIGNETTE_FLASH_ALPHA * (self.flash_t / VIGNETTE_FLASH_S) if self.flash_t > 0.0 else 0.0
+        return int(low), int(flash)
+
+    def alpha(self, t: float, hp_frac: float) -> int:
+        """Итоговая прозрачность: максимум из пульсации низкого HP (с плавным fade) и вспышки урона."""
+        return max(self.parts(t, hp_frac))
 
 
 # ---------------------------------------------------------------------------

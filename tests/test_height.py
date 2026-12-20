@@ -23,8 +23,10 @@ def _flyer(x: float, y: float) -> Monster:
     return m
 
 
-def test_all_current_monsters_are_grounded() -> None:
-    assert all(not spec.flying for spec in MONSTER_SPECS.values()), "у текущих монстров полёта нет"
+def test_only_wasp_flies() -> None:
+    # шаг 30 M3: единственный летающий вид — Веспа; остальные наземные
+    flyers = {k for k, spec in MONSTER_SPECS.items() if spec.flying}
+    assert flyers == {"wasp"}, flyers
     assert Monster("zombie", 100.0, 100.0, elite=False).z == 0.0
 
 
@@ -81,7 +83,7 @@ def test_homing_targets_flyer() -> None:
 
 
 def main() -> None:
-    test_all_current_monsters_are_grounded()
+    test_only_wasp_flies()
     test_flyer_crosses_obstacle_ground_is_pushed()
     test_puddle_hurts_ground_not_flyer()
     test_bullet_layers()

@@ -25,6 +25,7 @@ import pygame
 
 from assets import elite_aura_surface
 from weapons import WEAPON_DROP_POOL, Bullet
+import monsters_new as MN  # новые виды шага 30 (Рыхлитель, Резонатор, Веспа, Сборщик)
 
 # Обход препятствий: монстр, который упёрся в препятствие и не сдвигается, уходит вбок на UNSTICK_DETOUR_S
 UNSTICK_BLOCK_S = 0.35     # сколько секунд упираться, прежде чем обходить
@@ -118,6 +119,10 @@ MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
     "shield": (160, 170, 185),
     "toxic": (110, 214, 150),
     "buffer": (236, 160, 210),
+    "burrower": (150, 115, 85),  # шаг 30 M1: земляной оттенок
+    "resonator": (95, 190, 215),  # шаг 30 M2: бирюзовый оттенок
+    "wasp": (235, 190, 40),       # шаг 30 M3: жёлто-чёрный
+    "collector": (150, 120, 200),  # шаг 30 M4: фиолетовый мешок
 }
 
 
@@ -242,9 +247,65 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
         knockback_resist=0.92,
         push_force=520.0,
     ),
+    # Шаг 30 M1. HP и радиус — из monsters_new (ТЗ); контактного урона нет: урон только приземлением.
+    "burrower": MonsterSpec(
+        mtype="burrower",
+        name="Рыхлитель",
+        hp=MN.BURROW_HP,
+        speed=sum(MN.BURROW_SPEED) / 2.0,  # средняя скорость; экземпляр берёт свою из диапазона ТЗ
+        radius=MN.BURROW_RADIUS,
+        contact_damage=0.0,  # не ТЗ: контакта нет (ТЗ M1 задаёт урон только приземлению)
+        score=50,            # не ТЗ: между танком (60) и щитоносцем (42)
+        xp_value=32,         # не ТЗ: xp_med, как у танка по ступени
+        xp_tier="xp_med",
+        knockback_resist=0.6,  # не ТЗ: тяжёлый, но не как танк (0.75)
+        push_force=120.0,
+    ),
+    # Шаг 30 M4. HP и скорость — из monsters_new (ТЗ: зомби ×1.0 по HP, ×0.9 по скорости); контакта нет
+    "collector": MonsterSpec(
+        mtype="collector",
+        name="Сборщик",
+        hp=MN.COLLECTOR_HP,
+        speed=MN.COLLECTOR_SPEED,
+        radius=MN.COLLECTOR_RADIUS,
+        contact_damage=0.0,  # ТЗ M4: контактного урона нет
+        score=22,            # не ТЗ: около зомби (20)
+        xp_value=14,         # не ТЗ: xp_small
+        xp_tier="xp_small",
+    ),
+    # Шаг 30 M3. HP и высота — из monsters_new (ТЗ: зомби ×0.8, z=42); контакта нет: урон только пикированием
+    "wasp": MonsterSpec(
+        mtype="wasp",
+        name="Веспа",
+        hp=MN.WASP_HP,
+        speed=MN.WASP_SPEED,
+        radius=MN.WASP_RADIUS,
+        contact_damage=0.0,  # ТЗ M3: урон только попаданием пикирования
+        score=26,            # не ТЗ: между резонатором (24) и щитоносцем (42)
+        xp_value=16,         # не ТЗ: xp_small
+        xp_tier="xp_small",
+        knockback_resist=0.0,  # не ТЗ
+        push_force=120.0,
+        flying=True,
+    ),
+    # Шаг 30 M2. HP, скорость и контакт — из monsters_new (ТЗ: зомби ×1.2 по HP, танк ×0.6 по скорости, зомби ×0.5 по контакту)
+    "resonator": MonsterSpec(
+        mtype="resonator",
+        name="Резонатор",
+        hp=MN.RES_HP,
+        speed=MN.RES_SPEED,
+        radius=MN.RES_RADIUS,
+        contact_damage=MN.RES_CONTACT,
+        score=24,            # не ТЗ: между зомби (20) и щитоносцем (42)
+        xp_value=14,         # не ТЗ: xp_small, как у зомби
+        xp_tier="xp_small",
+        knockback_resist=0.0,  # не ТЗ
+        push_force=120.0,
+    ),
 }
 
 _HUE_CACHE: Dict[Tuple[int, float], Tuple[pygame.Surface, pygame.Surface]] = {}
+HUE_STATS = {"miss": 0}  # промахи кэша оттенка (шаг 30, часть 3): проверяют тест и run_perf
 
 
 def _hue_shifted(frame: pygame.Surface, hue_deg: float) -> pygame.Surface:
@@ -256,6 +317,7 @@ def _hue_shifted(frame: pygame.Surface, hue_deg: float) -> pygame.Surface:
     hit = _HUE_CACHE.get(key)
     if hit is not None and hit[0] is frame:
         return hit[1]
+    HUE_STATS["miss"] += 1
     import numpy as np
     out = frame.copy()
     rgb = pygame.surfarray.pixels3d(out)
@@ -556,6 +618,12 @@ class Monster:
         # Высота и слой (шаг 30 Z): z = 0 у всех наземных монстров — поведение и эталон не меняются
         self.flying = bool(self.spec.flying)
         self.z = FLY_Z_DEFAULT if self.flying else 0.0
+        # Новые виды (шаг 30): состояние автомата, очередь событий для main, флаги укрытия и прыжка
+        self.nstate = MN.new_state(mtype)
+        self.events: list = []        # события для main.py: ("land", x, y), ...
+        self.burrowed = False         # под землёй: прямые пули не попадают, взрывы — ×0.3 (ТЗ M1)
+        self.leaping = False          # в прыжке: обход препятствий не нужен, позиция задана дугой
+        self.player_dir: Optional[Tuple[float, float]] = None  # направление на игрока (для бур-конуса)
         # Аффикс элиты: переданный или случайный; у обычных монстров аффикса нет
         self.affix: "str | None" = None
         if self.elite:
@@ -570,6 +638,8 @@ class Monster:
         self.hp = self.max_hp
         base_speed = self.profile.speed if self.profile is not None else self.spec.speed
         self.speed = base_speed * speed_scale * elite_speed
+        if self.nstate is not None and mtype == "burrower":
+            self.speed = MN.burrower_speed(self.nstate.rng, speed_scale, elite_speed)  # ТЗ M1: 85–110 px/с
         self.radius = self.profile.radius if self.profile is not None else self.spec.radius
         self.anim_timer = random.uniform(0.0, 1.0)
         self.hit_flash = 0.0
@@ -625,6 +695,8 @@ class Monster:
         self.buff_t = 0.0
         self.buff_speed = 1.0
         self.buff_dmg = 1.0
+        # Импульс Резонатора (шаг 30 M2): секунд ускорения осталось; множитель — RES_SPEED_MULT
+        self.res_t = 0.0
         # Раздуватель: отсчёт импульса и вспышка импульса (только для рисования)
         self.pulse_cd = random.uniform(0.5, BUFFER_PULSE_S)
         self.pulse_flash = 0.0
@@ -660,6 +732,12 @@ class Monster:
         """Урон после аффикса (Броненосный ×ARMOR_DAMAGE_MULT) и стороны удара (Щитоносец)."""
         amount = amount * self.directional_mult(kx, ky)
         return amount * ARMOR_DAMAGE_MULT if self.affix == "armor" else amount
+
+    @property
+    def airborne(self) -> bool:
+        """Летит (z выше пола): только такие монстры бьёт воздушный слой и не задевают препятствия.
+        Летающая веспа на земле (оглушена, заморожена) — наземная цель (шаг 30 M3)."""
+        return self.flying and self.z > 1.0
 
     def dmg_mult(self) -> float:
         """Множитель урона от баффа Раздувателя (контакт и выстрелы)."""
@@ -711,9 +789,14 @@ class Monster:
         on_boss_phase2_cb: Callable[[], None] | None = None,
         on_bomber_explode_cb: Callable[["Monster"], None] | None = None,
         player_dashing: bool = False,
+        player_vx: float = 0.0,
+        player_vy: float = 0.0,
     ) -> None:
         if self.dead:
             return
+        dpx, dpy = px - self.x, py - self.y
+        dpd = math.hypot(dpx, dpy) or 1.0
+        self.player_dir = (dpx / dpd, dpy / dpd)  # направление на игрока (бур Рыхлителя, шаг 30 M1)
         # Решение шага 30 (рывок): пока игрок в рывке, дальние монстры НЕ стреляют и НЕ запускают телеграф;
         # контактный урон не гейтится (он в main, его не трогаем). Откладывается, не отменяется навсегда.
         can_fire = not player_dashing
@@ -745,6 +828,10 @@ class Monster:
                 self.buff_speed = 1.0
                 self.buff_dmg = 1.0
             speed_mult *= self.buff_speed
+        # Импульс Резонатора (шаг 30 M2): ускорение на RES_EFFECT_S, без продления
+        if self.res_t > 0.0:
+            self.res_t = max(0.0, self.res_t - dt)
+            speed_mult *= MN.RES_SPEED_MULT
         if self.pulse_flash > 0.0:
             self.pulse_flash = max(0.0, self.pulse_flash - dt)
 
@@ -881,6 +968,23 @@ class Monster:
                         on_bomber_explode_cb(self)
                     return
 
+        elif self.mtype == "collector":
+            # Сборщик (шаг 30 M4): к предмету на полу, с украденным — к игроку
+            move_x, move_y = MN.collector_move(self, dt, px, py, nx, ny)
+
+        elif self.mtype == "wasp":
+            # Веспа (шаг 30 M3): облёт на z=42, пунктир и пикирование; таймер телеграфа — только вне рывка игрока
+            move_x, move_y = MN.wasp_step(self, dt, px, py, can_fire, arena_w, arena_h)
+
+        elif self.mtype == "resonator":
+            # Резонатор (шаг 30 M2): идёт к группе-цели (её считает update_resonators), без группы — к игроку
+            move_x, move_y = MN.resonator_move(self, dt, px, py, nx, ny, dist)
+
+        elif self.mtype == "burrower":
+            # Рыхлитель (шаг 30 M1): подземный цикл BURROW → WARN → LEAP → VULN (см. monsters_new)
+            move_x, move_y = MN.burrower_step(self, dt, px, py, nx, ny, dist, player_vx, player_vy,
+                                              arena_w, arena_h)
+
         elif self.mtype == "boss":
             p = self.profile
             # Переход во 2 фазу
@@ -978,7 +1082,7 @@ class Monster:
                 self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
 
         # Аффикс «Рывковый»: периодический рывок к игроку (кулдаун 2.6–3.8 с, рывок 0.35 с)
-        if self.elite and self.affix == "dash" and self.mtype != "boss":
+        if self.elite and self.affix == "dash" and self.mtype != "boss" and self.mtype not in MN.NEW_TYPES:
             if self.affix_dash_timer > 0.0:
                 self.affix_dash_timer -= dt
                 move_x = self.affix_dash_dir[0] * self.speed * ELITE_DASH_MULT
@@ -1024,7 +1128,7 @@ class Monster:
         self.y = max(self.radius + 8, min(arena_h - self.radius - 8, self.y))
 
         # Столкновение с препятствиями (круг-прямоугольник)
-        for rect in ([] if self.flying else obstacles):  # летающие перелетают препятствия (шаг 30 Z)
+        for rect in ([] if (self.airborne or self.leaping) else obstacles):  # летающие и прыгающие — над препятствиями (шаг 30 Z, M1)
             cx = max(rect.left, min(self.x, rect.right))
             cy = max(rect.top, min(self.y, rect.bottom))
             ox = self.x - cx
@@ -1037,7 +1141,7 @@ class Monster:
                 self.y += (oy / d) * push
 
         # Упор: монстр хотел пройти заметный путь, а прошёл почти ноль — он застрял за препятствием
-        if dist > UNSTICK_MIN_DIST:
+        if dist > UNSTICK_MIN_DIST and not self.airborne:  # упор — для наземных; облёт веспы по кругу — не застревание
             progress = (self.x - start_x) * nx + (self.y - start_y) * ny  # фактический прогресс к игроку
             if intended > 0.5 and progress < 0.3 * intended:
                 self.stuck_t += dt
@@ -1096,6 +1200,9 @@ class Monster:
             pygame.draw.circle(surf, (236, 160, 210), (sx, sy), max(4, grow), 2)
         if self.buff_t > 0.0 and self.mtype != "buffer":
             pygame.draw.circle(surf, (236, 160, 210), (sx, sy), int(self.radius + 5), 2)
+        # Ускоренный импульсом Резонатора — цветной ободок (шаг 30 M2)
+        if self.res_t > 0.0 and self.mtype not in ("resonator", "boss"):
+            pygame.draw.circle(surf, MN.RES_RING_RGB, (sx, sy), int(self.radius + 5), 2)
 
         # Аура 2-й фазы босса или мигание взрывателя
         if self.mtype == "boss" and self.phase == 2:
@@ -1110,8 +1217,16 @@ class Monster:
             self._draw_telegraph(surf, sx, sy)
 
         # Спрайт: кадр выбирает sprite_frame (оба формата хранилища); фолбэк — цветной круг
-        frame = self.sprite_frame(monster_sprites)
-        if frame is None:
+        frame = None if self.mtype in ("burrower", "resonator", "wasp", "collector") else self.sprite_frame(monster_sprites)
+        if self.mtype == "burrower":
+            MN.draw_burrower(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M1: холмик/силуэт рисует модуль
+        elif self.mtype == "resonator":
+            MN.draw_resonator(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M2: корпус, заряд и круг импульса
+        elif self.mtype == "wasp":
+            MN.draw_wasp(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M3: тело, крылья, пунктир телеграфа
+        elif self.mtype == "collector":
+            MN.draw_collector(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M4: мешок, канал, украденное на спине
+        elif frame is None:
             # Фолбэк: цветной круг, если спрайт не найден — игра не падает
             pygame.draw.circle(surf, (200, 70, 80), (sx, sy), int(self.radius))
             pygame.draw.circle(surf, (90, 30, 40), (sx, sy), int(self.radius), 2)
@@ -1171,6 +1286,36 @@ class Monster:
         return frame
 
 
+def boss_sprite_frames(monster_sprites: Dict[str, object]) -> List[pygame.Surface]:
+    """Все кадры спрайта босса: ключи «boss» и «boss_<направление>», вложенный и плоский формат (как sprite_frame)."""
+    out: List[pygame.Surface] = []
+    for key, entry in monster_sprites.items():
+        if key != "boss" and not str(key).startswith("boss_"):
+            continue
+        if isinstance(entry, pygame.Surface):
+            out.append(entry)
+        elif isinstance(entry, dict):
+            for v in entry.values():
+                out.extend([v] if isinstance(v, pygame.Surface) else list(v))
+        elif entry is not None:
+            out.extend(list(entry))
+    return out
+
+
+def prewarm_boss_hue(monster_sprites: Dict[str, object], hue_deg: float) -> int:
+    """Прогрев кэша оттенка всех кадров босса при загрузке уровня (шаг 30, часть 3, п.2).
+
+    Без прогрева первые кадры боя считали сдвиг оттенка сами (промахи кэша в бою). Возвращает число кадров;
+    при hue_deg = 0 (оттенка нет) ничего не делает.
+    """
+    if not hue_deg:
+        return 0
+    frames = boss_sprite_frames(monster_sprites)
+    for f in frames:
+        _hue_shifted(f, hue_deg)
+    return len(frames)
+
+
 def separate_monsters(monsters: List[Monster]) -> None:
     """Мягкое расталкивание монстров, чтобы они не слипались в одну точку."""
     n = len(monsters)
@@ -1216,6 +1361,8 @@ def update_buffers(monsters: Sequence[Monster], dt: float) -> None:
         for a in monsters:
             if a is b or a.dead or a.mtype == "boss":
                 continue
+            if a.res_t > 0.0:
+                continue  # один эффект скорости на врага: уже ускорен Резонатором (шаг 30 M2)
             d = math.hypot(a.x - b.x, a.y - b.y)
             if d <= BUFFER_RADIUS:
                 near.append((d, a))
@@ -1265,6 +1412,18 @@ def roll_drops(
                     y=m.y + random.uniform(-10.0, 10.0),
                     kind=f"weapon:{wid}",
                     radius=16.0,
+                )
+            )
+    elif m.mtype == "burrower":
+        # Рыхлитель (шаг 30, ТЗ K): роняет только монеты, оружие не выпадает
+        if random.random() < TANK_COIN_DROP_CHANCE * luck_mult:
+            drops.append(
+                Pickup(
+                    x=m.x + random.uniform(-6.0, 6.0),
+                    y=m.y + random.uniform(-6.0, 6.0),
+                    kind="coin",
+                    value=random.randint(3, 5),
+                    radius=10.0,
                 )
             )
     else:

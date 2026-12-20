@@ -13,14 +13,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 import levels
 import monsters as mon
 
 BESTIARY_MONSTERS: Tuple[str, ...] = (
     "zombie", "sprinter", "tank", "spitter", "bomber", "shield", "toxic", "buffer",
+    "burrower", "resonator", "wasp", "collector",  # шаг 30: новые виды (карточка по стадиям знания, см. ниже)
 )
+NEW_TYPES: Tuple[str, ...] = ("burrower", "resonator", "wasp", "collector")
 
 MET = "met"
 UNMET = "unmet"
@@ -35,6 +37,94 @@ BOMBER_BLAST_RADIUS = 95.0
 BOMBER_BLAST_DAMAGE = 26.0
 
 KIND_MONSTER = "monster"
+
+# Строка «опасен» для презентаций и карточек (шаг 30). Виды без строки не показывают баннер текста.
+DANGER_TEXT: Dict[str, str] = {
+    "burrower": "Выпрыгивает из-под ног — следи за маркером на полу",
+    "resonator": "Ускоряет соседей — толпа становится быстрой",
+    "wasp": "Пикирует с воздуха по пунктиру",
+    "collector": "Крадёт предметы с пола — забирай раньше или догоняй",
+}
+
+# Карточка нового вида (шаг 30 K). Стадии знания по числу убийств: 0 — «опасен»; 1+ — «контрится» и «роняет»;
+# 25+ — точные цифры. Тексты короткие: строка в карточке ~58 символов, на карточке 4 строки.
+# «Роняет» — по дроп-таблице вида (monsters.roll_drops); патроны падают с любого врага, не с этого вида.
+COUNTER_TEXT: Dict[str, str] = {
+    "burrower": "Отходи с маркера. Взрывы бьют холмик (30% урона). После прыжка беззащитен 1,1 с",
+    "resonator": "Убей первым или держи дистанцию. Сам бьёт слабо",
+    "wasp": "Шаг вбок от пунктира. Дробовик в упор, пока оглушена. Крио роняет на землю",
+    "collector": "Урона не наносит. Смерть возвращает украденное на пол",
+}
+# Строка «роняет» (правка шага 30, часть 2): патроны и аптечка падают с ЛЮБОГО убийства
+# (main._on_monster_killed), поэтому их не приписываем виду; у каждого вида — свои монеты и оружие.
+GLOBAL_DROPS_TEXT = "Патроны и аптечка — как с любого врага"
+# Резонатор, веспа и сборщик роняют монеты и оружие по общим шансам (monsters.roll_drops, ветка else):
+# строка говорит это прямо, хотя редактура предлагала только патроны и аптечку (см. отчёт части 3).
+DROPS_TEXT: Dict[str, str] = {
+    "burrower": "Монеты. " + GLOBAL_DROPS_TEXT,
+    "resonator": "Монеты и оружие. " + GLOBAL_DROPS_TEXT,
+    "wasp": "Монеты и оружие. " + GLOBAL_DROPS_TEXT,
+    "collector": "Украденное, монеты и оружие. " + GLOBAL_DROPS_TEXT,
+}
+KNOW_KILLS_COUNTER = 1    # убийств, с которых видна строка «контрится» и «роняет»
+KNOW_KILLS_NUMBERS = 25   # убийств, с которых видны точные цифры
+
+def _ru(x: float) -> str:
+    """Число для текста по-русски: без хвостовых нулей, десятичная запятая (57.6 → «57,6»)."""
+    return f"{x:g}".replace(".", ",")
+
+
+def numbers_text(mtype: str) -> str:
+    """Точные цифры вида из констант monsters_new (ТЗ): HP, скорость, радиусы, кулдауны. Сверяется тестом."""
+    import monsters_new as MN
+    if mtype == "burrower":
+        return (f"HP {_ru(MN.BURROW_HP)} · скорость под землёй {_ru(MN.BURROW_SPEED[0])}–{_ru(MN.BURROW_SPEED[1])} "
+                f"px/с · цикл {_ru(MN.BURROW_TIME[0])}–{_ru(MN.BURROW_TIME[1])} с · маркер ~{_ru(MN.BURROW_BLAST_R)} px")
+    if mtype == "resonator":
+        return (f"HP {_ru(MN.RES_HP)} · скорость {_ru(MN.RES_SPEED)} px/с · импульс раз в ~{_ru(MN.RES_PULSE_CYCLE)} с · "
+                f"радиус {_ru(MN.RES_EFFECT_R)} px")
+    if mtype == "wasp":
+        return (f"HP {_ru(MN.WASP_HP)} · z {_ru(MN.WASP_Z)} · пике раз в {_ru(MN.WASP_CD[0])}–{_ru(MN.WASP_CD[1])} с, "
+                f"{_ru(MN.WASP_DIVE_V)} px/с · удар {_ru(MN.WASP_ZOMBIE_CONTACT * MN.WASP_HIT_MULT)}")
+    if mtype == "collector":
+        return (f"HP {_ru(MN.COLLECTOR_HP)} · {_ru(MN.COLLECTOR_SPEED)} px/с · "
+                f"канал подбора {_ru(MN.COLLECTOR_CHANNEL_S)} с · без контакта")
+    raise KeyError(mtype)
+
+
+def make_icon_monster(mtype: str) -> "mon.Monster":
+    """Экземпляр вида для иконки карточки (отрисовка существующим Monster.draw). Состояние random не сдвигает:
+    конструктор монстра тянет глобальный random, поэтому снимаем и возвращаем его состояние."""
+    import random
+    state = random.getstate()
+    try:
+        m = mon.Monster(mtype, 0.0, 0.0, elite=False)
+    finally:
+        random.setstate(state)
+    m.z = 0.0  # иконка — на земле, без тени и подъёма
+    return m
+
+
+def knowledge_stage(kills: int) -> int:
+    """0 — только «опасен»; 1 — + контрится и роняет; 2 — + точные цифры."""
+    if kills >= KNOW_KILLS_NUMBERS:
+        return 2
+    if kills >= KNOW_KILLS_COUNTER:
+        return 1
+    return 0
+
+
+def new_card_rows(mtype: str, kills: int) -> Tuple[Tuple[str, str], ...]:
+    """Строки карточки нового вида по стадии знания: (подпись, текст)."""
+    rows = [("опасен", DANGER_TEXT[mtype])]
+    stage = knowledge_stage(kills)
+    if stage >= 1:
+        rows.append(("контрится", COUNTER_TEXT[mtype]))
+        rows.append(("роняет", DROPS_TEXT[mtype]))
+    if stage >= 2:
+        rows.append(("цифры", numbers_text(mtype)))
+    return tuple(rows)
+
 KIND_BOSS = "boss"
 
 
@@ -48,6 +138,8 @@ class BestiaryEntry:
     levels: Tuple[int, ...]   # номера уровней появления
     status: str               # MET | UNMET
     boss_profile: "mon.BossProfile | None" = None
+    kills: int = 0            # убийств этого вида (шаг 30 K)
+    deaths: int = 0           # смертей игрока от этого вида (шаг 30 K)
 
 
 def kill_key(mtype: str, level_num: int) -> str:
@@ -92,6 +184,8 @@ def monster_mechanic(mtype: str) -> str:
     if mtype == "toxic":
         return (f"Держит {mon.TOXIC_NEAR:.0f}–{mon.TOXIC_FAR:.0f} px и плюёт кислотой: "
                 f"на месте игрока остаётся лужа (радиус {mon.TOXIC_PUDDLE_R:.0f}, {mon.TOXIC_PUDDLE_S:g} с).")
+    if mtype in NEW_TYPES:
+        return f"{DANGER_TEXT[mtype]} {COUNTER_TEXT[mtype]}"
     if mtype == "buffer":
         return (f"Держится позади; каждые {mon.BUFFER_PULSE_S:g} с даёт до {mon.BUFFER_MAX_TARGETS} союзникам "
                 f"в радиусе {mon.BUFFER_RADIUS:.0f} px бафф на {mon.BUFFER_BUFF_S:g} с "
@@ -115,10 +209,16 @@ def entries(save) -> Tuple[BestiaryEntry, ...]:
     out = []
     for mtype in BESTIARY_MONSTERS:
         key = mtype
+        if mtype in NEW_TYPES:
+            # Новые виды: «встречен» — появился в бою (codex_seen); счётчики — для стадий карточки
+            status = MET if save.is_seen(mtype) else UNMET
+        else:
+            status = MET if key in save.codex_monsters else UNMET
         out.append(BestiaryEntry(
             kind=KIND_MONSTER, key=key, mtype=mtype, name=_name(mtype),
             mechanic=monster_mechanic(mtype), levels=_monster_levels(mtype),
-            status=MET if key in save.codex_monsters else UNMET,
+            status=status,
+            kills=save.kill_count(key), deaths=save.death_count(key),
         ))
     for level_num in sorted(mon.BOSS_PROFILES):
         p = mon.BOSS_PROFILES[level_num]
@@ -130,6 +230,22 @@ def entries(save) -> Tuple[BestiaryEntry, ...]:
             boss_profile=p,
         ))
     return tuple(out)
+
+
+def appears_text(levels: Tuple[int, ...], fits: Optional[Callable[[str], bool]] = None) -> str:
+    """Строка карточки «Появляется» (шаг 30, часть 3, п.5).
+
+    Полный список с диапазонами подряд идущих уровней: «ур. 3, 5–10». Один уровень — без «+» («ур. 4»).
+    Если полная строка не помещается (fits(текст) → False), сокращаем до открытого диапазона с первого уровня:
+    «ур. 3+». Пустой список — «—». fits=None — полная строка без проверки ширины."""
+    if not levels:
+        return "Появляется: —"
+    if len(levels) == 1:
+        return f"Появляется: ур. {levels[0]}"
+    full = f"Появляется: ур. {format_levels(levels)}"
+    if fits is None or fits(full):
+        return full
+    return f"Появляется: ур. {min(levels)}+"
 
 
 def format_levels(levels: Tuple[int, ...]) -> str:
