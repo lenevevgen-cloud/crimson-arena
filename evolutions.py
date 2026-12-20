@@ -99,23 +99,28 @@ def is_evolution(card: object) -> bool:
     return isinstance(card, EvolutionDef)
 
 
+EVO_LIMIT = 2  # эволюций за забег (шаг 26 C): после второй активации карточки не выпадают до конца забега
+
+
 def ready_recipes(
     levels: Mapping[str, int],
     owned_weapons: Iterable[str],
     banned: Set[str],
-    taken: bool,
+    taken: Mapping[str, str],
 ) -> List[EvolutionDef]:
     """Рецепты, чьи условия выполнены прямо сейчас.
 
-    Условия: оружие получено в забеге, предмет на минимальном ранге, рецепт не исключён,
-    эволюция в этом забеге ещё не взята (лимит 1 за забег).
+    taken — уже активные эволюции забега (базовое оружие -> uid). Условия: оружие получено в забеге,
+    предмет на минимальном ранге, рецепт не исключён и не активен, лимит EVO_LIMIT за забег не исчерпан.
+    Исчерпан лимит — рецептов нет вовсе (карточки не выпадают, не «пустая»).
     """
-    if taken:
+    if len(taken) >= EVO_LIMIT:
         return []
     owned = set(owned_weapons)
     return [
         e for e in EVOLUTIONS
         if e.uid not in banned
+        and e.uid not in taken.values()
         and e.weapon in owned
         and int(levels.get(e.item, 0)) >= e.item_rank
     ]

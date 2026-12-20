@@ -105,10 +105,10 @@ def test_recipe_conditions_wave3() -> None:
         "black_mold": ("fire_rate", "acid"),
     }
     for uid, (item, weapon) in cases.items():
-        assert [e.uid for e in E.ready_recipes({item: 2}, [weapon], set(), False)] == [uid], uid
-        assert E.ready_recipes({item: 1}, [weapon], set(), False) == [], f"{uid}: ранг 1 — нет"
-        assert E.ready_recipes({item: 2}, ["pistol"], set(), False) == [], f"{uid}: оружия нет"
-        assert E.ready_recipes({item: 2}, [weapon], {uid}, False) == [], f"{uid}: исключён"
+        assert [e.uid for e in E.ready_recipes({item: 2}, [weapon], set(), {})] == [uid], uid
+        assert E.ready_recipes({item: 1}, [weapon], set(), {}) == [], f"{uid}: ранг 1 — нет"
+        assert E.ready_recipes({item: 2}, ["pistol"], set(), {}) == [], f"{uid}: оружия нет"
+        assert E.ready_recipes({item: 2}, [weapon], {uid}, {}) == [], f"{uid}: исключён"
     assert len(E.EVOLUTIONS) == 10, len(E.EVOLUTIONS)
 
 

@@ -90,12 +90,13 @@ def test_recipe_conditions() -> None:
         "absolute_zero": ("luck", "cryo"),
     }
     for uid, (item, weapon) in cases.items():
-        assert [e.uid for e in E.ready_recipes({item: 2}, [weapon], set(), False)] == [uid], uid
-        assert E.ready_recipes({item: 1}, [weapon], set(), False) == [], f"{uid}: ранг 1 — нет"
-        assert E.ready_recipes({item: 2}, ["pistol"], set(), False) == [], f"{uid}: оружия нет"
-        assert E.ready_recipes({item: 2}, [weapon], {uid}, False) == [], f"{uid}: исключён"
-        assert E.ready_recipes({item: 2}, [weapon], set(), True) == [], f"{uid}: лимит 1 за забег"
-    both = E.ready_recipes({"armor": 2, "magnet": 2}, ["minigun", "grenade"], set(), False)
+        assert [e.uid for e in E.ready_recipes({item: 2}, [weapon], set(), {})] == [uid], uid
+        assert E.ready_recipes({item: 1}, [weapon], set(), {}) == [], f"{uid}: ранг 1 — нет"
+        assert E.ready_recipes({item: 2}, ["pistol"], set(), {}) == [], f"{uid}: оружия нет"
+        assert E.ready_recipes({item: 2}, [weapon], {uid}, {}) == [], f"{uid}: исключён"
+        two = {"minigun": "bastion", "grenade": "gravedigger"}
+        assert E.ready_recipes({item: 2}, [weapon], set(), two) == [], f"{uid}: лимит 2 за забег"
+    both = E.ready_recipes({"armor": 2, "magnet": 2}, ["minigun", "grenade"], set(), {})
     assert [e.uid for e in both] == ["bastion", "gravedigger"], [e.uid for e in both]
     assert E.offered_card(both) in both
 

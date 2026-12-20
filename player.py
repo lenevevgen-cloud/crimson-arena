@@ -136,7 +136,7 @@ class Player:
         # --- арсенал (имя поля арены: owned_weapons, список) ---
         self.current_weapon = "pistol"
         self.owned_weapons: List[str] = ["pistol"]
-        self.evolved: Dict[str, str] = {}  # базовое оружие -> uid эволюции (лимит 1 за забег)
+        self.evolved: Dict[str, str] = {}  # базовое оружие -> uid эволюции (лимит EVO_LIMIT за забег, шаг 26 C)
         self.last_word_streak = 0          # попаданий подряд без промаха (Последнее слово)
         self.last_word_guaranteed = False  # следующий выстрел гарантированно критический
         self.wildfire_cd = 0.0             # накопленное время на ходу (Беглый огонь)

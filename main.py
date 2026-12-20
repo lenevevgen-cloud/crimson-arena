@@ -1319,11 +1319,11 @@ class Game:
         return [wid for wid in WEAPON_DROP_POOL if self.save.weapon_open(wid)]
 
     def _ready_evolutions(self) -> List[EvolutionDef]:
-        """Рецепты эволюций, чьи условия выполнены сейчас (оружие в забеге, предмет на ранге, лимит 1)."""
+        """Рецепты эволюций, чьи условия выполнены сейчас (оружие в забеге, предмет на ранге, лимит EVO_LIMIT)."""
         assert self.player is not None
         return ready_recipes(
             self.player.upgrades.levels, self.player.owned_weapons,
-            self.player.upgrades.banished, bool(self.player.evolved),
+            self.player.upgrades.banished, self.player.evolved,
         )
 
     def _build_choices(self) -> List[object]:
