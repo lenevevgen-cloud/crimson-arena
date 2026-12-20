@@ -157,14 +157,11 @@ def test_new_cards_stages_and_numbers() -> None:
 
 
 def test_drops_line_fits_card() -> None:
-    # «роняет» и «цифры» не усекаются в карточке 536×96. «контрится» веспы (редактура, часть 3) шире строки
-    # и усекается многоточием: решение о тексте — на редактуре (reports/step30/REPORT.md), здесь не проверяется.
+    # строгая проверка: ни одна строка «опасен / контрится / роняет / цифры» не усекается в карточке 536×96
     g = M.Game()
     g.save = _save(f"fit_{time.time_ns()}.json")
     for t in bestiary.NEW_TYPES:
         for label, text in bestiary.new_card_rows(t, 25):
-            if label == "контрится":
-                continue
             lab = g.hud.font_xs.render(label + ": ", True, (0, 0, 0))
             w = g.hud.font_xs.size(text)[0] + lab.get_width()
             avail = 536 - (hud_mod.NEW_ICON_BOX + 16) - 12

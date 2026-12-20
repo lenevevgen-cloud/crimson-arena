@@ -34,8 +34,7 @@ def test_new_kinds_texts_match_spec() -> None:
     assert B.DANGER_TEXT["resonator"] == "Ускоряет соседей — толпа становится быстрой"
     assert B.COUNTER_TEXT["resonator"] == "Убей первым или держи дистанцию. Сам бьёт слабо"
     assert B.DANGER_TEXT["wasp"] == "Пикирует с воздуха по пунктиру"
-    assert B.COUNTER_TEXT["wasp"] == ("Шаг вбок от пунктира. Дробовик в упор, пока оглушена после промаха. "
-                                      "Крио роняет на землю")
+    assert B.COUNTER_TEXT["wasp"] == "Шаг вбок от пунктира. Дробовик в упор, пока оглушена. Крио роняет на землю"
     assert B.DANGER_TEXT["collector"] == "Крадёт предметы с пола — забирай раньше или догоняй"
     assert B.COUNTER_TEXT["collector"] == "Урона не наносит. Смерть возвращает украденное на пол"
     assert B.GLOBAL_DROPS_TEXT == "Патроны и аптечка — как с любого врага"
@@ -45,9 +44,11 @@ def test_new_kinds_texts_match_spec() -> None:
 def test_drops_lines_match_code() -> None:
     """Строки «роняет» соответствуют дроп-логике: рыхлитель — монеты; резонатор, веспа, сборщик — монеты и оружие
     по общим шансам (monsters.roll_drops, ветка else); патроны и аптечка — с любого врага (main)."""
-    assert B.DROPS_TEXT["resonator"].startswith("Монеты и оружие.")
-    assert B.DROPS_TEXT["wasp"].startswith("Монеты и оружие.")
-    assert B.DROPS_TEXT["collector"].startswith("Украденное, монеты и оружие.")
+    # тексты по решению редактуры (часть 4): совпадают с кодом роняемости
+    assert B.DROPS_TEXT["resonator"] == "Монеты и оружие. Патроны и аптечка — как с любого врага"
+    assert B.DROPS_TEXT["wasp"] == "Монеты и оружие. Патроны и аптечка — как с любого врага"
+    assert B.DROPS_TEXT["collector"] == "Украденное, монеты и оружие. Патроны и аптечка — как с любого врага"
+    assert B.DROPS_TEXT["burrower"] == "Монеты. Патроны и аптечка — как с любого врага", "рыхлитель не менялся"
     for t in B.NEW_TYPES:
         assert B.GLOBAL_DROPS_TEXT in B.DROPS_TEXT[t], t
 
