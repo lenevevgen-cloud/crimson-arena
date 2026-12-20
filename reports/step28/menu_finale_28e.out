@@ -1,0 +1,19 @@
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:228: UserWarning: 'fc-list' is missing, system fonts cannot be loaded on your platform
+  warnings.warn(
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:500: UserWarning: The system font 'arial' couldn't be found. Verify your font name input. Using the default font instead.
+  warnings.warn(
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+МЕНЮ t=  0.0s music=menu fin=0.00 menu_vol=0.02
+МЕНЮ t= 10.0s music=menu fin=0.00 menu_vol=0.55
+МЕНЮ t= 20.0s music=menu fin=0.00 menu_vol=0.55
+МЕНЮ t= 30.0s music=menu fin=0.00 menu_vol=0.55
+МЕНЮ t= 40.0s music=menu fin=0.00 menu_vol=0.55
+МЕНЮ t= 50.0s music=menu fin=0.00 menu_vol=0.55
+МЕНЮ: кадров 3600; средний 2.20 мс; p99 2.83 мс; max 8.43 мс
+ФИНАЛ победа t=  0.0s music=finale:victory fin=0.04 menu_vol=0.53
+ФИНАЛ победа t= 10.0s music=finale:victory fin=1.00 menu_vol=0.00
+ФИНАЛ победа: кадров 870; средний 2.21 мс; p99 2.84 мс; max 3.40 мс
+ФИНАЛ состояние: finale:victory fin_cur 1.0
+ВЫХОД В МЕНЮ (кроссфейд) t=  0.0s music=menu fin=0.96 menu_vol=0.02
+ВЫХОД В МЕНЮ (кроссфейд): кадров 180; средний 2.19 мс; p99 2.69 мс; max 3.01 мс
+ok

@@ -23,6 +23,8 @@ sys.path.insert(0, ROOT)
 import pygame  # noqa: E402
 
 import main as M  # noqa: E402
+import juice as _juice  # noqa: E402
+_juice.VISUAL_JUICE = False  # visual juice off: hitstop выключен, time_scale = 1.0 в харнессе и эталоне (шаг 29 A)
 from monsters import BOSS_PROFILES, MONSTER_SPECS, Monster  # noqa: E402
 from weapons import WEAPONS, make_bullet  # noqa: E402
 

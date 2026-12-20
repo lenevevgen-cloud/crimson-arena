@@ -52,6 +52,8 @@ def test_open_by_key_and_click() -> None:
     g._go_menu()
     g.draw()
     _click(g, g.hud.menu_codex_rect.center)
+    for _ in range(40):  # выстрел по кнопке и переход ~0,5 с с фейдом (шаг 29 B): ждём завершения
+        g._menu_tick(1 / 60.0)
     assert g.state == M.STATE_CODEX, "клик по кнопке КОДЕКС открывает экран"
     print("  открытие: клавиша C и клик по кнопке из меню")
 

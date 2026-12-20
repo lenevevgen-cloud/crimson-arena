@@ -104,6 +104,7 @@ class MonsterSpec:
     xp_tier: str
     knockback_resist: float = 0.0
     push_force: float = 120.0
+    flying: bool = False  # летает: z > 0, игнорирует препятствия, не бьют лужи и огонь по полу (шаг 30 Z)
 
 
 # Цвет частиц смерти: средний оттенок спрайта каждого типа, осветлённый, чтобы читался на полу
@@ -520,7 +521,7 @@ class Pickup:
 
 
 # Вспышка монстра при уроне: ~3 кадра при 60 FPS. Замирает вместе с миром (hit-stop).
-HIT_FLASH_S = 0.045
+from juice import FLY_Z_DEFAULT, HIT_FLASH_CAP_S, HIT_FLASH_S, shadow_sprite  # флэш 0.075 с (шаг 29 A); высота и тень (шаг 30 Z)
 
 
 class Monster:
@@ -552,6 +553,9 @@ class Monster:
         if elite is None:
             elite = mtype != "boss" and random.random() < ELITE_CHANCE
         self.elite = elite and mtype != "boss"
+        # Высота и слой (шаг 30 Z): z = 0 у всех наземных монстров — поведение и эталон не меняются
+        self.flying = bool(self.spec.flying)
+        self.z = FLY_Z_DEFAULT if self.flying else 0.0
         # Аффикс элиты: переданный или случайный; у обычных монстров аффикса нет
         self.affix: "str | None" = None
         if self.elite:
@@ -668,7 +672,8 @@ class Monster:
     def take_damage(self, amount: float, kx: float = 0.0, ky: float = 0.0, is_crit: bool = False) -> bool:
         """Наносит урон монстру. Возвращает True, если монстр погиб. Крит — красная вспышка, обычный — белая."""
         self.hp -= self.incoming_damage(amount, kx, ky)
-        self.hit_flash = HIT_FLASH_S
+        # повторные попадания продлевают флэш, но не дольше HIT_FLASH_CAP_S
+        self.hit_flash = min(HIT_FLASH_CAP_S, max(self.hit_flash, HIT_FLASH_S))
         self.hit_flash_crit = is_crit
         resist = 1.0 - self.spec.knockback_resist
         self.kvx += kx * resist
@@ -705,9 +710,13 @@ class Monster:
         spawn_minion_cb: Callable[[str, float, float], None] | None = None,
         on_boss_phase2_cb: Callable[[], None] | None = None,
         on_bomber_explode_cb: Callable[["Monster"], None] | None = None,
+        player_dashing: bool = False,
     ) -> None:
         if self.dead:
             return
+        # Решение шага 30 (рывок): пока игрок в рывке, дальние монстры НЕ стреляют и НЕ запускают телеграф;
+        # контактный урон не гейтится (он в main, его не трогаем). Откладывается, не отменяется навсегда.
+        can_fire = not player_dashing
 
         self.anim_timer += dt * (6.0 if self.mtype != "tank" else 3.5)
         if self.hit_flash > 0.0:
@@ -783,7 +792,7 @@ class Monster:
                 move_x, move_y = -ny * self.speed * 0.5 * side, nx * self.speed * 0.5 * side
 
             self.attack_cd -= dt
-            if self.attack_cd <= 0.0 and dist < TOXIC_SHOT_RANGE:
+            if self.attack_cd <= 0.0 and dist < TOXIC_SHOT_RANGE and can_fire:
                 self.attack_cd = random.uniform(*TOXIC_SHOT_CD)
                 spd = TOXIC_SHOT_SPEED
                 enemy_bullets.append(
@@ -832,7 +841,7 @@ class Monster:
                 move_x, move_y = -ny * self.speed * 0.65 * side, nx * self.speed * 0.65 * side
 
             self.attack_cd -= dt
-            if self.attack_cd <= 0.0 and dist < 560:
+            if self.attack_cd <= 0.0 and dist < 560 and can_fire:
                 self.attack_cd = random.uniform(1.6, 2.2)
                 ang = math.atan2(dy, dx)
                 spd = 320.0
@@ -898,7 +907,7 @@ class Monster:
 
             # Веерная стрельба по игроку
             self.attack_cd -= dt
-            if self.attack_cd <= 0.0:
+            if self.attack_cd <= 0.0 and can_fire:
                 self.attack_cd = p.fan_cd_2 if ph2 else p.fan_cd_1
                 base_ang = math.atan2(dy, dx)
                 count = max(2, p.fan_count_2 if ph2 else p.fan_count_1)
@@ -927,7 +936,7 @@ class Monster:
                     )
 
             # Круговая нова (с фазы p.nova_phase; nova_count 0 — новы нет)
-            if p.nova_count and self.phase >= p.nova_phase:
+            if p.nova_count and self.phase >= p.nova_phase and can_fire:
                 self.nova_cd -= dt
                 if self.nova_cd <= 0.0:
                     self.nova_cd = p.nova_cd
@@ -965,7 +974,8 @@ class Monster:
                     sy = max(40, min(arena_h - 40, self.y + math.sin(ang) * 90))
                     spawn_minion_cb(random.choice(pool), sx, sy)
 
-            self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
+            if can_fire:
+                self._boss_telegraph(p, dist, nx, ny, spawn_minion_cb is not None)
 
         # Аффикс «Рывковый»: периодический рывок к игроку (кулдаун 2.6–3.8 с, рывок 0.35 с)
         if self.elite and self.affix == "dash" and self.mtype != "boss":
@@ -1014,7 +1024,7 @@ class Monster:
         self.y = max(self.radius + 8, min(arena_h - self.radius - 8, self.y))
 
         # Столкновение с препятствиями (круг-прямоугольник)
-        for rect in obstacles:
+        for rect in ([] if self.flying else obstacles):  # летающие перелетают препятствия (шаг 30 Z)
             cx = max(rect.left, min(self.x, rect.right))
             cy = max(rect.top, min(self.y, rect.bottom))
             ox = self.x - cx
@@ -1068,6 +1078,11 @@ class Monster:
     def draw(self, surf: pygame.Surface, cam_x: float, cam_y: float, monster_sprites: Dict[str, List[pygame.Surface]]) -> None:
         sx = int(self.x - cam_x)
         sy = int(self.y - cam_y)
+        if self.z > 0.5:
+            # тень на земле под существом; тело поднимается на z (шаг 30 Z)
+            shadow = shadow_sprite(max(4, int(self.radius * 1.1)))
+            surf.blit(shadow, (sx - shadow.get_width() // 2, sy - shadow.get_height() // 2))
+            sy -= int(self.z)
 
         # Аура элиты — цвет аффикса, пульсирует; поверхность берётся из кэша
         if self.elite:

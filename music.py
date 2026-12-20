@@ -31,6 +31,7 @@
 from __future__ import annotations
 
 import math
+import random
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -108,7 +109,8 @@ FINALE_TAIL_S = 2.5
 # --- Каналы микшера: музыка 0..3, боевые звуки — все остальные ---
 # Канал CH_STING (3) — финалы; старый одноразовый стинг победы заменён темой victory.
 CH_MENU, CH_COMBAT, CH_TENSION, CH_STING = 0, 1, 2, 3
-RESERVED_CHANNELS = 4
+# Шаг 29 E: 4 стема адаптивной музыки боя на каналах 4..7 (зарезервированы, см. CH_STEM0)
+RESERVED_CHANNELS = 8
 
 _rng = np.random.default_rng(1234)
 
@@ -442,6 +444,103 @@ STATE_TARGETS: Dict[str, Dict[int, float]] = {
 
 _FADE_SPEED = 2.2  # скорость кроссфейда: ~0.45 с до цели
 
+# ----------------------------------------------------------------------
+# Адаптивная музыка боя (шаг 29 E): 4 стема одинаковой длины, синтез на старте уровня
+# ----------------------------------------------------------------------
+STEM_BARS = 4            # длина стема: 4 такта ≈ 7.7 с (петля; фразы по 2 такта). Короче — дешевле синтез на старте
+STEM_PEAK = 0.7          # сумма стемов нормируется к пику 0.7 (до мастер-громкости); RMS проверяется в tests/test_adaptive_music.py
+STEM_NAMES = ("pad", "drums", "bass", "lead")   # пэд+саб, барабаны, бас, лид
+CH_STEM0 = 4             # каналы стемов: 4..7 (CH_STING = 3)
+STEM_STEP = 0.08         # громкость канала меняется не больше чем на 0.08 за тик (без щелчков)
+STEM_TICK_S = 0.10       # тик громкостей стемов: раз в 100 мс
+# Порог интенсивности включения стема (pad, drums, bass, lead). Порядок: pad → bass → drums → lead.
+STEM_ON_AT = (0.0, 0.12, 0.30, 0.55)
+STEM_HYST = 0.06         # гистерезис: стем выключается при интенсивности ниже порога на 0.06
+INTENS_ATTACK = 6.0      # скорость роста интенсивности, 1/с: быстрее спада, чтобы бой ощущался сразу
+INTENS_DECAY = 1.2       # скорость спада, 1/с: медленно, чтобы музыка не дёргалась между волнами
+ENEMY_FULL = 14          # живых врагов для полной шкалы «толпы»
+DMG_WINDOW_S = 5.0       # окно урона игрока, с (ТЗ: урон за 5 с)
+DMG_FULL_FRAC = 0.5      # урон за окно = 50% max HP → полная шкала «давления»
+LOW_HP_FRAC = 0.35       # HP ниже 35% — вклад «опасности» (ТЗ)
+W_ENEMY, W_DMG, W_BOSS, W_LOWHP = 0.30, 0.25, 0.25, 0.20   # веса факторов, сумма 1.0
+# Лид: пентатоника ля-минор (A C D E G), 4 ноты цепью Маркова по сиду уровня
+LEAD_POOL = ["A4", "C5", "D4", "E4", "G4", "A5"]
+# Пэд и бас по тактам: Am — F — C — G (аккорды и корни из таблицы N)
+PAD_CHORDS = [["A2", "C3", "E3"], ["F2", "A2", "C3"], ["C3", "E3", "G3"], ["G2", "B2", "D3"]]
+BASS_ROOTS = ["A2", "F2", "C3", "G2"]
+
+
+def intensity_raw(enemies: int, dmg_frac: float, boss: bool, hp_frac: float) -> float:
+    """Сырая интенсивность 0..1 из четырёх факторов: толпа, урон за 5 с, босс, HP < 35%."""
+    raw = (W_ENEMY * min(1.0, enemies / ENEMY_FULL)
+           + W_DMG * min(1.0, dmg_frac / DMG_FULL_FRAC)
+           + W_BOSS * (1.0 if boss else 0.0)
+           + W_LOWHP * (1.0 if hp_frac < LOW_HP_FRAC else 0.0))
+    return max(0.0, min(1.0, raw))
+
+
+def _lead_sequence(seed: int) -> List[str]:
+    """4 ноты лида: цепь Маркова по пентатонике; веса переходов и старт — из локального RNG по сиду."""
+    rng = random.Random(f"lead-{seed}")
+    n = len(LEAD_POOL)
+    rows = [[0.0 if i == j else rng.uniform(0.4, 1.6) for j in range(n)] for i in range(n)]
+    seq = [0]
+    for _ in range(STEM_BARS - 1):
+        row = rows[seq[-1]]
+        r = rng.random() * sum(row)
+        acc = 0.0
+        nxt = n - 1
+        for j, w in enumerate(row):
+            acc += w
+            if r < acc:
+                nxt = j
+                break
+        seq.append(nxt)
+    return [LEAD_POOL[i] for i in seq]
+
+
+def _build_stems_mono(seed: int) -> Dict[str, np.ndarray]:
+    """Четыре стема одинаковой длины (STEM_BARS тактов). Сумма нормируется к пику STEM_PEAK."""
+    n = _sr(STEM_BARS * BAR)
+    out = {k: np.zeros(n, dtype=np.float32) for k in STEM_NAMES}
+    lead = _lead_sequence(seed)
+    for bar in range(STEM_BARS):
+        base = bar * BAR
+        chord = PAD_CHORDS[bar % len(PAD_CHORDS)]
+        _mix(out["pad"], base, _pad([N[c] for c in chord], BAR * 1.02, 0.5), 1.0)
+        for beat in range(4):
+            _mix(out["drums"], base + beat * BEAT, _kick(), 0.9)
+        for beat in (1, 3):
+            _mix(out["drums"], base + beat * BEAT, _snare(), 0.6)
+        for e in range(8):
+            _mix(out["drums"], base + e * BEAT * 0.5, _hat(), 0.25)
+        root = N[BASS_ROOTS[bar % len(BASS_ROOTS)]]
+        for e in range(8):
+            _mix(out["bass"], base + e * BEAT * 0.5, _bass_note(root, BEAT * 0.46), 0.8)
+        _mix(out["lead"], base, _bell(N[lead[bar]], BAR * 0.9), 0.5)
+    for k in STEM_NAMES:
+        _seam_fade(out[k])  # стык петли без щелчка
+    # нормировка общим коэффициентом: относительные уровни стемов сохраняются, сумма — пик STEM_PEAK
+    total = sum(out[k] for k in STEM_NAMES)
+    scale = STEM_PEAK / max(1e-6, float(np.max(np.abs(total))))
+    return {k: (out[k] * scale).astype(np.float32) for k in STEM_NAMES}
+
+
+_STEM_CACHE: Dict[int, Dict[str, "pygame.mixer.Sound"]] = {}
+
+
+def _stem_sounds(seed: int) -> Dict[str, "pygame.mixer.Sound"]:
+    """Стемы уровня как Sound (стерео int16) с кэшем по сиду; синтез — один раз на уровень."""
+    cached = _STEM_CACHE.get(seed)
+    if cached is not None:
+        return cached
+    sounds: Dict[str, "pygame.mixer.Sound"] = {}
+    for name, mono in _build_stems_mono(seed).items():
+        pcm = np.clip(mono * 32767.0, -32767, 32767).astype(np.int16)  # уже нормированы, без пересчёта пика
+        sounds[name] = _sndarray.make_sound(np.ascontiguousarray(np.column_stack((pcm, pcm))))
+    _STEM_CACHE[seed] = sounds
+    return sounds
+
 
 class MusicManager:
     """Динамический саундтрек: 3 зацикленных слоя + финальный аккорд."""
@@ -458,6 +557,14 @@ class MusicManager:
         self._fin_sounds: Dict[str, "pygame.mixer.Sound"] = {}
         self._fin_cur = 0.0      # текущая громкость финала (кроссфейд)
         self._fin_target = 0.0   # цель: 1 — финал звучит, 0 — глушим
+        # адаптивные стемы боя (шаг 29 E): каналы, громкости, гейты и интенсивность
+        self._stem_ch: List["pygame.mixer.Channel"] = []
+        self._stem_cur: List[float] = [0.0] * len(STEM_NAMES)
+        self._stem_gate: List[bool] = [False] * len(STEM_NAMES)
+        self._stem_on = False    # стемы звучат только в состояниях combat/tension
+        self._stem_clock = 0.0   # тик громкостей: раз в STEM_TICK_S
+        self._I_raw = 0.0        # сырая интенсивность от игры
+        self._I = 0.0            # сглаженная интенсивность (атака быстрее спада)
         mixer_ok = pygame.mixer.get_init() is not None
         if not mixer_ok or not _NUMPY_OK or _sndarray is None:
             return  # без звука/numpy игра работает тихо
@@ -476,6 +583,9 @@ class MusicManager:
             # Финалы синтезируются заранее, при старте (не во время перехода на экран результата)
             self._fin_ch = pygame.mixer.Channel(CH_STING)
             self._fin_ch.set_volume(0.0)
+            self._stem_ch = [pygame.mixer.Channel(CH_STEM0 + i) for i in range(len(STEM_NAMES))]
+            for ch in self._stem_ch:
+                ch.set_volume(0.0)
             self._fin_sounds = {k: _to_sound(b(), FINALE_LEVEL) for k, b in FINALE_BUILDERS.items()}
             self.enabled = True
             self.set_state("menu")
@@ -489,7 +599,36 @@ class MusicManager:
         targets = STATE_TARGETS.get(name, STATE_TARGETS["menu"])
         for ch in (CH_MENU, CH_COMBAT, CH_TENSION):
             self._target[ch] = targets.get(ch, 0.0)
+        self._stem_on = name in ("combat", "tension") and bool(self._stem_ch)
+        if self._stem_on:
+            # в бою музыку ведут стемы: старые слои боя молчат
+            self._target[CH_COMBAT] = 0.0
+            self._target[CH_TENSION] = 0.0
         self._fin_target = 0.0
+
+    def start_level(self, level_idx: int) -> None:
+        """Старт уровня: синтез стемов (кэш по уровню) и запуск петель на каналах 4..7.
+        Синтез — здесь, до входа в бой; в кадре боя ничего не синтезируется."""
+        if not self.enabled or not self._stem_ch:
+            return
+        sounds = _stem_sounds(level_idx + 1)
+        for i, name in enumerate(STEM_NAMES):
+            ch = self._stem_ch[i]
+            ch.set_volume(0.0)
+            ch.play(sounds[name], loops=-1)
+            self._stem_cur[i] = 0.0
+            self._stem_gate[i] = False
+        self._I = 0.0
+        self._I_raw = 0.0
+        self._stem_clock = 0.0
+
+    def set_intensity_inputs(self, enemies: int, dmg_frac: float, boss: bool, hp_frac: float) -> None:
+        """Вход интенсивности из боя: живые враги, урон за 5 с (доля max HP), босс, HP."""
+        self._I_raw = intensity_raw(enemies, dmg_frac, boss, hp_frac)
+
+    def stem_snapshot(self) -> Tuple[float, List[float]]:
+        """Для лога soak: сглаженная интенсивность и громкости стемов (до мастер-громкости)."""
+        return self._I, list(self._stem_cur)
 
     def play_finale(self, kind: str) -> None:
         """Одноразовая тема финала (victory/death/level_clear): слои глохнут кроссфейдом, тема нарастает.
@@ -500,6 +639,7 @@ class MusicManager:
         for ch in (CH_MENU, CH_COMBAT, CH_TENSION):
             self._target[ch] = 0.0
         self._fin_target = 1.0
+        self._stem_on = False  # финал глушит стемы кроссфейдом через цели громкости
         self._fin_ch.play(self._fin_sounds[kind])
 
     def play_victory(self) -> None:
@@ -519,6 +659,13 @@ class MusicManager:
         if not self.enabled:
             return
         k = min(1.0, dt * _FADE_SPEED)
+        # интенсивность: быстрый рост, медленный спад (экспоненциальное сглаживание)
+        rate = INTENS_ATTACK if self._I_raw > self._I else INTENS_DECAY
+        self._I += (self._I_raw - self._I) * (1.0 - math.exp(-dt * rate))
+        self._stem_clock += dt
+        if self._stem_clock >= STEM_TICK_S:
+            self._stem_clock = 0.0
+            self._tick_stems()
         for ch, channel in self._channels.items():
             goal = self._target[ch] * self.master * self.duck
             self._cur[ch] += (goal - self._cur[ch]) * k
@@ -527,12 +674,32 @@ class MusicManager:
             self._fin_cur += (self._fin_target - self._fin_cur) * k
             self._fin_ch.set_volume(max(0.0, min(1.0, self._fin_cur * self.master * self.duck)))
 
+    def _tick_stems(self) -> None:
+        """Раз в STEM_TICK_S: гейты стемов с гистерезисом и шаг громкости каналов не больше STEM_STEP."""
+        for i, ch in enumerate(self._stem_ch):
+            if self._stem_on:
+                gate = self._stem_gate[i]
+                if not gate and self._I >= STEM_ON_AT[i]:
+                    gate = True
+                elif gate and self._I < STEM_ON_AT[i] - STEM_HYST:
+                    gate = False
+                self._stem_gate[i] = gate
+                goal = 1.0 if gate else 0.0
+            else:
+                goal = 0.0
+            cur = self._stem_cur[i]
+            cur += max(-STEM_STEP, min(STEM_STEP, goal - cur))
+            self._stem_cur[i] = cur
+            ch.set_volume(max(0.0, min(1.0, cur * self.master * self.duck)))
+
     def stop_all(self) -> None:
         """Останавливает все слои (выход из игры)."""
         if not self.enabled:
             return
         for channel in self._channels.values():
             channel.stop()
+        for ch in self._stem_ch:
+            ch.stop()
         if self._fin_ch is not None:
             self._fin_ch.stop()
 

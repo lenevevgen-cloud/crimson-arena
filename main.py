@@ -33,6 +33,7 @@ from assets import (
     toxic_puddle_surface,
     generate_all_assets,
     level_tileset,
+    theme_for_level,
 )
 import hud as hud_module
 import bestiary
@@ -126,8 +127,13 @@ from evolutions import (
     segment_distance,
 )
 from hud import CODEX_TABS, HUD
+from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, MenuFire  # живое меню (шаг 29 B)
+# Переходы выбора уровня (шаг 29 C, ТЗ): фейд ~160 мс при входе в выбор уровня и при Esc назад.
+LEVEL_FADE_S = 0.16
+LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка вверх/вниз — на 5 карточек (как LEVEL_GRID_COLS в hud)
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
+    MONSTER_SPECS,  # имена монстров для подсказки итогов (шаг 29 D)
     CORPSE_CAP,
     Corpse,
     ELITE_AFFIX_COLORS,
@@ -154,7 +160,11 @@ from shop import (
 )
 import leaderboard
 import music
+import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
+from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
+    VIGNETTE_COLOR, Ambient, Hitstop, bake_floor, death_contour_sprite, decal_sprite, vignette_alpha, vignette_sprite,
+)
 import player as player_module
 from player import (
     BERSERK_KILL_HEAL,
@@ -172,6 +182,7 @@ from telemetry import GROUP_LABEL, RunTelemetry
 from sound import SoundManager, DROP_TICK_LAST_S
 from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
+    layer_ok,  # слой попадания летающих/наземных (шаг 30 Z)
     ACID_PUDDLE_DAMAGE,
     ACID_PUDDLE_MAX,
     ACID_PUDDLE_R,
@@ -381,11 +392,22 @@ class Game:
         self.assets = generate_all_assets()
         hud_module.preload_ui_sprites(self.assets)  # не генерировать набор заново в первом кадре магазина
         self.sound = SoundManager()
+        self.menu_fire = MenuFire(self.assets, self.sound, (SCREEN_W, SCREEN_H))  # живое меню (шаг 29 B)
+        self._menu_pending: Optional[Tuple[float, str]] = None  # выстрел по кнопке: (время до перехода, кнопка)
+        self._menu_focus = "start"   # фокус клавиатуры (стрелки); по умолчанию «ИГРАТЬ»
+        self._menu_keyboard = False  # фокус виден только после стрелок
+        self._fade_t = 0.0           # короткий фейд перехода, с
         self.music = music.MusicManager()
         self.particles = ParticleSystem()
+        self.hitstop = Hitstop()  # замирание мира на 25/50/90 мс при попадании (шаг 29 A)
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
+        self.particles.trauma.enabled = self.save.screen_shake  # настройка «Тряска экрана» (шаг 29 A)
         self.hud.alt_theme = self.save.alt_theme  # альтернативная тема (шаг 27 F)
+        self.hud.level_assets = self.assets      # миниатюры карточек уровней: те же тайлы, что у уровня (шаг 29 C)
+        self._level_focus = 0                    # клавиатурный фокус на выборе уровня (стрелки, шаг 29 C)
+        self._level_keyboard = False             # рамка фокуса видна только после стрелок
+        self._fade_total = LEVEL_FADE_S          # длительность текущего фейда (для нормировки)
         self._konami_buf: List[int] = []  # последние клавиши в меню для пасхалки (шаг 27 F)
         # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
         self.run_class = self._usable_class(self.save.last_class)
@@ -406,6 +428,9 @@ class Game:
         self.settings_drag: Optional[int] = None   # ряд, за который тянут мышью
         self.state = STATE_MENU
         self.level_idx = 0
+        self.floor_surf: Optional[pygame.Surface] = None  # пререндер пола текущего уровня (шаг 29 A)
+        self.ambient: Optional[Ambient] = None            # фоновые объекты биома: 20–30 штук (шаг 29 A, п.5)
+        self.vignette_t = 0.0                             # таймер пульсации красной виньетки (шаг 29 A, п.6)
         self.diff_idx = 0          # сложность текущего забега (индекс в DIFFICULTIES)
         self.run_level = 0         # уровень, с которого начат текущий забег
         self.run_diff = 0
@@ -413,9 +438,11 @@ class Game:
         self.player: Optional[Player] = None
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
+        self._hit_log: List[Tuple[float, float]] = []  # (время забега, урон) за последние DMG_WINDOW_S (шаг 29 E)
         self.corpses: List[Corpse] = []  # трупы (шаг 28 B): без хитбокса, вне self.monsters
         self.player_bullets: List[Bullet] = []
         self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
+        self.contours_on = False                 # контуры смертей прошлых забегов видны до первой смерти нового забега (шаг 29 F)
         self._replace_hold = 0.0                 # сколько секунд удержан F рядом с дропом (шаг 27 E)
         self._replace_pick: Optional[Pickup] = None  # дроп, который заменит слот по цифре (после удержания)
         self._replace_target: Optional[Pickup] = None  # ближайший дроп у игрока (полоска удержания рисуется у него)
@@ -509,6 +536,7 @@ class Game:
         player_module.DASH_SPEED = _BASE_DASH_SPEED * self.tree_bonuses["dash_speed_mult"]
         self.shop = ShopState()
         self.telemetry = RunTelemetry()   # телеметрия нового забега (шаг 27 A/B)
+        self.contours_on = True           # контуры прошлых смертей — до первой смерти этого забега (шаг 29 F)
         self._last_hit = ("", "")
         self._replace_hold = 0.0
         self._replace_pick = None
@@ -522,6 +550,7 @@ class Game:
         self.drone_y = self.player.y - 46.0
         self._load_level(self.run_level)
         self.state = STATE_PLAYING
+        self.music.start_level(self.level_idx)  # синтез стемов уровня — на старте, не в бою (шаг 29 E)
         self.music.set_state("combat")
 
     def _load_level(self, idx: int) -> None:
@@ -556,7 +585,22 @@ class Game:
         cols = aw // 64 + 2
         rows = ah // 64 + 2
         self.floor_map = [[1 if random.random() < 0.22 else 0 for _ in range(cols)] for _ in range(rows)]
+        self._bake_level_floor()
         self._update_camera()
+
+    def _bake_level_floor(self) -> None:
+        """Пол уровня пререндерится один раз (шаг 29 A): плитки по хэшу клетки; декали штампуются сюда же."""
+        lvl = self.level_idx + 1
+        tiles = level_tileset(self.assets, lvl)
+        rows, cols = len(self.floor_map), len(self.floor_map[0])
+        self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
+        self.particles.floor_sink = self._stamp_floor
+        self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl)  # фон биома, сид — номер уровня
+
+    def _stamp_floor(self, x: float, y: float, radius: float, kind: str) -> None:
+        """Штамп декали в пререндеренный пол (кровь, кислота, воронка)."""
+        spr = decal_sprite(kind, max(3, int(radius)))
+        self.floor_surf.blit(spr, (int(x) - spr.get_width() // 2, int(y) - spr.get_height() // 2))
 
     def _update_camera(self) -> None:
         assert self.player is not None and self.level_rt is not None
@@ -1013,6 +1057,54 @@ class Game:
         self.particles.spawn_explosion(m.x, m.y, 36.0)
         self.sound.play("explosion", 0.5)
 
+    def _juice_on_hit(self, m: Monster, b, kx: float, ky: float) -> None:
+        """Сок попадания (шаг 29 A): направленные искры от места удара (назад, к стрелку);
+        если щит принял удар спереди — отдельная дуга и звон. Ничего не влияет на урон."""
+        back = math.atan2(-b.vy, -b.vx)  # искры летят назад, против направления пули
+        kind = "boss" if m.mtype == "boss" else ("elite" if m.elite else "normal")
+        self.hitstop.request(kind)  # 25 мс обычное, 50 мс элитка, 90 мс босс; не чаще раза в 120 мс
+        color = (255, 90, 70) if b.is_crit else (255, 236, 170)
+        self.particles.sparks.emit(b.x, b.y, back, color)
+        if m.mtype == "shield":
+            mult = m.directional_mult(kx, ky)
+            self.telemetry.add_shield_hit(b.damage, b.damage * (1.0 - min(1.0, mult)))  # подсказка D (шаг 29)
+            if mult < 1.0:
+                self.particles.arcs.emit(m.x, m.y, back)   # дуга на стороне щита
+                self.sound.play_fx("shield_block", 0.5)     # звон заблокированного удара
+
+    def _death_marks_for_level(self, level_num: int) -> List[Dict[str, float]]:
+        """Контуры прошлых смертей этого уровня (шаг 29 F). Чистая выборка из progress.json."""
+        return [mk for mk in self.save.death_marks if mk["level"] == level_num]
+
+    def _draw_death_contours(self, cx: float, cy: float) -> None:
+        """Пунктирные контуры мест прошлых смертей; только рисование, на бой не влияет (шаг 29 F)."""
+        if not self.contours_on or self.level_rt is None or self.state != STATE_PLAYING:
+            return
+        spr = death_contour_sprite()
+        half = spr.get_width() // 2
+        for mk in self._death_marks_for_level(self.level_idx + 1):  # номер уровня как у смерти (reached_level)
+            self.screen.blit(spr, (int(mk["x"] - cx) - half, int(mk["y"] - cy) - half))
+
+    def _update_music_intensity(self) -> None:
+        """Раз в кадр: интенсивность для стемов музыки (шаг 29 E). Без аллокаций: окно урона — короткий список."""
+        if self.player is None:
+            return
+        now = self.telemetry.run_time
+        while self._hit_log and now - self._hit_log[0][0] > music.DMG_WINDOW_S:
+            self._hit_log.pop(0)
+        dmg_window = sum(a for _t, a in self._hit_log)
+        max_hp = max(1.0, float(self.player.max_hp))
+        enemies = 0
+        boss = False
+        for m in self.monsters:
+            if m.dead:
+                continue
+            if m.mtype == "boss":
+                boss = True
+            else:
+                enemies += 1
+        self.music.set_intensity_inputs(enemies, dmg_window / max_hp, boss, self.player.hp / max_hp)
+
     def _hit_player(self, dmg: Damage, shake: Tuple[float, float], attacker: str = "") -> bool:
         """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл.
         attacker — mtype монстра-стрелка, если известен (телеметрия смерти, шаг 27 A)."""
@@ -1020,6 +1112,7 @@ class Game:
             return False
         if self.player.take_damage(dmg.amount, dmg.kx, dmg.ky):
             self._last_hit = (attacker, dmg.source)
+            self._hit_log.append((self.telemetry.run_time, float(dmg.amount)))  # окно урона за 5 с для музыки (шаг 29 E)
             self.sound.play("player_hurt")
             self.particles.add_shake(shake[0], shake[1])
             return True
@@ -1135,6 +1228,8 @@ class Game:
                 "period": period, "kind": kind, "target": target, "owner": owner,
             }
         )
+        if kind == "acid":
+            self.particles.stamp(x, y, radius * 0.8, "acid")  # след кислоты остаётся на полу (шаг 29 A)
 
     def _update_puddles(self, dt: float) -> None:
         """Лужи живут t секунд; внутри каждые period секунд — урон цели (игроку или монстрам)."""
@@ -1159,7 +1254,7 @@ class Game:
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
                 for m in self.monsters:
-                    if m.dead:
+                    if m.dead or m.flying:  # лужи бьют только по земле (шаг 30 Z)
                         continue
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
                         self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
@@ -1516,10 +1611,23 @@ class Game:
             self.player.x, self.player.y - 40, "ПЕРЕБРОС", color=(130, 230, 255)
         )
 
+    def _results_hint(self) -> Optional[Dict[str, str]]:
+        """Подсказка итогов (шаг 29 D): по данным забега; имена монстров — из спецификаций."""
+        names = {k: spec.name for k, spec in MONSTER_SPECS.items()}
+        return hints.pick_hint(self.results_run or {}, names)
+
+    def _codex_to_card(self, key: str) -> None:
+        """Переход из подсказки: вкладка «Бестиарий», карточка обведена (шаг 29 D)."""
+        self.hud.bestiary_focus = key
+        self.codex_tab = CODEX_TABS.index("Бестиарий")
+        self.codex_scroll = 0
+        self.state = STATE_CODEX
+
     def _codex_switch_tab(self, tab: int) -> None:
         """Кодекс: переход на вкладку (по кругу для Tab и стрелок); прокрутка сбрасывается."""
         self.codex_tab = tab % len(CODEX_TABS)
         self.codex_scroll = 0
+        self.hud.bestiary_focus = ""  # выделение из подсказки живёт до смены вкладки (шаг 29 D)
 
     def _codex_scroll_by(self, delta: int) -> None:
         """Кодекс: прокрутка вкладки, зажата в пределах содержимого (максимум сообщает hud)."""
@@ -1642,9 +1750,14 @@ class Game:
         self._save_best()
         if not victory:
             attacker, source = self._last_hit
-            self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level)  # шаг 27 A
+            self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level,
+                                     x=self.player.x, y=self.player.y)  # шаг 27 A; место — для контуров (шаг 29 F)
         self.results_run = self.telemetry.to_dict()  # снимок для экрана итогов (шаг 27 C)
         self.save.set_last_run(self.results_run)  # телеметрия забега — в progress.json (шаг 27 A)
+        self.contours_on = False  # первая смерть забега: контуры прошлых забегов гаснут (шаг 29 F)
+        death = self.telemetry.death
+        if not victory and death is not None and "x" in death:
+            self.save.add_death_mark(int(death["level"]), float(death["x"]), float(death["y"]))  # контур в progress.json (шаг 29 F)
         self.save.save()
         self.pending_record = {
             "score": self.player.score,
@@ -1739,6 +1852,12 @@ class Game:
                 return row
         return None
 
+    def _toggle_screen_shake(self) -> None:
+        """Настройка «Тряска экрана» (шаг 29 A): действует сразу; в progress.json пишется через save_manager."""
+        self.save.set_screen_shake(not self.save.screen_shake)
+        self.particles.trauma.enabled = self.save.screen_shake
+        self.sound.play("pickup")
+
     def _toggle_all_weapons(self) -> None:
         """Переключатель «Всё оружие открыто»: действует сразу, пишется в progress.json."""
         self.save.set_all_weapons_open(not self.save.all_weapons_open)
@@ -1766,6 +1885,108 @@ class Game:
         self.enemy_bullets = []
         self.pickups = []
         self.super_flash_timer = 0.0
+
+    def _menu_rect(self, key: str) -> pygame.Rect:
+        """Прямоугольник кнопки главного меню по ключу MENU_ORDER (hitbox не зависит от повреждений)."""
+        return {
+            "start": self.hud.menu_start_rect, "skills": self.hud.menu_skills_rect,
+            "records": self.hud.menu_records_rect, "settings": self.hud.menu_settings_rect,
+            "quit": self.hud.menu_quit_rect, "codex": self.hud.menu_codex_rect,
+        }[key]
+
+    def _menu_key_at(self, pos: Tuple[int, int]) -> Optional[str]:
+        for key in MENU_ORDER:
+            if self._menu_rect(key).collidepoint(pos):
+                return key
+        return None
+
+    def _menu_press(self, key: str, point: Optional[Tuple[int, int]]) -> None:
+        """Выстрел по кнопке. Повторный клик в окне перехода игнорируется (решение шага 29 B)."""
+        if self._menu_pending is not None:
+            return
+        rect = self._menu_rect(key)
+        self._menu_focus = key
+        self.menu_fire.set_weapon_from_save(self.save.last_run)  # оружие последней смерти; без забегов — пистолет
+        self.menu_fire.fire(key, rect, point if point is not None else rect.center)
+        self._menu_pending = (MENU_SHOT_DELAY_S, key)
+
+    def _menu_activate(self, key: str) -> None:
+        """Действие кнопки главного меню (то, что раньше выполнялось сразу по клику)."""
+        if key == "start":
+            self.state = STATE_LEVEL_SELECT
+            self._level_focus = self.save.last_level if self.save.is_level_unlocked(self.save.last_level) else 0
+            self._level_keyboard = False
+        elif key == "skills":
+            self.state = STATE_SKILL_TREE
+        elif key == "codex":
+            self.state = STATE_CODEX
+        elif key == "records":
+            self.records_open = True
+        elif key == "settings":
+            self._open_settings()
+        elif key == "quit":
+            self.music.stop_all()
+            pygame.quit()
+            sys.exit(0)
+
+    def _menu_tick(self, dt: float) -> None:
+        """Каждый кадр: живое меню (герой, следы, дым) и отложенный переход после выстрела."""
+        if self.state == STATE_MENU:
+            self.menu_fire.update(dt, pygame.mouse.get_pos())
+        if self._menu_pending is not None:
+            t, key = self._menu_pending
+            t -= dt
+            if t <= 0.0:
+                self._menu_pending = None
+                self._menu_activate(key)
+                if self.state != STATE_MENU:
+                    self.menu_fire.reset_frost()  # меню закрыто: подмерзание не переживает переход
+                self._start_fade()
+            else:
+                self._menu_pending = (t, key)
+        if self._fade_t > 0.0:
+            self._fade_t = max(0.0, self._fade_t - dt)
+
+    def _start_fade(self, seconds: float = LEVEL_FADE_S) -> None:
+        """Фейд перехода: экран из чёрного за seconds (по ТЗ ~160 мс для выбора уровня)."""
+        self._fade_t = seconds
+        self._fade_total = seconds
+
+    def _present(self) -> None:
+        """Вывод кадра. Короткий фейд перехода накладывается чёрным поверх экрана."""
+        if self._fade_t > 0.0:
+            shade = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+            shade.fill((0, 0, 0, max(0, min(255, int(255 * self._fade_t / self._fade_total)))))
+            self.screen.blit(shade, (0, 0))
+        pygame.display.flip()
+
+    def _start_level(self, level_idx: int, diff_idx: int) -> None:
+        """Старт забега с выбранного уровня; уровень запоминается в progress.json (шаг 29 C)."""
+        self.save.set_last_level(level_idx)
+        self.start_new_run(level_idx, diff_idx)
+
+    def _level_move(self, dx: int, dy: int) -> None:
+        """Стрелки на выборе уровня: фокус на соседнюю карточку по сетке; закрытые не выбираются."""
+        self._level_keyboard = True
+        n = len(LEVELS)
+        col, row = self._level_focus % LEVEL_GRID_COLS_KEYS, self._level_focus // LEVEL_GRID_COLS_KEYS
+        col = max(0, min(LEVEL_GRID_COLS_KEYS - 1, col + dx))
+        row = max(0, row + dy)
+        new = row * LEVEL_GRID_COLS_KEYS + col
+        if 0 <= new < n and self.save.is_level_unlocked(new):
+            self._level_focus = new
+
+    def _level_enter_focus(self) -> None:
+        """Enter на фокусе: та же сложность, что у клика по карточке (лучшая доступная)."""
+        idx = self._level_focus
+        if not self.save.is_level_unlocked(idx):
+            return
+        self._start_level(idx, self.save.highest_available_difficulty(idx, len(DIFFICULTIES)))
+
+    def _level_back(self) -> None:
+        """Назад из выбора уровня в меню с фейдом."""
+        self._go_menu()
+        self._start_fade(LEVEL_FADE_S)
 
     def _go_menu(self) -> None:
         """Переход в главное меню: возвращаем музыку меню (на экранах результата и в паузе она заглушена)."""
@@ -1798,22 +2019,20 @@ class Game:
                     elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.menu_quit_rect.collidepoint(mouse_pos):
                         self.records_open = False
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                    if self.hud.menu_start_rect.collidepoint(mouse_pos):
-                        self.state = STATE_LEVEL_SELECT
-                    elif self.hud.menu_skills_rect.collidepoint(mouse_pos):
-                        self.state = STATE_SKILL_TREE
-                    elif self.hud.menu_codex_rect.collidepoint(mouse_pos):
-                        self.state = STATE_CODEX
-                    elif self.hud.menu_records_rect.collidepoint(mouse_pos):
-                        self.records_open = True
-                    elif self.hud.menu_settings_rect.collidepoint(mouse_pos):
-                        self._open_settings()
-                    elif self.hud.menu_quit_rect.collidepoint(mouse_pos):
-                        self.music.stop_all()
-                        pygame.quit()
-                        sys.exit(0)
+                    key = self._menu_key_at(mouse_pos)
+                    if key is not None:
+                        self._menu_keyboard = False
+                        self._menu_press(key, mouse_pos)  # выстрел по кнопке, переход через 0.5 с (шаг 29 B)
+                elif ev.type == pygame.MOUSEMOTION:
+                    self._menu_keyboard = False
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT):
+                    step = -1 if ev.key in (pygame.K_UP, pygame.K_LEFT) else 1
+                    idx = MENU_ORDER.index(self._menu_focus) if self._menu_focus in MENU_ORDER else 0
+                    self._menu_focus = MENU_ORDER[(idx + step) % len(MENU_ORDER)]
+                    self._menu_keyboard = True
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    self.state = STATE_LEVEL_SELECT
+                    self._menu_keyboard = True
+                    self._menu_press(self._menu_focus, None)  # Enter — тот же выстрел, герой разворачивается к кнопке
                 elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_c:
                     self.state = STATE_CODEX
             elif self.state == STATE_CODEX:
@@ -1846,14 +2065,21 @@ class Game:
             elif self.state == STATE_LEVEL_SELECT:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
-                    self._go_menu()
-                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_TAB, pygame.K_RIGHT):
-                    self._cycle_class(1)
-                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_LEFT:
-                    self._cycle_class(-1)
+                    self._level_back()
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_TAB:
+                    self._cycle_class(1)  # класс — Tab (стрелки теперь двигают фокус по карточкам, шаг 29 C)
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
+                    dx = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1}.get(ev.key, 0)
+                    dy = {pygame.K_UP: -1, pygame.K_DOWN: 1}.get(ev.key, 0)
+                    self._level_move(dx, dy)
+                elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    self._level_enter_focus()
+                elif ev.type == pygame.MOUSEMOTION:
+                    self._level_keyboard = False
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.level_back_rect.collidepoint(mouse_pos):
-                    self._go_menu()
+                    self._level_back()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    self._level_keyboard = False
                     cid = self.hud.class_card_at(ev.pos)
                     if cid is not None:
                         self._select_class(cid)
@@ -1910,6 +2136,8 @@ class Game:
                         self._close_settings()
                     elif self.settings_row == 2 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
                         self._toggle_all_weapons()
+                    elif self.settings_row == 3 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
+                        self._toggle_screen_shake()
                     elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
                         delta = SETTINGS_STEP if ev.key == pygame.K_RIGHT else -SETTINGS_STEP
                         cur = self.music_volume if self.settings_row == 0 else self.sound_volume
@@ -1917,13 +2145,16 @@ class Game:
                         if self.settings_row == 1:
                             self.sound.play("pickup")  # образец громкости звуков
                     elif ev.key in (pygame.K_UP, pygame.K_DOWN):
-                        self.settings_row = max(0, min(2, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
+                        self.settings_row = max(0, min(3, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     if self.hud.settings_back_rect.collidepoint(ev.pos):
                         self._close_settings()
                     elif self.hud.settings_toggle_rect().collidepoint(ev.pos):
                         self.settings_row = 2
                         self._toggle_all_weapons()
+                    elif self.hud.settings_shake_rect().collidepoint(ev.pos):
+                        self.settings_row = 3
+                        self._toggle_screen_shake()
                     else:
                         row = self._settings_row_at(ev.pos)
                         if row is not None:
@@ -1978,6 +2209,10 @@ class Game:
                     ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_r)
                 ):
                     self.start_new_run()
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.hint_rect.w > 0 and self.hud.hint_rect.collidepoint(mouse_pos):
+                    hint = self._results_hint()  # подсказка → карточка врага в Кодексе (шаг 29 D)
+                    if hint is not None:
+                        self._codex_to_card(hint["key"])
                 elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.gameover_menu_rect.collidepoint(mouse_pos)) or (
                     ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE
                 ):
@@ -2047,6 +2282,11 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
+        self.hitstop.update(dt)  # таймеры замирания идут в реальном времени (шаг 29 A)
+        if self.ambient is not None:
+            self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
+        self.vignette_t += dt  # время пульсации виньетки при низком HP (шаг 29 A, п.6)
+        self._update_music_intensity()  # вход адаптивной музыки: враги, урон за 5 с, босс, HP (шаг 29 E)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
         if self.synergy_banner is not None:
@@ -2077,6 +2317,7 @@ class Game:
         self.player.ensure_weapon_ready()
 
         time_scale = 0.35 if self.player.slowmo_timer > 0.0 else 1.0
+        time_scale *= self.hitstop.world_scale()  # попадание: мир замирает на 25/50/90 мс; игрок не замирает
 
         # Стрельба («Ярость боли» и «Фугас» применяются внутри try_shoot)
         fired_now = False
@@ -2149,6 +2390,7 @@ class Game:
                 dt=dt * time_scale,
                 px=self.player.x,
                 py=self.player.y,
+                player_dashing=self.player.dash_timer > 0.0,  # рывок: дальние не стреляют (шаг 30, решение)
                 arena_w=aw,
                 arena_h=ah,
                 obstacles=obstacles,
@@ -2284,6 +2526,8 @@ class Game:
                 for m in self.monsters:
                     if m.dead or id(m) in b.hit_ids:
                         continue
+                    if not layer_ok(b, m.flying):  # слой попадания (шаг 30 Z)
+                        continue
                     if b.secondary and b.attack is not None and id(m) in b.attack["ids"]:
                         continue  # вторичный удар: одна цель один раз за атаку
                     if circle_hit(b.x, b.y, b.radius, m.x, m.y, m.radius):
@@ -2310,6 +2554,7 @@ class Game:
                             ),
                             HitFx(blood=6, blood_angle=b.angle, blood_pos=(b.x, b.y), number=True),
                         )
+                        self._juice_on_hit(m, b, kx, ky)  # искры, дуга и звон щита (шаг 29 A)
                         if b.slow_factor > 0.0:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         if b.attack is not None:
@@ -2435,15 +2680,16 @@ class Game:
     def draw(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
         if self.state == STATE_LEVEL_SELECT:
-            pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class)
-            pygame.display.flip()
+            focus = self._level_focus if self._level_keyboard else None
+            pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class, focus=focus)
+            self._present()
             if pick is not None:
-                self.start_new_run(pick[0], pick[1])
+                self._start_level(pick[0], pick[1])
             return
         if self.state == STATE_SKILL_TREE:
             self.hud.draw_skill_tree(self.screen, self.save, None)
             self.hud.draw_skill_tree_footer(self.screen, self.save)
-            pygame.display.flip()
+            self._present()
             return
         if self.state == STATE_CODEX:
             self.hud.draw_codex(
@@ -2451,24 +2697,26 @@ class Game:
                 self.run_seen_upgrades, self.run_seen_shop, self.assets["icons"], self.codex_scroll,
                 self.assets["monsters"],
             )
-            pygame.display.flip()
+            self._present()
             return
         if self.state == STATE_SETTINGS:
             self.hud.draw_settings(
                 self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos,
                 all_weapons_open=self.save.all_weapons_open,
+                screen_shake=self.save.screen_shake,
             )
-            pygame.display.flip()
+            self._present()
             return
         if self.state == STATE_MENU:
             if self.records_open:
                 self.hud.draw_records_screen(self.screen, leaderboard.load_entries(), mouse_pos)
             else:
-                self.hud.draw_menu(self.screen, mouse_pos)
+                focus = self._menu_focus if self._menu_keyboard else None
+                self.hud.draw_menu(self.screen, mouse_pos, fx=self.menu_fire, focus=focus)
             if self.best > 0:
                 rec = self.hud.font_sm.render(f"Рекорд: {self.best}", True, (255, 215, 110))
                 self.screen.blit(rec, (SCREEN_W // 2 - rec.get_width() // 2, 542))
-            pygame.display.flip()
+            self._present()
             return
 
         assert self.player is not None and self.level_rt is not None
@@ -2477,15 +2725,15 @@ class Game:
         cy = self.cam_y + shake_y
 
         self.screen.fill((22, 25, 32))
-        tiles = level_tileset(self.assets, self.level_idx + 1)
-        start_col = max(0, int(cx // 64))
-        end_col = min(len(self.floor_map[0]), int((cx + SCREEN_W) // 64) + 2)
-        start_row = max(0, int(cy // 64))
-        end_row = min(len(self.floor_map), int((cy + SCREEN_H) // 64) + 2)
-        for r in range(start_row, end_row):
-            for c in range(start_col, end_col):
-                variant = floor_variant_index(c, r, self.level_idx + 1)
-                self.screen.blit(tiles[f"floor_{variant}"], (int(c * 64 - cx), int(r * 64 - cy)))
+        # пол — пререндер уровня (шаг 29 A): вырезаем видимую часть, без покадровой сборки плиток
+        ix, iy = int(cx), int(cy)
+        if self.floor_surf is not None:
+            view = pygame.Rect(ix, iy, SCREEN_W, SCREEN_H).clip(self.floor_surf.get_rect())
+            if view.w > 0 and view.h > 0:
+                self.screen.blit(self.floor_surf, (view.x - ix, view.y - iy), area=view)
+        if self.ambient is not None:
+            self.ambient.draw(self.screen, cx, cy, pygame.Rect(ix, iy, SCREEN_W, SCREEN_H))
+        tiles = level_tileset(self.assets, self.level_idx + 1)  # препятствия уровня (тайлы темы)
 
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
@@ -2528,11 +2776,13 @@ class Game:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
 
         self._draw_puddles(cx, cy)
+        self._draw_death_contours(cx, cy)  # контуры прошлых смертей — только на арене того же уровня (шаг 29 F)
         for c in self.corpses:  # трупы под живыми монстрами (шаг 28 B)
             c.draw(self.screen, cx, cy)
 
         boss_ref: Optional[Monster] = None
-        for m in self.monsters:
+        # порядок наложения по высоте: наземные ниже, летающие поверх (шаг 30 Z)
+        for m in sorted(self.monsters, key=lambda mm: (mm.z, mm.y)):
             if m.mtype == "boss":
                 boss_ref = m
             m.draw(self.screen, cx, cy, self.assets["monsters"])
@@ -2570,6 +2820,14 @@ class Game:
             pygame.draw.circle(self.screen, (255, 230, 120), (mx, my), 9, 2)
             pygame.draw.circle(self.screen, (255, 85, 85), (mx, my), 2)
 
+        # виньетка при HP < 30% — мировой слой, HUD рисуется поверх без неё (шаг 29 A, п.6)
+        if self.player is not None:
+            v_alpha = vignette_alpha(self.player.hp / max(1, self.player.max_hp), self.vignette_t)
+            if v_alpha > 0:
+                vig = vignette_sprite(SCREEN_W, SCREEN_H, VIGNETTE_COLOR)
+                vig.set_alpha(v_alpha)
+                self.screen.blit(vig, (0, 0))
+
         self.hud.draw_hud(
             self.screen,
             self.player,
@@ -2604,19 +2862,20 @@ class Game:
             self.run_seen_shop.update(s.uid for s in SHOP_POOL)  # Кодекс (C): магазин показан в забеге
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
         elif self.state == STATE_GAME_OVER:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries, self.results_run)
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries, self.results_run, self._results_hint())
         elif self.state == STATE_VICTORY:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries, self.results_run)
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries, self.results_run, self._results_hint())
         elif self.state == STATE_NAME_ENTRY:
             self.hud.draw_name_entry(self.screen, self.name_buf, self.pending_record or {}, mouse_pos)
 
-        pygame.display.flip()
+        self._present()
 
     def run(self) -> None:
         _log.info("Crimson Arena v%s (формат progress.json %s)", VERSION, PROGRESS_VERSION)  # шаг 26а
         while True:
             dt = min(0.05, self.clock.tick(FPS) / 1000.0)
             self.handle_events()
+            self._menu_tick(dt)  # живое меню и отложенный переход (шаг 29 B)
             self.update(dt)
             self.draw()
             self.music.update(dt)  # кроссфейды — каждый кадр, в любом состоянии

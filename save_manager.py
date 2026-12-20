@@ -11,8 +11,9 @@
   "player_name": "имя",                 # последнее введённое имя (до 12 символов), предзаполняет ввод
   "weapons_unlocked": ["laser", ...],   # открытое кампанией оружие (шаг 22); пистолет, автомат, дробовик — всегда
   "last_class": "rifleman",             # последний выбранный класс персонажа (шаг 22 C)
+  "last_level": 0,                      # последний выбранный уровень, индекс 0..9 (шаг 29 C)
   "bosses_defeated": [6],               # уровни, где побеждён босс (0-based; шаг 22 D)
-  "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false}
+  "settings": {"music_volume": x, "sound_volume": y, "all_weapons_open": false, "screen_shake": true}
 }
 
 Версия (шаг 23 A): поле "version" — текущая PROGRESS_VERSION. Файл без поля — версия 0
@@ -112,7 +113,8 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 7          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F)
+DEATH_MARKS_MAX = 30       # контуры смертей прошлых забегов (шаг 29 F): хранится не больше стольких, старые уходят первыми
+PROGRESS_VERSION = 10         # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -126,6 +128,7 @@ def _default_data() -> Dict[str, object]:
         "player_name": "",
         "weapons_unlocked": [],
         "last_class": "rifleman",
+        "last_level": 0,
         "bosses_defeated": [],
         # Накопители Кодекса (шаг 23 C): что получали/покупали хоть раз за историю
         "codex_upgrades": [],
@@ -135,6 +138,8 @@ def _default_data() -> Dict[str, object]:
         "codex_evolutions": [], # эволюции (шаг 26 D): uid рецептов, активированных хоть раз; миграция v3 -> v4 — пусто
         # Телеметрия последнего забега (шаг 27 A/B): словарь telemetry.RunTelemetry.to_dict(); миграция v4 -> v5 — пусто
         "last_run": {},
+        # Контуры смертей прошлых забегов (шаг 29 F): {level, x, y} из last_run; миграция v9 -> v10 — пусто
+        "death_marks": [],
         # Счётчики показанных подсказок (шаг 27 E): «зажми [F] + 1-4» — первые несколько раз; миграция v5 -> v6 — пусто
         "hint_counts": {},
         # Альтернативная цветовая тема (шаг 27 F, косметика): включается кодом в главном меню; миграция v6 -> v7 — False.
@@ -144,6 +149,7 @@ def _default_data() -> Dict[str, object]:
             "music_volume": DEFAULT_MUSIC_VOLUME,
             "sound_volume": DEFAULT_SOUND_VOLUME,
             "all_weapons_open": False,
+            "screen_shake": True,
         },
     }
 
@@ -198,6 +204,7 @@ class SaveManager:
         self.weapons_unlocked: set = set()    # открытое кампанией оружие (пистолет/автомат/дробовик — всегда)
         self.all_weapons_open = False         # переключатель «Всё оружие открыто» (settings)
         self.last_class = "rifleman"          # последний выбранный класс (валидирует main.py)
+        self.last_level = 0                   # последний выбранный уровень, индекс 0-based (шаг 29 C)
         self.bosses_defeated: set = set()     # уровни (0-based), где побеждён босс (шаг 22 D)
         self.codex_upgrades: set = set()      # uid улучшений из пула, полученных хоть раз (Кодекс, C)
         self.codex_shop: set = set()          # uid товаров магазина, купленных хоть раз (Кодекс, C)
@@ -262,8 +269,17 @@ class SaveManager:
         self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
         self.all_weapons_open = settings_raw.get("all_weapons_open") is True
+        # тряска экрана (шаг 29 A); поля нет в старых файлах — включена (миграция v8→v9)
+        self.screen_shake = settings_raw.get("screen_shake") is not False
         last_run_raw = data.get("last_run")
         self.last_run = dict(last_run_raw) if isinstance(last_run_raw, dict) else {}
+        marks_raw = data.get("death_marks")  # шаг 29 F; в старых файлах поля нет — пусто (миграция v9→v10)
+        self.death_marks = []
+        if isinstance(marks_raw, list):
+            for mk in marks_raw[-DEATH_MARKS_MAX:]:
+                if isinstance(mk, dict) and isinstance(mk.get("level"), int) and isinstance(mk.get("x"), (int, float)) \
+                        and isinstance(mk.get("y"), (int, float)):
+                    self.death_marks.append({"level": int(mk["level"]), "x": float(mk["x"]), "y": float(mk["y"])})
         hints_raw = data.get("hint_counts")
         self.hint_counts = {}
         if isinstance(hints_raw, dict):
@@ -285,6 +301,8 @@ class SaveManager:
         self.codex_evolutions = _str_set(data.get("codex_evolutions"))
         lc = data.get("last_class")
         self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
+        ll = data.get("last_level")
+        self.last_level = ll if isinstance(ll, int) and not isinstance(ll, bool) and 0 <= ll < self.total_levels else 0
         # Согласованность: пройденный уровень открывает следующий
         for idx in self.cleared:
             self.unlocked_levels = max(self.unlocked_levels, min(self.total_levels, idx + 2))
@@ -301,6 +319,7 @@ class SaveManager:
             "version": PROGRESS_VERSION,
             "app_version": VERSION,   # версия игры, пишется при каждом сохранении (шаг 26а)
             "last_class": self.last_class,
+            "last_level": self.last_level,
             "bosses_defeated": sorted(self.bosses_defeated),
             "codex_upgrades": sorted(self.codex_upgrades),
             "codex_shop": sorted(self.codex_shop),
@@ -308,12 +327,14 @@ class SaveManager:
             "codex_monsters": sorted(self.codex_monsters),
             "codex_evolutions": sorted(self.codex_evolutions),
             "last_run": self.last_run,
+            "death_marks": self.death_marks,
             "hint_counts": dict(sorted(self.hint_counts.items())),
             "alt_theme": self.alt_theme,
             "settings": {
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
                 "all_weapons_open": self.all_weapons_open,
+                "screen_shake": self.screen_shake,
             },
         }
 
@@ -436,9 +457,27 @@ class SaveManager:
         self.bosses_defeated.add(level_idx)
         return self.save()
 
+    def set_last_level(self, level_idx: int) -> bool:
+        """Запоминает выбранный уровень (0-based) и пишет файл (шаг 29 C). False — ошибка записи."""
+        if not (0 <= level_idx < self.total_levels):
+            return False
+        self.last_level = level_idx
+        return self.save()
+
     def set_last_class(self, cid: str) -> bool:
         """Запоминает выбранный класс и пишет файл. False — ошибка записи."""
         self.last_class = cid
+        return self.save()
+
+    def add_death_mark(self, level: int, x: float, y: float) -> bool:
+        """Контур смерти (шаг 29 F): место смерти на уровне level; хранится до DEATH_MARKS_MAX. False — ошибка записи."""
+        self.death_marks.append({"level": int(level), "x": round(float(x), 1), "y": round(float(y), 1)})
+        del self.death_marks[:-DEATH_MARKS_MAX]
+        return self.save()
+
+    def set_screen_shake(self, flag: bool) -> bool:
+        """Настройка «Тряска экрана» (шаг 29 A): действует сразу, пишется в progress.json. False — ошибка записи."""
+        self.screen_shake = bool(flag)
         return self.save()
 
     def set_all_weapons_open(self, flag: bool) -> bool:

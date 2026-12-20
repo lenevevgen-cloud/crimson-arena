@@ -19,7 +19,7 @@ from music import RESERVED_CHANNELS, SAMPLE_RATE  # каналы 0..3 — муз
 # Частота дискретизации — та же, что у микшера (music.pre_init). Иначе звуки играются вдвое быстрее:
 # на октаву выше и вдвое короче, чем задумано.
 SR = SAMPLE_RATE
-MIXER_CHANNELS_TOTAL = 16  # RESERVED_CHANNELS музыкальных + 12 эффектных
+MIXER_CHANNELS_TOTAL = 20  # RESERVED_CHANNELS музыкальных (4 слоя + финал + 4 стема боя, шаг 29 E) + 12 эффектных
 
 # Шаг 28 D: звуки подбора и таймера. Всё синтезируется заранее (в память), в кадре ничего не считается.
 EQUIP_VARIANTS = 5          # вариантов клацанья подбора: высота разная, выбирается случайно
@@ -276,6 +276,16 @@ class SoundManager:
         self.sounds["medkit"] = _to_sound(_medkit(), 0.40)
         self.sounds["ammo"] = _to_sound(_ammo(), 0.42)
         self.sounds["drop_tick"] = _to_sound(_drop_tick(), 0.16)
+        # Шипение кислоты (шаг 29 B): короткий высокочастотный шум с затуханием, для выстрела кислотой в меню
+        n_hiss = int(SR * 0.45)
+        # Локальный генератор с фиксированным сидом: глобальный np.random не трогается (эталон шага 29 B).
+        hiss_noise = np.random.default_rng(0x5EED).uniform(-1.0, 1.0, n_hiss)
+        self.sounds["hiss"] = _to_sound(_highpass(hiss_noise, 2800.0) * _env(n_hiss, 0.02, 0.18), 0.32)
+        # Звон щита (шаг 29 A): два металлических тона с быстрым спадом; без RNG (детерминировано)
+        n_ping = int(SR * 0.22)
+        tt = np.arange(n_ping) / SR
+        ping = 0.6 * np.sin(2 * math.pi * 1700.0 * tt) + 0.4 * np.sin(2 * math.pi * 2450.0 * tt)
+        self.sounds["shield_block"] = _to_sound(ping * np.exp(-tt * 26.0), 0.28)
         spread = EQUIP_PITCH_SPREAD
         factors = [1.0 - spread + 2.0 * spread * i / (EQUIP_VARIANTS - 1) for i in range(EQUIP_VARIANTS)]
         self.variants["equip"] = [_to_sound(_equip(k), 0.42) for k in factors]

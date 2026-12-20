@@ -7,9 +7,11 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 import pygame
+
+from juice import ArcPool, SparkPool, Trauma, flash_sprite, FLASH_BLEND_S  # искры и дуги щита: пулы без аллокаций (шаг 29 A)
 
 MAX_PARTICLES = 600
 MAX_BLOOD_DECALS = 320
@@ -75,8 +77,12 @@ class ParticleSystem:
         self.particles: List[Particle] = []
         self.decals: List[BloodDecal] = []
         self.texts: List[FloatingText] = []
-        self.shake_intensity: float = 0.0
-        self.shake_timer: float = 0.0
+        self.trauma = Trauma()     # тряска мира: trauma 0..1, смещение trauma² × 14 px (шаг 29 A)
+        # штамп декали в пререндеренный пол уровня: sink(x, y, радиус, вид); None — старый список декалей
+        self.floor_sink: Optional[Callable[[float, float, float, str], None]] = None
+        self.flashes: List[list] = []  # вспышки взрыва BLEND_ADD: [x, y, радиус, время жизни, цвет]
+        self.sparks = SparkPool()  # направленные искры попадания (шаг 29 A)
+        self.arcs = ArcPool()      # дуги заблокированного щитом удара (шаг 29 A)
         self._font = pygame.font.SysFont("arial", 16, bold=True)
         self._font_big = pygame.font.SysFont("arial", 24, bold=True)
 
@@ -85,20 +91,17 @@ class ParticleSystem:
         self.particles.clear()
         self.decals.clear()
         self.texts.clear()
-        self.shake_intensity = 0.0
-        self.shake_timer = 0.0
+        self.sparks.clear()
+        self.arcs.clear()
+        self.trauma.reset()
+        self.flashes.clear()
 
     def add_shake(self, intensity: float, duration: float = 0.25) -> None:
-        self.shake_intensity = max(self.shake_intensity, intensity)
-        self.shake_timer = max(self.shake_timer, duration)
+        self.trauma.add_intensity(intensity)  # duration — старый параметр, распад теперь по trauma
 
     def get_shake_offset(self) -> Tuple[int, int]:
-        if self.shake_timer <= 0.0 or self.shake_intensity <= 0.1:
-            return (0, 0)
-        amp = min(SHAKE_MAX_PX, self.shake_intensity * SHAKE_PX_PER_UNIT)
-        ox = int(random.uniform(-amp, amp))
-        oy = int(random.uniform(-amp, amp))
-        return (ox, oy)
+        """Смещение мира от тряски; HUD им не пользуется (шаг 29 A)."""
+        return self.trauma.offset()
 
     def spawn_blood(self, x: float, y: float, angle: float, count: int = 8, is_kill: bool = False) -> None:
         """Брызги крови при попадании и пятна на полу."""
@@ -117,14 +120,15 @@ class ParticleSystem:
             )
         decal_count = 3 if is_kill else 1
         for _ in range(decal_count):
-            self.decals.append(
-                BloodDecal(
-                    x=x + random.uniform(-12, 12),
-                    y=y + random.uniform(-12, 12),
-                    radius=random.uniform(4.0, 10.0 if is_kill else 6.5),
-                    color=(random.randint(95, 135), 14, 20),
-                )
-            )
+            # порядок вызовов random сохранён (эталон); пятно штампуется в пол, если пол уровня пререндерен
+            dx = x + random.uniform(-12, 12)
+            dy = y + random.uniform(-12, 12)
+            rad = random.uniform(4.0, 10.0 if is_kill else 6.5)
+            col = (random.randint(95, 135), 14, 20)
+            if self.floor_sink is not None:
+                self.floor_sink(dx, dy, rad, "blood")
+            else:
+                self.decals.append(BloodDecal(x=dx, y=dy, radius=rad, color=col))
         if len(self.decals) > MAX_BLOOD_DECALS:
             self.decals = self.decals[-MAX_BLOOD_DECALS:]
         if len(self.particles) > MAX_PARTICLES:
@@ -203,6 +207,14 @@ class ParticleSystem:
                 )
             )
         self.add_shake(min(18.0, radius * 0.14), 0.30)
+        # воронка на полу (штамп) и вспышка BLEND_ADD ~40 мс (шаг 29 A); без random
+        self.stamp(x, y, radius * 0.55, "crater")
+        self.flashes.append([x, y, radius, FLASH_BLEND_S, color])
+
+    def stamp(self, x: float, y: float, radius: float, kind: str) -> None:
+        """Штамп декали (acid/crater/blood) в пол уровня, если пол пререндерен (шаг 29 A)."""
+        if self.floor_sink is not None:
+            self.floor_sink(x, y, radius, kind)
 
     def spawn_dash_trail(self, x: float, y: float) -> None:
         """След рывка игрока."""
@@ -237,9 +249,12 @@ class ParticleSystem:
 
     def update(self, dt: float) -> None:
         """Обновляет частицы, текст и тряску."""
-        if self.shake_timer > 0.0:
-            self.shake_timer = max(0.0, self.shake_timer - dt)
-            self.shake_intensity = max(0.0, self.shake_intensity - dt * 32.0)
+        self.sparks.update(dt)
+        self.arcs.update(dt)
+        self.trauma.update(dt)
+        for fl in self.flashes:
+            fl[3] -= dt
+        self.flashes = [fl for fl in self.flashes if fl[3] > 0.0]
         alive_particles: List[Particle] = []
         for p in self.particles:
             p.life -= dt
@@ -270,6 +285,12 @@ class ParticleSystem:
 
     def draw_particles(self, surf: pygame.Surface, cam_x: float, cam_y: float) -> None:
         """Рисует активные частицы и всплывающий урон."""
+        self.arcs.draw(surf, cam_x, cam_y)
+        self.sparks.draw(surf, cam_x, cam_y)
+        for fx, fy, frad, flife, fcol in self.flashes:
+            spr = flash_sprite(int(frad * 0.9), fcol)
+            surf.blit(spr, (int(fx - cam_x) - spr.get_width() // 2, int(fy - cam_y) - spr.get_height() // 2),
+                      special_flags=pygame.BLEND_ADD)
         for p in self.particles:
             sx = int(p.x - cam_x)
             sy = int(p.y - cam_y)
