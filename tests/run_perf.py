@@ -32,6 +32,7 @@ pygame.init()
 pygame.display.set_mode((1280, 720))
 import main as M  # noqa: E402
 from weapons import WEAPONS  # noqa: E402
+import monsters as MON  # noqa: E402 — промахи кэша оттенка в кадрах боя (шаг 30, часть 3)
 
 random.seed(25)
 SECONDS = float(sys.argv[1]) if len(sys.argv) > 1 else 300.0
@@ -78,6 +79,7 @@ def prepare() -> None:
 prepare()
 frames = int(SECONDS / DT)
 upd, drw, errors = [], [], []
+hue_miss = 0  # промахи кэша оттенка в кадрах боя (шаг 30, часть 3)
 clears = ups = 0
 next_dash = 0
 dash_ok = dash_refused = 0
@@ -133,6 +135,7 @@ for f in range(frames):
                 dash_ok += 1
             else:
                 dash_refused += 1
+        hue_m0 = MON.HUE_STATS["miss"]
         t0 = time.perf_counter()
         before_shell = len(g.puddles)
         before_frost = len(g.evo_arcs)
@@ -147,6 +150,7 @@ for f in range(frames):
         t2 = time.perf_counter()
         upd.append((t1 - t0) * 1000)
         drw.append((t2 - t1) * 1000)
+        hue_miss += MON.HUE_STATS["miss"] - hue_m0  # промах кэша в кадре боя (прогрев при загрузке уровня не считается)
     except Exception as e:  # noqa: BLE001
         errors.append((f, repr(e), traceback.format_exc().splitlines()[-3:]))
         if len(errors) > 20:
@@ -164,6 +168,7 @@ for f in range(frames):
 tot = [a + b for a, b in zip(upd, drw)]
 print(f"кадров {len(upd)}; средний кадр {statistics.mean(tot):.2f} мс; p99 {sorted(tot)[int(len(tot) * 0.99)]:.2f} мс; max {max(tot):.2f} мс")
 print(f"ошибок {len(errors)}; клики-сбросы {clears}; выборов улучшений {ups}")
+print(f"промахов _hue_shifted в кадрах боя: {hue_miss}" + (" — ОК" if hue_miss == 0 else " — ОШИБКА"))
 print(f"рывков принято {dash_ok}, отказано {dash_refused}")
 print(f"горящих участков одновременно max {doom_seen}; дуги разряда (новые) {arcs_seen}; прыжковые участки на кадрах {jumps_seen}")
 print(f"эволюция потеряна {evo_lost} раз, оружие переоткрыто {reopen}, переключено обратно {reselect}")
@@ -205,4 +210,4 @@ pygame.image.save(g.screen, SNAP)
 print("снимок итогов:", SNAP)
 # Ворота run_perf: ошибок в кадрах быть не должно. Бюджет кадра (база p99 3,64 мс, допуск +0,3 мс) сверяется в отчёте,
 # а не воротами: время зависит от машины.
-sys.exit(1 if errors else 0)
+sys.exit(1 if (errors or hue_miss) else 0)  # промахи кэша оттенка в бою — тоже ошибка (шаг 30, часть 3)

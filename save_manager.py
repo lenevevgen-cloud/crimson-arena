@@ -34,7 +34,7 @@ import json
 import logging
 import os
 import tempfile
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 from appdir import data_path
 from version import VERSION
@@ -233,7 +233,8 @@ class SaveManager:
         self.death_by: Dict[str, int] = {}     # смерти игрока от вида (шаг 30 K); пишутся при save()
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
-        self.load()
+        self._last_payload: Optional[str] = None  # последний записанный (или загруженный) JSON, шаг 30 часть 3
+        self.load()  # _last_payload = None: при выходе первый раз пишем файл (в т. ч. миграция старого формата)
 
     # ------------------------------------------------------------------
     # Чтение / запись
@@ -366,9 +367,27 @@ class SaveManager:
             },
         }
 
+    def _dump(self) -> str:
+        return json.dumps(self.to_dict(), ensure_ascii=False, indent=2)
+
     def save(self) -> bool:
         """Атомарно пишет progress.json. Возвращает False при ошибке записи."""
-        payload = json.dumps(self.to_dict(), ensure_ascii=False, indent=2)
+        payload = self._dump()
+        ok = self._write(payload)
+        if ok:
+            self._last_payload = payload
+        return ok
+
+    def save_if_changed(self) -> bool:
+        """Пишет, только если прогресс изменился с последней записи (шаг 30, часть 3, п.3).
+
+        Нужно при выходе из игры: после _finish_run или выхода в меню прогресс уже записан, и второй записи
+        не нужно. Несохранённые изменения (например, счётчики бестиария в бою) записываются."""
+        if self._dump() == self._last_payload:
+            return True
+        return self.save()
+
+    def _write(self, payload: str) -> bool:
         directory = os.path.dirname(os.path.abspath(self.path)) or "."
         tmp_path = ""
         try:

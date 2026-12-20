@@ -73,13 +73,12 @@ def test_call_sites_use_helpers() -> None:
 
 
 def test_appears_text_from_first_level() -> None:
-    assert bestiary.appears_text((3, 5, 6, 7, 8, 9, 10)) == "Появляется: ур. 3+"
-    assert bestiary.appears_text((1, 2, 3, 4, 5, 6, 7, 8, 9, 10)) == "Появляется: ур. 1+"
+    # часть 3, п.5: полный список диапазонами (проверка подробно — в test_bestiary_text.py)
+    assert bestiary.appears_text((3, 5, 6, 7, 8, 9, 10)) == "Появляется: ур. 3, 5–10"
     assert bestiary.appears_text((4,)) == "Появляется: ур. 4", "босс — один уровень, без «+»"
     assert bestiary.appears_text(()) == "Появляется: —"
-    # полный список по-прежнему доступен для подробных мест
-    assert bestiary.format_levels((3, 5, 6, 7, 8, 9, 10)) == "3, 5–10"
-    print("  карточки: «Появляется: ур. N+» с первого уровня; боссы — «ур. N»")
+    assert bestiary.appears_text((3, 5, 6, 7, 8, 9, 10), lambda s: False) == "Появляется: ур. 3+"
+    print("  карточки: «Появляется: ур. 3, 5–10»; нет ширины — «ур. 3+»; боссы — «ур. N»")
 
 
 def test_menu_subtitle_russian_only() -> None:

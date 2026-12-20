@@ -2018,6 +2018,14 @@ class HUD:
         img = cache[mtype]
         return img if met else self._codex_silhouette(img)
 
+    def _paint_appears(self, surf, rect: pygame.Rect, levels, left_x: int) -> None:
+        """Строка «Появляется» справа в верхней строке карточки (шаг 30, часть 3, п.5): полный список с диапазонами,
+        если помещается между меткой и правым краем; иначе сокращённый «ур. N+»."""
+        avail = rect.right - 12 - left_x
+        text = appears_text(levels, lambda s: self.font_xs.size(s)[0] <= avail)
+        lv = self.font_xs.render(text, True, (130, 230, 255))
+        surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
+
     def _paint_new_bestiary_card(self, surf, rect: pygame.Rect, entry) -> None:
         """Карточка нового вида (шаг 30 K): силуэт слева, строки «опасен / контрится / роняет / цифры» справа,
         личная строка «от него умер: N раз». Строки по одной, усекаются многоточием — высота карточки не меняется."""
@@ -2029,8 +2037,7 @@ class HUD:
         tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
         surf.blit(tag, (rect.x + NEW_ICON_BOX + 16, rect.y + 6))  # метка над текстом, не над иконкой (шаг 30 K)
         if met:
-            lv = self.font_xs.render(appears_text(entry.levels), True, (130, 230, 255))
-            surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
+            self._paint_appears(surf, rect, entry.levels, rect.x + 12 + tag.get_width() + 12)
 
         icon = self._new_icon(entry.mtype, met)
         box = pygame.Rect(rect.x + 8, rect.y + 6, NEW_ICON_BOX, NEW_ICON_BOX)
@@ -2072,8 +2079,7 @@ class HUD:
         tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
         surf.blit(tag, (rect.x + 12, rect.y + 6))
         if met:
-            lv = self.font_xs.render(appears_text(entry.levels), True, (130, 230, 255))
-            surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
+            self._paint_appears(surf, rect, entry.levels, rect.x + NEW_ICON_BOX + 16 + tag.get_width() + 12)
 
         img = sprite if met else self._bestiary_silhouette(entry, sprite)
         box = pygame.Rect(rect.x + 12, rect.y + 24, BEST_SPRITE + 4, BEST_SPRITE + 4)

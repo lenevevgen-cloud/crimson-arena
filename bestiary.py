@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 import levels
 import monsters as mon
@@ -40,29 +40,31 @@ KIND_MONSTER = "monster"
 
 # Строка «опасен» для презентаций и карточек (шаг 30). Виды без строки не показывают баннер текста.
 DANGER_TEXT: Dict[str, str] = {
-    "burrower": "Выпрыгивает из-под ног по маркеру.",
-    "resonator": "Ускоряет соседей: толпа становится быстрой.",
-    "wasp": "Пикирует по пунктиру.",
-    "collector": "Крадёт оружие с пола.",
+    "burrower": "Выпрыгивает из-под ног — следи за маркером на полу",
+    "resonator": "Ускоряет соседей — толпа становится быстрой",
+    "wasp": "Пикирует с воздуха по пунктиру",
+    "collector": "Крадёт предметы с пола — забирай раньше или догоняй",
 }
 
 # Карточка нового вида (шаг 30 K). Стадии знания по числу убийств: 0 — «опасен»; 1+ — «контрится» и «роняет»;
 # 25+ — точные цифры. Тексты короткие: строка в карточке ~58 символов, на карточке 4 строки.
 # «Роняет» — по дроп-таблице вида (monsters.roll_drops); патроны падают с любого врага, не с этого вида.
 COUNTER_TEXT: Dict[str, str] = {
-    "burrower": "уходи с маркера; под землёй бьют только взрывы; после прыжка 1,1 с беззащитен",
-    "resonator": "убей первым или держи дистанцию; контакт слабый",
-    "wasp": "уходи вбок от пунктира; сбитую на землю бей в упор, она на 0,7 с беззащитна",
-    "collector": "убей и забери обратно; урона не наносит",
+    "burrower": "Отходи с маркера. Взрывы бьют холмик (30% урона). После прыжка беззащитен 1,1 с",
+    "resonator": "Убей первым или держи дистанцию. Сам бьёт слабо",
+    "wasp": "Шаг вбок от пунктира. Дробовик в упор, пока оглушена после промаха. Крио роняет на землю",
+    "collector": "Урона не наносит. Смерть возвращает украденное на пол",
 }
 # Строка «роняет» (правка шага 30, часть 2): патроны и аптечка падают с ЛЮБОГО убийства
 # (main._on_monster_killed), поэтому их не приписываем виду; у каждого вида — свои монеты и оружие.
-GLOBAL_DROPS_TEXT = "патроны и аптечка — с любого врага"
+GLOBAL_DROPS_TEXT = "Патроны и аптечка — как с любого врага"
+# Резонатор, веспа и сборщик роняют монеты и оружие по общим шансам (monsters.roll_drops, ветка else):
+# строка говорит это прямо, хотя редактура предлагала только патроны и аптечку (см. отчёт части 3).
 DROPS_TEXT: Dict[str, str] = {
-    "burrower": "монеты; " + GLOBAL_DROPS_TEXT,
-    "resonator": "монеты, оружие; " + GLOBAL_DROPS_TEXT,
-    "wasp": "монеты, оружие; " + GLOBAL_DROPS_TEXT,
-    "collector": "украденное, монеты, оружие; " + GLOBAL_DROPS_TEXT,
+    "burrower": "Монеты. " + GLOBAL_DROPS_TEXT,
+    "resonator": "Монеты и оружие. " + GLOBAL_DROPS_TEXT,
+    "wasp": "Монеты и оружие. " + GLOBAL_DROPS_TEXT,
+    "collector": "Украденное, монеты и оружие. " + GLOBAL_DROPS_TEXT,
 }
 KNOW_KILLS_COUNTER = 1    # убийств, с которых видна строка «контрится» и «роняет»
 KNOW_KILLS_NUMBERS = 25   # убийств, с которых видны точные цифры
@@ -76,17 +78,17 @@ def numbers_text(mtype: str) -> str:
     """Точные цифры вида из констант monsters_new (ТЗ): HP, скорость, радиусы, кулдауны. Сверяется тестом."""
     import monsters_new as MN
     if mtype == "burrower":
-        return (f"HP {_ru(MN.BURROW_HP)} · {_ru(MN.BURROW_SPEED[0])}–{_ru(MN.BURROW_SPEED[1])} px/с · "
-                f"маркер {_ru(MN.BURROW_BLAST_R)} px · беззащитен {_ru(MN.BURROW_VULN_S)} с")
+        return (f"HP {_ru(MN.BURROW_HP)} · скорость под землёй {_ru(MN.BURROW_SPEED[0])}–{_ru(MN.BURROW_SPEED[1])} "
+                f"px/с · цикл {_ru(MN.BURROW_TIME[0])}–{_ru(MN.BURROW_TIME[1])} с · маркер ~{_ru(MN.BURROW_BLAST_R)} px")
     if mtype == "resonator":
-        return (f"HP {_ru(MN.RES_HP)} · {_ru(MN.RES_SPEED)} px/с · импульс раз в {_ru(MN.RES_PULSE_CYCLE)} с · "
-                f"радиус {_ru(MN.RES_EFFECT_R)} · ×{_ru(MN.RES_SPEED_MULT)} на {_ru(MN.RES_EFFECT_S)} с")
+        return (f"HP {_ru(MN.RES_HP)} · скорость {_ru(MN.RES_SPEED)} px/с · импульс раз в ~{_ru(MN.RES_PULSE_CYCLE)} с · "
+                f"радиус {_ru(MN.RES_EFFECT_R)} px")
     if mtype == "wasp":
-        return (f"HP {_ru(MN.WASP_HP)} · z {_ru(MN.WASP_Z)} · раз в {_ru(MN.WASP_CD[0])}–{_ru(MN.WASP_CD[1])} с · "
-                f"пике {_ru(MN.WASP_DIVE_V)} px/с · удар {_ru(MN.WASP_ZOMBIE_CONTACT * MN.WASP_HIT_MULT)}")
+        return (f"HP {_ru(MN.WASP_HP)} · z {_ru(MN.WASP_Z)} · пике раз в {_ru(MN.WASP_CD[0])}–{_ru(MN.WASP_CD[1])} с, "
+                f"{_ru(MN.WASP_DIVE_V)} px/с · удар {_ru(MN.WASP_ZOMBIE_CONTACT * MN.WASP_HIT_MULT)}")
     if mtype == "collector":
         return (f"HP {_ru(MN.COLLECTOR_HP)} · {_ru(MN.COLLECTOR_SPEED)} px/с · "
-                f"канал {_ru(MN.COLLECTOR_CHANNEL_S)} с · без контакта")
+                f"канал подбора {_ru(MN.COLLECTOR_CHANNEL_S)} с · без контакта")
     raise KeyError(mtype)
 
 
@@ -230,14 +232,20 @@ def entries(save) -> Tuple[BestiaryEntry, ...]:
     return tuple(out)
 
 
-def appears_text(levels: Tuple[int, ...]) -> str:
-    """Строка карточки (шаг 30, часть 2, п.6): «Появляется: ур. 3+» — с первого уровня появления.
-    Один уровень (боссы): «Появляется: ур. 4». Пустой список — «—». Пропуски между уровнями не показываются;
-    полный список остаётся в format_levels (для проверок и подробных мест)."""
+def appears_text(levels: Tuple[int, ...], fits: Optional[Callable[[str], bool]] = None) -> str:
+    """Строка карточки «Появляется» (шаг 30, часть 3, п.5).
+
+    Полный список с диапазонами подряд идущих уровней: «ур. 3, 5–10». Один уровень — без «+» («ур. 4»).
+    Если полная строка не помещается (fits(текст) → False), сокращаем до открытого диапазона с первого уровня:
+    «ур. 3+». Пустой список — «—». fits=None — полная строка без проверки ширины."""
     if not levels:
         return "Появляется: —"
-    lo = min(levels)
-    return f"Появляется: ур. {lo}" if len(levels) == 1 else f"Появляется: ур. {lo}+"
+    if len(levels) == 1:
+        return f"Появляется: ур. {levels[0]}"
+    full = f"Появляется: ур. {format_levels(levels)}"
+    if fits is None or fits(full):
+        return full
+    return f"Появляется: ур. {min(levels)}+"
 
 
 def format_levels(levels: Tuple[int, ...]) -> str:

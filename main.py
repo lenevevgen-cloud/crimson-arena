@@ -135,7 +135,9 @@ LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 import monsters_new as MN  # шаг 30: константы Рыхлителя (приземление, маркер, 30% от взрывов)
 from monsters import (
+    BOSS_PROFILES,  # шаг 30, часть 3: прогрев оттенка спрайта босса при загрузке уровня
     MONSTER_SPECS,  # имена монстров для подсказки итогов (шаг 29 D)
+    prewarm_boss_hue,
     CORPSE_CAP,
     Corpse,
     ELITE_AFFIX_COLORS,
@@ -167,7 +169,8 @@ from ru_plural import ammo_word, coins_word  # склонения подбора
 import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
-    VIGNETTE_COLOR, Ambient, Hitstop, bake_floor, death_contour_sprite, decal_sprite, vignette_alpha, vignette_sprite,
+    VIGNETTE_COLOR, Ambient, Hitstop, Vignette, bake_floor, blit_flash_band, death_contour_sprite, decal_sprite,
+    vignette_flash_band, vignette_sprite,
 )
 import player as player_module
 from player import (
@@ -383,6 +386,9 @@ def floor_variant_index(gx: int, gy: int, level_number: int) -> int:
     return FLOOR_CLEAN_VARIANTS + (h >> 8) % (FLOOR_VARIANTS - FLOOR_CLEAN_VARIANTS)
 
 
+WINDOW_TITLE = "Crimson Arena — шутер на выживание"  # заголовок окна ОС (шаг 30, часть 3, п.7)
+
+
 class Game:
     """Главный класс игры, связывающий все модули."""
 
@@ -390,7 +396,7 @@ class Game:
         # Формат микшера задаём ДО инициализации: музыка и SFX используют один буфер
         music.pre_init()  # ДО pygame.init(): 44100 Гц под саундтрек
         pygame.init()
-        pygame.display.set_caption("Crimson Arena — Top-Down Shooter")
+        pygame.display.set_caption(WINDOW_TITLE)
         self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
         self.fullscreen = False  # Alt+Enter переключает режим
         self.clock = pygame.time.Clock()
@@ -436,6 +442,7 @@ class Game:
         self.floor_surf: Optional[pygame.Surface] = None  # пререндер пола текущего уровня (шаг 29 A)
         self.ambient: Optional[Ambient] = None            # фоновые объекты биома: 20–30 штук (шаг 29 A, п.5)
         self.vignette_t = 0.0                             # таймер пульсации красной виньетки (шаг 29 A, п.6)
+        self.vignette = Vignette()                        # плавное угасание на 30% HP и вспышка урона (шаг 30, часть 3, п.6)
         self.diff_idx = 0          # сложность текущего забега (индекс в DIFFICULTIES)
         self.run_level = 0         # уровень, с которого начат текущий забег
         self.run_diff = 0
@@ -564,6 +571,9 @@ class Game:
         assert self.player is not None
         self.level_idx = idx
         self.level_rt = LevelRuntime(idx)
+        boss_profile = BOSS_PROFILES.get(self.level_rt.level_def.level_num)
+        if boss_profile is not None:
+            prewarm_boss_hue(self.assets["monsters"], boss_profile.hue)  # кадры босса до боя (шаг 30, часть 3, п.2)
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
         # Заряды рывка: базовые (с «Двойным рывком» из магазина) + бонус дерева
@@ -1185,6 +1195,7 @@ class Game:
         if self.player.take_damage(dmg.amount, dmg.kx, dmg.ky):
             self._last_hit = (attacker, dmg.source)
             self._hit_log.append((self.telemetry.run_time, float(dmg.amount)))  # окно урона за 5 с для музыки (шаг 29 E)
+            self.vignette.on_damage(float(dmg.amount))  # вспышка по краям при получении урона (шаг 30, часть 3, п.6)
             self.sound.play("player_hurt")
             self.particles.add_shake(shake[0], shake[1])
             return True
@@ -2084,13 +2095,23 @@ class Game:
         self.music.set_ducked(False)
         self.music.set_state("menu")
 
+    def _save_on_quit(self) -> bool:
+        """Сохраняет прогресс при выходе, если он изменился с последней записи (шаг 30, часть 3, п.3).
+        Несохранённые счётчики бестиария записываются; после _finish_run и выхода в меню второй записи нет."""
+        return self.save.save_if_changed()
+
+    def _on_quit(self) -> None:
+        """Штатный выход (закрыть окно): сохранение до выхода, затем музыка и pygame."""
+        self._save_on_quit()
+        self.music.stop_all()
+        pygame.quit()
+        sys.exit(0)
+
     def handle_events(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
-                self.music.stop_all()
-                pygame.quit()
-                sys.exit(0)
+                self._on_quit()
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_RETURN and ev.mod & pygame.KMOD_ALT:
                 self.toggle_fullscreen()  # Alt+Enter: в любом состоянии, дальше не передаём
                 continue
@@ -2376,6 +2397,7 @@ class Game:
         if self.ambient is not None:
             self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
         self.vignette_t += dt  # время пульсации виньетки при низком HP (шаг 29 A, п.6)
+        self.vignette.update(dt, self.player.hp / max(1, self.player.max_hp) if self.player is not None else 1.0)
         self._update_music_intensity()  # вход адаптивной музыки: враги, урон за 5 с, босс, HP (шаг 29 E)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
@@ -2931,11 +2953,13 @@ class Game:
 
         # виньетка при HP < 30% — мировой слой, HUD рисуется поверх без неё (шаг 29 A, п.6)
         if self.player is not None:
-            v_alpha = vignette_alpha(self.player.hp / max(1, self.player.max_hp), self.vignette_t)
-            if v_alpha > 0:
+            low_a, flash_a = self.vignette.parts(self.vignette_t, self.player.hp / max(1, self.player.max_hp))
+            if low_a > 0 and low_a >= flash_a:  # низкий HP: полный спрайт, как раньше
                 vig = vignette_sprite(SCREEN_W, SCREEN_H, VIGNETTE_COLOR)
-                vig.set_alpha(v_alpha)
+                vig.set_alpha(low_a)
                 self.screen.blit(vig, (0, 0))
+            elif flash_a > 0:  # вспышка урона: только полоса у краёв (p99, шаг 30 часть 3)
+                blit_flash_band(self.screen, vignette_flash_band(SCREEN_W, SCREEN_H, VIGNETTE_COLOR), flash_a)
 
         self.hud.draw_hud(
             self.screen,

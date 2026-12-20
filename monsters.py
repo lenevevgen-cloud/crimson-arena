@@ -305,6 +305,7 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
 }
 
 _HUE_CACHE: Dict[Tuple[int, float], Tuple[pygame.Surface, pygame.Surface]] = {}
+HUE_STATS = {"miss": 0}  # промахи кэша оттенка (шаг 30, часть 3): проверяют тест и run_perf
 
 
 def _hue_shifted(frame: pygame.Surface, hue_deg: float) -> pygame.Surface:
@@ -316,6 +317,7 @@ def _hue_shifted(frame: pygame.Surface, hue_deg: float) -> pygame.Surface:
     hit = _HUE_CACHE.get(key)
     if hit is not None and hit[0] is frame:
         return hit[1]
+    HUE_STATS["miss"] += 1
     import numpy as np
     out = frame.copy()
     rgb = pygame.surfarray.pixels3d(out)
@@ -1282,6 +1284,36 @@ class Monster:
         if self.profile is not None and self.profile.hue:
             frame = _hue_shifted(frame, self.profile.hue)  # альфа не меняется
         return frame
+
+
+def boss_sprite_frames(monster_sprites: Dict[str, object]) -> List[pygame.Surface]:
+    """Все кадры спрайта босса: ключи «boss» и «boss_<направление>», вложенный и плоский формат (как sprite_frame)."""
+    out: List[pygame.Surface] = []
+    for key, entry in monster_sprites.items():
+        if key != "boss" and not str(key).startswith("boss_"):
+            continue
+        if isinstance(entry, pygame.Surface):
+            out.append(entry)
+        elif isinstance(entry, dict):
+            for v in entry.values():
+                out.extend([v] if isinstance(v, pygame.Surface) else list(v))
+        elif entry is not None:
+            out.extend(list(entry))
+    return out
+
+
+def prewarm_boss_hue(monster_sprites: Dict[str, object], hue_deg: float) -> int:
+    """Прогрев кэша оттенка всех кадров босса при загрузке уровня (шаг 30, часть 3, п.2).
+
+    Без прогрева первые кадры боя считали сдвиг оттенка сами (промахи кэша в бою). Возвращает число кадров;
+    при hue_deg = 0 (оттенка нет) ничего не делает.
+    """
+    if not hue_deg:
+        return 0
+    frames = boss_sprite_frames(monster_sprites)
+    for f in frames:
+        _hue_shifted(f, hue_deg)
+    return len(frames)
 
 
 def separate_monsters(monsters: List[Monster]) -> None:
