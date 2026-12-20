@@ -1303,6 +1303,18 @@ def roll_drops(
                     radius=16.0,
                 )
             )
+    elif m.mtype == "burrower":
+        # Рыхлитель (шаг 30, ТЗ K): роняет только монеты, оружие не выпадает
+        if random.random() < TANK_COIN_DROP_CHANCE * luck_mult:
+            drops.append(
+                Pickup(
+                    x=m.x + random.uniform(-6.0, 6.0),
+                    y=m.y + random.uniform(-6.0, 6.0),
+                    kind="coin",
+                    value=random.randint(3, 5),
+                    radius=10.0,
+                )
+            )
     else:
         chance = TANK_COIN_DROP_CHANCE if m.mtype == "tank" else COIN_DROP_CHANCE
         if random.random() < chance * luck_mult:

@@ -296,6 +296,7 @@ STATE_UPGRADE = "UPGRADE"
 
 REROLLS_PER_RUN = 1   # клавиша R на экране улучшений: один переброс за забег
 SYNERGY_BANNER_S = 2.0  # баннер «СИНЕРГИЯ: …» в HUD, не мешает игре
+MONSTER_BANNER_S = 2.6  # баннер презентации нового вида (шаг 30 V): имя вида и строка «опасен»
 UPGRADE_CHOICES = 3
 STATE_LEVEL_CLEAR = "LEVEL_CLEAR"
 STATE_GAME_OVER = "GAME_OVER"
@@ -464,6 +465,7 @@ class Game:
         self.upgrade_choices: List[object] = []  # UpgradeDef или EvolutionDef (карточка эволюции)
         self.rerolls_left = REROLLS_PER_RUN  # переброс вариантов повышения: один раз за забег
         self.synergy_banner: Optional[Dict[str, object]] = None
+        self.monster_banner: Optional[Dict[str, object]] = None  # презентация вида (шаг 30 V)
         self.cam_x = 0.0
         self.cam_y = 0.0
         self.floor_map: List[List[int]] = []
@@ -526,6 +528,7 @@ class Game:
         self.tree_bonuses = skilltree.compute_bonuses(self.save)
         self.rerolls_left = REROLLS_PER_RUN  # переброс на весь забег
         self.synergy_banner: Optional[Dict[str, object]] = None  # баннер синергии; новый забег без него
+        self.monster_banner = None  # презентация вида; новый забег без неё
         start = LEVELS[self.run_level]
         self.run_class = self._usable_class(self.run_class)  # закрытый класс не берётся в забег
         self.player = Player(start.arena_w / 2, start.arena_h / 2)
@@ -2332,6 +2335,10 @@ class Game:
         self._update_music_intensity()  # вход адаптивной музыки: враги, урон за 5 с, босс, HP (шаг 29 E)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
+        if self.monster_banner is not None:
+            self.monster_banner["t"] = float(self.monster_banner["t"]) - dt
+            if float(self.monster_banner["t"]) <= 0.0:
+                self.monster_banner = None
         if self.synergy_banner is not None:
             self.synergy_banner["t"] = float(self.synergy_banner["t"]) - dt
             if float(self.synergy_banner["t"]) <= 0.0:
@@ -2412,6 +2419,12 @@ class Game:
         if rel > self._last_released:
             self._last_released = rel
             if not self.level_rt.level_def.waves[rel - 1].has_boss:
+                self.sound.play("wave_start")
+            present = self.level_rt.level_def.waves[rel - 1].present
+            if present and not self.save.is_presented(present):
+                # Презентация вида: баннер и отметка в прогрессе — один раз (шаг 30 V); волна спавнит одну фигуру
+                self.save.mark_presented(present)
+                self.monster_banner = {"mtype": present, "t": MONSTER_BANNER_S}
                 self.sound.play("wave_start")
 
         # --- Динамическая музыка: напряжённый слой на волнах с танками/боссом ---
@@ -2891,6 +2904,12 @@ class Game:
             weapon_open=self.save.weapon_open,
         )
 
+        if self.monster_banner is not None and self.state == STATE_PLAYING:
+            mb = str(self.monster_banner["mtype"])
+            self.hud.draw_monster_banner(
+                self.screen, MONSTER_SPECS[mb].name.upper(), bestiary.DANGER_TEXT.get(mb, ""),
+                float(self.monster_banner["t"]),
+            )
         if self.synergy_banner is not None and self.state == STATE_PLAYING:
             self.hud.draw_synergy_banner(
                 self.screen, str(self.synergy_banner["name"]), str(self.synergy_banner["effect"]),

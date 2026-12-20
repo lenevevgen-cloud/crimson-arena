@@ -35,6 +35,11 @@ BOMBER_BLAST_RADIUS = 95.0
 BOMBER_BLAST_DAMAGE = 26.0
 
 KIND_MONSTER = "monster"
+
+# Строка «опасен» для презентаций и карточек (шаг 30). Виды без строки не показывают баннер текста.
+DANGER_TEXT: Dict[str, str] = {
+    "burrower": "Выпрыгивает из-под ног по маркеру.",
+}
 KIND_BOSS = "boss"
 
 

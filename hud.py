@@ -1028,6 +1028,22 @@ class HUD:
             ],
         )
 
+    def draw_monster_banner(self, surf: pygame.Surface, name: str, danger: str, time_left: float) -> None:
+        """Презентация нового вида (шаг 30 V): «ВИД: ИМЯ» и строка «опасен», под баннером синергии.
+        Гаснет за последние 0.4 с, как баннер синергии."""
+        alpha = int(255 * min(1.0, max(0.0, time_left) / 0.4))
+        title = self.font_md.render(f"НОВЫЙ ВИД: {name}", True, (255, 190, 120))
+        sub = self.font_xs.render(danger, True, (225, 220, 215))
+        w = max(title.get_width(), sub.get_width()) + 40
+        h = title.get_height() + sub.get_height() + 16
+        panel = pygame.Surface((w, h), pygame.SRCALPHA)
+        panel.fill((30, 18, 12, 205))
+        pygame.draw.rect(panel, (230, 140, 70), panel.get_rect(), 2, border_radius=8)
+        panel.blit(title, (w // 2 - title.get_width() // 2, 6))
+        panel.blit(sub, (w // 2 - sub.get_width() // 2, 6 + title.get_height() + 2))
+        panel.set_alpha(alpha)
+        surf.blit(panel, (self.w // 2 - w // 2, 150))
+
     def draw_synergy_banner(self, surf: pygame.Surface, name: str, effect: str, time_left: float) -> None:
         """Баннер «СИНЕРГИЯ: …» вверху по центру, 2 с, не перекрывает игровую зону. Гаснет за последние 0.4 с."""
         alpha = int(255 * min(1.0, max(0.0, time_left) / 0.4))

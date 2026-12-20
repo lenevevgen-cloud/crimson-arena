@@ -114,7 +114,7 @@ def sanitize_name(raw: str) -> str:
 
 
 DEATH_MARKS_MAX = 30       # контуры смертей прошлых забегов (шаг 29 F): хранится не больше стольких, старые уходят первыми
-PROGRESS_VERSION = 10         # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F)
+PROGRESS_VERSION = 11         # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F; 11 — презентации новых видов, шаг 30 V)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -140,6 +140,8 @@ def _default_data() -> Dict[str, object]:
         "last_run": {},
         # Контуры смертей прошлых забегов (шаг 29 F): {level, x, y} из last_run; миграция v9 -> v10 — пусто
         "death_marks": [],
+        # Презентации новых видов (шаг 30 V): виды, чей баннер уже показан (один раз за прогресс); миграция v10 -> v11 — пусто
+        "presented": [],
         # Счётчики показанных подсказок (шаг 27 E): «зажми [F] + 1-4» — первые несколько раз; миграция v5 -> v6 — пусто
         "hint_counts": {},
         # Альтернативная цветовая тема (шаг 27 F, косметика): включается кодом в главном меню; миграция v6 -> v7 — False.
@@ -211,6 +213,7 @@ class SaveManager:
         self.codex_skills: set = set()        # uid узлов дерева, купленных хоть раз (Кодекс, C)
         self.codex_monsters: set = set()      # ключи бестиария, убитые хоть раз: "zombie", "boss:6" (D)
         self.codex_evolutions: set = set()    # uid эволюций, активированных хоть раз (шаг 26 D)
+        self.presented: set = set()           # виды с показанной презентационной волной (шаг 30 V)
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -299,6 +302,7 @@ class SaveManager:
         self.codex_skills = _str_set(data.get("codex_skills"))
         self.codex_monsters = _str_set(data.get("codex_monsters"))
         self.codex_evolutions = _str_set(data.get("codex_evolutions"))
+        self.presented = _str_set(data.get("presented"))  # шаг 30 V; в старых файлах поля нет — пусто
         lc = data.get("last_class")
         self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
         ll = data.get("last_level")
@@ -326,6 +330,7 @@ class SaveManager:
             "codex_skills": sorted(self.codex_skills),
             "codex_monsters": sorted(self.codex_monsters),
             "codex_evolutions": sorted(self.codex_evolutions),
+            "presented": sorted(self.presented),
             "last_run": self.last_run,
             "death_marks": self.death_marks,
             "hint_counts": dict(sorted(self.hint_counts.items())),
@@ -562,6 +567,14 @@ class SaveManager:
     def record_evolution_taken(self, uid: str) -> bool:
         """Эволюции (шаг 26 D): факт первой активации рецепта; пишется один раз, раскрывает запись в Кодексе навсегда."""
         return self._record_codex(self.codex_evolutions, uid)
+
+    def is_presented(self, mtype: str) -> bool:
+        """Презентация нового вида уже показана в этом прогрессе (шаг 30 V)."""
+        return mtype in self.presented
+
+    def mark_presented(self, mtype: str) -> bool:
+        """Отмечает презентацию вида и сразу пишет файл. True — отметка новая."""
+        return self._record_codex(self.presented, mtype)
 
     def record_monster_killed(self, key: str) -> bool:
         """Бестиарий (D): ключ типа («zombie») или босса («boss:6»); пишется при первом убийстве."""
