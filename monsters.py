@@ -121,6 +121,7 @@ MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
     "buffer": (236, 160, 210),
     "burrower": (150, 115, 85),  # шаг 30 M1: земляной оттенок
     "resonator": (95, 190, 215),  # шаг 30 M2: бирюзовый оттенок
+    "wasp": (235, 190, 40),       # шаг 30 M3: жёлто-чёрный
 }
 
 
@@ -258,6 +259,21 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
         xp_tier="xp_med",
         knockback_resist=0.6,  # не ТЗ: тяжёлый, но не как танк (0.75)
         push_force=120.0,
+    ),
+    # Шаг 30 M3. HP и высота — из monsters_new (ТЗ: зомби ×0.8, z=42); контакта нет: урон только пикированием
+    "wasp": MonsterSpec(
+        mtype="wasp",
+        name="Веспа",
+        hp=MN.WASP_HP,
+        speed=MN.WASP_SPEED,
+        radius=MN.WASP_RADIUS,
+        contact_damage=0.0,  # ТЗ M3: урон только попаданием пикирования
+        score=26,            # не ТЗ: между резонатором (24) и щитоносцем (42)
+        xp_value=16,         # не ТЗ: xp_small
+        xp_tier="xp_small",
+        knockback_resist=0.0,  # не ТЗ
+        push_force=120.0,
+        flying=True,
     ),
     # Шаг 30 M2. HP, скорость и контакт — из monsters_new (ТЗ: зомби ×1.2 по HP, танк ×0.6 по скорости, зомби ×0.5 по контакту)
     "resonator": MonsterSpec(
@@ -702,6 +718,12 @@ class Monster:
         amount = amount * self.directional_mult(kx, ky)
         return amount * ARMOR_DAMAGE_MULT if self.affix == "armor" else amount
 
+    @property
+    def airborne(self) -> bool:
+        """Летит (z выше пола): только такие монстры бьёт воздушный слой и не задевают препятствия.
+        Летающая веспа на земле (оглушена, заморожена) — наземная цель (шаг 30 M3)."""
+        return self.flying and self.z > 1.0
+
     def dmg_mult(self) -> float:
         """Множитель урона от баффа Раздувателя (контакт и выстрелы)."""
         return self.buff_dmg
@@ -931,6 +953,10 @@ class Monster:
                         on_bomber_explode_cb(self)
                     return
 
+        elif self.mtype == "wasp":
+            # Веспа (шаг 30 M3): облёт на z=42, пунктир и пикирование; таймер телеграфа — только вне рывка игрока
+            move_x, move_y = MN.wasp_step(self, dt, px, py, can_fire, arena_w, arena_h)
+
         elif self.mtype == "resonator":
             # Резонатор (шаг 30 M2): идёт к группе-цели (её считает update_resonators), без группы — к игроку
             move_x, move_y = MN.resonator_move(self, dt, px, py, nx, ny, dist)
@@ -1083,7 +1109,7 @@ class Monster:
         self.y = max(self.radius + 8, min(arena_h - self.radius - 8, self.y))
 
         # Столкновение с препятствиями (круг-прямоугольник)
-        for rect in ([] if (self.flying or self.leaping) else obstacles):  # летающие и прыгающие — над препятствиями (шаг 30 Z, M1)
+        for rect in ([] if (self.airborne or self.leaping) else obstacles):  # летающие и прыгающие — над препятствиями (шаг 30 Z, M1)
             cx = max(rect.left, min(self.x, rect.right))
             cy = max(rect.top, min(self.y, rect.bottom))
             ox = self.x - cx
@@ -1096,7 +1122,7 @@ class Monster:
                 self.y += (oy / d) * push
 
         # Упор: монстр хотел пройти заметный путь, а прошёл почти ноль — он застрял за препятствием
-        if dist > UNSTICK_MIN_DIST:
+        if dist > UNSTICK_MIN_DIST and not self.airborne:  # упор — для наземных; облёт веспы по кругу — не застревание
             progress = (self.x - start_x) * nx + (self.y - start_y) * ny  # фактический прогресс к игроку
             if intended > 0.5 and progress < 0.3 * intended:
                 self.stuck_t += dt
@@ -1172,11 +1198,13 @@ class Monster:
             self._draw_telegraph(surf, sx, sy)
 
         # Спрайт: кадр выбирает sprite_frame (оба формата хранилища); фолбэк — цветной круг
-        frame = None if self.mtype in ("burrower", "resonator") else self.sprite_frame(monster_sprites)
+        frame = None if self.mtype in ("burrower", "resonator", "wasp") else self.sprite_frame(monster_sprites)
         if self.mtype == "burrower":
             MN.draw_burrower(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M1: холмик/силуэт рисует модуль
         elif self.mtype == "resonator":
             MN.draw_resonator(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M2: корпус, заряд и круг импульса
+        elif self.mtype == "wasp":
+            MN.draw_wasp(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M3: тело, крылья, пунктир телеграфа
         elif frame is None:
             # Фолбэк: цветной круг, если спрайт не найден — игра не падает
             pygame.draw.circle(surf, (200, 70, 80), (sx, sy), int(self.radius))

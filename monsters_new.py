@@ -74,6 +74,14 @@ class NewState:
     target: Optional[Tuple[float, float]] = None  # M2: центр группы-цели резонатора
     seek_cd: float = 0.0        # M2: до пересчёта группы-цели, с
     flash: float = 0.0          # M2: таймер вспышки импульса (только рисование)
+    angle: float = 0.0          # M3: угол облёта, рад
+    orbit_r: float = 200.0      # M3: радиус облёта, px
+    cd: float = 0.0             # M3: до следующего телеграфа, с
+    z0: float = 0.0             # M3: высота в начале подъёма/падения
+    travel: float = 0.0         # M3: пройдено при пикировании, px
+    dive_len: float = 1.0       # M3: длина пикирования, px
+    sx: float = 0.0             # M3: старт пикирования (x)
+    sy: float = 0.0             # M3: старт пикирования (y)
 
 
 def new_state(mtype: str) -> Optional[NewState]:
@@ -87,6 +95,12 @@ def new_state(mtype: str) -> Optional[NewState]:
     elif mtype == "resonator":
         st.phase = "idle"
         st.t = st.rng.uniform(1.0, RES_PULSE_CYCLE - RES_CHARGE_S)  # первый импульс — не сразу, разнос по группе
+    elif mtype == "wasp":
+        st.phase = "orbit"
+        st.angle = st.rng.uniform(0.0, math.tau)
+        st.orbit_r = st.rng.uniform(WASP_ORBIT_MIN, WASP_ORBIT_MAX)
+        st.cd = wasp_new_cd(st.rng)
+        st.z0 = WASP_Z
     return st
 
 
@@ -378,3 +392,175 @@ def draw_resonator(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int,
     prog = 1.0 - st.t / RES_CHARGE_S if st.phase == "charge" else 0.0
     if prog > 0.0:
         pygame.draw.arc(surf, RES_RING_RGB, rect, -math.pi / 2, -math.pi / 2 + math.tau * prog, 3)
+
+
+# ---------------------------------------------------------------------------
+# M3 Веспа-пикировщик (летает: z = 42, пикирует по пунктиру)
+# ---------------------------------------------------------------------------
+WASP_ZOMBIE_HP = 48.0            # hp зомби, сверяется тестом
+WASP_ZOMBIE_CONTACT = 20.0       # контакт зомби, сверяется тестом
+WASP_HP = WASP_ZOMBIE_HP * 0.8   # ТЗ M3: HP зомби × 0.8
+WASP_Z = 42.0                    # ТЗ M3: высота полёта (= juice.FLY_Z_DEFAULT, сверяется тестом)
+WASP_PLAYER_R = 15.0             # = player.PLAYER_RADIUS, сверяется тестом
+WASP_RADIUS = 13.0               # не ТЗ: корпус меньше зомби
+WASP_SPEED = 150.0               # не ТЗ: подлёт и облёт, px/с
+WASP_ORBIT_MIN = 180.0           # ТЗ M3: круг вокруг игрока
+WASP_ORBIT_MAX = 240.0
+WASP_OMEGA = 0.8                 # не ТЗ: угловая скорость облёта, рад/с
+WASP_CD = (2.2, 3.0)             # ТЗ M3: раз в 2.2–3.0 с — пунктир
+WASP_TELE_S = 0.45               # ТЗ M3: телеграф (пунктир к текущей позиции игрока, визг)
+WASP_DIVE_V = 520.0              # ТЗ M3: пикирование по прямой, px/с
+WASP_DIVE_Z_END = 6.0            # ТЗ M3: пикирование z 42 → 6
+WASP_HIT_MULT = 1.2              # ТЗ M3: попадание = контактный урон зомби × 1.2, одиночный
+WASP_STUN_S = 0.7                # ТЗ M3: промах — оглушение на земле (z → 0), уязвима
+WASP_RISE_S = 0.5                # не ТЗ: подъём z → 42 после оглушения, попадания и разморозки
+WASP_FALL_V = 300.0              # не ТЗ: падение z под криозаморозкой, px/с (высоты)
+WASP_DASH = (10.0, 6.0)          # не ТЗ: штрих и промежуток пунктира, px
+WASP_TELE_COLOR = (255, 90, 90)  # не ТЗ: цвет пунктира
+
+
+def wasp_new_cd(rng: random.Random) -> float:
+    return rng.uniform(*WASP_CD)
+
+
+def wasp_step(m, dt: float, px: float, py: float, can_fire: bool, arena_w: int, arena_h: int) -> Tuple[float, float]:
+    """Автомат Веспы: ORBIT → TELE → DIVE → (попадание: RISE) | (промах: STUN → RISE) → ORBIT; криозаморозка: FROZEN.
+
+    Возвращает скорость в мире (px/с). При пикировании позицию задаёт сама функция (как прыжок Рыхлителя).
+    can_fire=False (рывок игрока): таймер телеграфа не идёт — откладывается, не отменяется.
+    События пишет в m.events: ("squeal",) при начале телеграфа, ("dive_hit",) при попадании.
+    """
+    st = m.nstate
+    # Криозаморозка: накопленная хрупкость (m.frost_t) роняет на землю и отменяет пикирование
+    if m.frost_t > 0.0:
+        if st.phase != "frozen":
+            st.phase = "frozen"
+        m.z = max(0.0, m.z - WASP_FALL_V * dt)
+        return (0.0, 0.0)
+    if st.phase == "frozen":
+        st.phase = "rise"
+        st.t = WASP_RISE_S
+        st.z0 = m.z
+
+    if st.phase == "orbit":
+        if can_fire:
+            st.cd -= dt
+        st.angle += WASP_OMEGA * dt
+        ox = px + math.cos(st.angle) * st.orbit_r
+        oy = py + math.sin(st.angle) * st.orbit_r
+        vx, vy = _seek(m.x, m.y, ox, oy, dt, WASP_SPEED)
+        if st.cd <= 0.0 and can_fire:
+            st.phase = "tele"
+            st.t = WASP_TELE_S
+            st.tx, st.ty = px, py
+            m.events.append(("squeal",))
+        return (vx, vy)
+
+    if st.phase == "tele":
+        st.t -= dt
+        st.tx, st.ty = px, py  # пунктир следует за игроком до конца телеграфа
+        if st.t <= 0.0:
+            st.phase = "dive"
+            st.sx, st.sy = m.x, m.y
+            st.travel = 0.0
+            st.dive_len = max(1.0, math.hypot(st.tx - m.x, st.ty - m.y))
+        return (0.0, 0.0)
+
+    if st.phase == "dive":
+        dpx, dpy = px - m.x, py - m.y
+        if math.hypot(dpx, dpy) <= WASP_RADIUS + WASP_PLAYER_R:
+            m.events.append(("dive_hit",))
+            st.phase = "rise"
+            st.t = WASP_RISE_S
+            st.z0 = m.z
+            return (0.0, 0.0)
+        ux, uy = (st.tx - st.sx) / st.dive_len, (st.ty - st.sy) / st.dive_len
+        step = min(WASP_DIVE_V * dt, st.dive_len - st.travel)
+        m.x += ux * step
+        m.y += uy * step
+        st.travel += step
+        prog = st.travel / st.dive_len
+        m.z = WASP_Z - (WASP_Z - WASP_DIVE_Z_END) * prog
+        if st.travel >= st.dive_len - 1e-6:
+            # промах: долетела до точки, где была цель, и села на землю
+            st.phase = "stun"
+            st.t = WASP_STUN_S
+            m.z = 0.0
+        return (0.0, 0.0)
+
+    if st.phase == "stun":
+        m.z = 0.0
+        st.t -= dt
+        if st.t <= 0.0:
+            st.phase = "rise"
+            st.t = WASP_RISE_S
+            st.z0 = 0.0
+        return (0.0, 0.0)
+
+    if st.phase == "rise":
+        st.t -= dt
+        u = 1.0 - max(0.0, st.t) / WASP_RISE_S
+        m.z = st.z0 + (WASP_Z - st.z0) * u
+        if st.t <= 0.0:
+            m.z = WASP_Z
+            st.phase = "orbit"
+            st.cd = wasp_new_cd(st.rng)
+        return (0.0, 0.0)
+
+    return (0.0, 0.0)
+
+
+def _seek(x: float, y: float, tx: float, ty: float, dt: float, speed: float) -> Tuple[float, float]:
+    """Скорость к точке с ограничением speed и без перелёта за один шаг."""
+    dx, dy = tx - x, ty - y
+    d = math.hypot(dx, dy)
+    if d < 1e-6:
+        return (0.0, 0.0)
+    v = min(speed, d / max(dt, 1e-6))
+    return (dx / d * v, dy / d * v)
+
+
+def draw_wasp(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int) -> None:
+    """Рисунок Веспы. sx, sy — положение тела (с учётом высоты). Пунктир телеграфа — на полу, к текущей цели."""
+    st = m.nstate
+    if st.phase == "tele":
+        # Пунктир от тела к точке на полу (текущая позиция игрока)
+        gx, gy = int(st.tx - cam_x), int(st.ty - cam_y)
+        length = math.hypot(gx - sx, gy - sy)
+        if length > 1.0:
+            ux, uy = (gx - sx) / length, (gy - sy) / length
+            pos = 0.0
+            on = True
+            while pos < length:
+                seg = WASP_DASH[0] if on else WASP_DASH[1]
+                end = min(length, pos + seg)
+                if on:
+                    pygame.draw.line(surf, WASP_TELE_COLOR, (sx + ux * pos, sy + uy * pos), (sx + ux * end, sy + uy * end), 2)
+                pos = end
+                on = not on
+        pygame.draw.circle(surf, WASP_TELE_COLOR, (gx, gy), 4, 1)
+
+    # Крылья: взмах по anim_timer; на земле (оглушена/заморожена) — не машут
+    airborne = m.z > 1.0
+    flap = 3.0 + 3.0 * math.sin(m.anim_timer * 18.0) if airborne else 1.0
+    wing = (235, 245, 255, 150)
+    for side in (-1, 1):
+        wr = pygame.Surface((int(WASP_RADIUS * 2.2), int(WASP_RADIUS * 1.2)), pygame.SRCALPHA)
+        pygame.draw.ellipse(wr, wing, wr.get_rect())
+        rot = pygame.transform.rotate(wr, side * 20 + flap * 2)
+        surf.blit(rot, rot.get_rect(center=(sx + side * 4, sy - 6)))
+    # Корпус: жёлто-чёрные полосы; заморозка — голубой оттенок; оглушение — мерцание
+    body = (235, 190, 40)
+    if st.phase == "stun" and int(st.t * 14.0) % 2 == 0:
+        body = (250, 250, 250)
+    if m.frost_t > 0.0:
+        body = (150, 215, 245)
+    r = int(WASP_RADIUS)
+    pygame.draw.ellipse(surf, body, pygame.Rect(sx - r, sy - int(r * 0.7), r * 2, int(r * 1.4)))
+    pygame.draw.ellipse(surf, (40, 30, 20), pygame.Rect(sx - r, sy - int(r * 0.7), r * 2, int(r * 1.4)), 2)
+    for k in (-4, 0, 4):
+        pygame.draw.line(surf, (40, 30, 20), (sx + k, sy - r + 3), (sx + k, sy + r - 3), 2)
+    # Жало: в сторону игрока
+    dx, dy = m.player_dir if m.player_dir is not None else (1.0, 0.0)
+    tip = (sx + dx * (r + 7), sy + dy * (r + 7))
+    pygame.draw.polygon(surf, (40, 30, 20), [tip, (sx - dy * 3, sy + dx * 3), (sx + dy * 3, sy - dx * 3)])

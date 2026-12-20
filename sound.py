@@ -297,6 +297,8 @@ class SoundManager:
         # Стингеры: короткие, играют только на эффектных каналах (play → _sfx_channel)
         self.sounds["wave_start"] = _to_sound(_blip((392.0, 523.0), 0.06, 0.12), 0.3)
         self.sounds["combo_milestone"] = _to_sound(_blip((880.0, 1320.0), 0.05, 0.12), 0.4)
+        # Визг веспы в начале телеграфа (шаг 30 M3): короткий восходящий свип
+        self.sounds["wasp_squeal"] = _to_sound(_blip((1500.0, 2100.0, 2600.0), 0.035, 0.09), 0.3)
 
     # --- воспроизведение ---
     def _sfx_channel(self) -> "pygame.mixer.Channel | None":

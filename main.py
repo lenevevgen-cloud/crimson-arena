@@ -660,7 +660,31 @@ class Game:
         for ev in m.events:
             if ev[0] == "land":
                 self._burrow_land(m, float(ev[1]), float(ev[2]))
+            elif ev[0] == "dive_hit":
+                self._wasp_hit(m)
+            elif ev[0] == "squeal":
+                self.sound.play("wasp_squeal")  # визг телеграфа веспы (шаг 30 M3)
         m.events.clear()
+
+    def _wasp_hit(self, m: Monster) -> None:
+        """Попадание пикирования Веспы (ТЗ M3): контактный урон зомби × 1.2, одиночный, толчок от веспы."""
+        if self.player is None:
+            return
+        self.particles.spawn_death_burst(m.x, m.y, burst_color(m.mtype))
+        self.particles.add_shake(8.0, 0.2)
+        dx, dy = self.player.x - m.x, self.player.y - m.y
+        dd = math.hypot(dx, dy) or 1.0
+        push = m.spec.push_force
+        dmg_scale = 1.0 + 0.22 * self.level_idx  # та же шкала, что у контакта
+        self._hit_player(
+            Damage(
+                MN.WASP_ZOMBIE_CONTACT * MN.WASP_HIT_MULT * dmg_scale * m.dmg_mult(),
+                owner=OWNER_MONSTER, source=SOURCE_CONTACT,
+                kx=(dx / dd) * push, ky=(dy / dd) * push,
+            ),
+            shake=(8.0, 0.2),
+            attacker=m.mtype,
+        )
 
     def _burrow_land(self, m: Monster, x: float, y: float) -> None:
         """Приземление Рыхлителя (ТЗ M1): урон игроку по площади радиусом 70 px.
@@ -1301,7 +1325,7 @@ class Game:
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
                 for m in self.monsters:
-                    if m.dead or m.flying or m.burrowed:  # лужи бьют только по земле (шаг 30 Z; под землёй — M1)
+                    if m.dead or m.airborne or m.burrowed:  # лужи бьют только по земле (шаг 30 Z; под землёй — M1; летящая веспа — M3)
                         continue
                     if math.hypot(m.x - pud["x"], m.y - pud["y"]) < r + m.radius:
                         self._hit_monster(m, Damage(dmg, source=SOURCE_PUDDLE, kind=KIND_ZONE))
@@ -2588,7 +2612,7 @@ class Game:
                 for m in self.monsters:
                     if m.dead or id(m) in b.hit_ids or m.burrowed:  # под землёй прямой удар не проходит (M1)
                         continue
-                    if not layer_ok(b, m.flying):  # слой попадания (шаг 30 Z)
+                    if not layer_ok(b, m.airborne):  # слой попадания (шаг 30 Z; оглушённая на земле веспа — наземная, M3)
                         continue
                     if b.secondary and b.attack is not None and id(m) in b.attack["ids"]:
                         continue  # вторичный удар: одна цель один раз за атаку

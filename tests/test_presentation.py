@@ -27,6 +27,7 @@ DT = 1.0 / 60.0
 EXPECTED_PRESENT = {
     "burrower": 3,   # M1, шаг 30 V
     "resonator": 7,  # M2, шаг 30 V
+    "wasp": 9,       # M3, шаг 30 V
 }
 
 

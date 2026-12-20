@@ -40,6 +40,7 @@ KIND_MONSTER = "monster"
 DANGER_TEXT: Dict[str, str] = {
     "burrower": "Выпрыгивает из-под ног по маркеру.",
     "resonator": "Ускоряет соседей: толпа становится быстрой.",
+    "wasp": "Пикирует по пунктиру: уходи вбок.",
 }
 KIND_BOSS = "boss"
 
