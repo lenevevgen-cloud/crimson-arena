@@ -30,7 +30,7 @@ from codex import (
 from evolutions import EVOLUTION_MAP, EvolutionDef, is_evolution
 from levels import DIFFICULTIES, LEVELS
 from monsters import Monster, _hue_shifted
-from player import CHARACTER_CLASSES, CLASS_ORDER, Player
+from player import CHARACTER_CLASSES, CLASS_ORDER, INVENTORY_SLOTS, Player
 from upgrades import SYNERGIES_BY_UPGRADE, UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
 from weapons import WEAPON_ORDER, WEAPONS
@@ -560,12 +560,11 @@ class HUD:
             btitle = self.font_xs.render(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
             surf.blit(btitle, (bx + 4, by - 1))
 
-        # --- Нижняя панель оружия (слоты 1-9, 0 — 10-й) ---
-        count = len(WEAPON_ORDER)
-        gap = 8
-        slot_w = max(84, (self.w - 28 - gap * (count - 1)) // count)
+        # --- Нижняя панель оружия: 4 слота инвентаря (шаг 27 E). Слот 1 — пистолет ---
+        gap = 10
+        slot_w = 178
         slot_h = 56
-        total_w = count * slot_w + (count - 1) * gap
+        total_w = INVENTORY_SLOTS * slot_w + (INVENTORY_SLOTS - 1) * gap
         sx0 = (self.w - total_w) // 2
         sy0 = self.h - slot_h - 14
 
@@ -583,18 +582,16 @@ class HUD:
 
         self._draw_super_indicators(surf, player, sy0 - 58)
 
-        for idx, wid in enumerate(WEAPON_ORDER):
-            spec = WEAPONS[wid]
+        for idx, wid in enumerate(player.inventory_slots()):
             x = sx0 + idx * (slot_w + gap)
-            owned = wid in getattr(player, "owned_weapons", ())
-            # closed — оружие ещё не открыто в прогрессе (замок); owned — получено в этом забеге
-            closed = weapon_open is not None and not weapon_open(wid)
-            empty = (not spec.infinite_ammo) and player.ammo.get(wid, 0) <= 0
-            usable = owned and (not empty)
-            active = player.current_weapon == wid and usable
+            owned = wid is not None
+            spec = WEAPONS[wid] if owned else None
+            empty = owned and (not spec.infinite_ammo) and player.ammo.get(wid, 0) <= 0
+            usable = owned and not empty
+            active = owned and player.current_weapon == wid and usable
             bg = (40, 52, 72, 225) if active else ((16, 20, 28, 190) if usable else (10, 12, 16, 150))
             border = (255, 210, 80) if active else ((65, 72, 90) if usable else (36, 40, 50))
-            evo_uid = getattr(player, "evolved", {}).get(wid)  # эволюционировавшее оружие: золотая рамка и имя (шаг 24 E)
+            evo_uid = getattr(player, "evolved", {}).get(wid) if owned else None  # эволюция: золотая рамка (шаг 24 E)
             if evo_uid:
                 border = (255, 226, 110)
 
@@ -603,22 +600,19 @@ class HUD:
             surf.blit(slot_surf, (x, sy0))
             pygame.draw.rect(surf, border, (x, sy0, slot_w, slot_h), 2 if active else 1, border_radius=6)
 
-            name_col = (240, 240, 245) if usable else (95, 100, 112)
-            name_txt = self.font_xs.render(f"[{spec.slot}] {spec.name}", True, name_col)
+            label = f"[{idx + 1}] {spec.name}" if owned else f"[{idx + 1}] пусто"
+            name_col = (240, 240, 245) if usable else ((95, 100, 112) if owned else (80, 86, 100))
+            name_txt = self.font_xs.render(label, True, name_col)
             if name_txt.get_width() > slot_w - 12:
-                name_txt = pygame.transform.smoothscale(
-                    name_txt, (slot_w - 12, name_txt.get_height()))
+                name_txt = pygame.transform.smoothscale(name_txt, (slot_w - 12, name_txt.get_height()))
             surf.blit(name_txt, (x + 6, sy0 + 4))
-            wspr = weapon_sprites.get(wid)
-            if wspr is not None:
-                spr = wspr.copy() if not owned else wspr
-                if not owned:
-                    spr.set_alpha(60)
-                surf.blit(spr, (x + 8, sy0 + 24))
-            if closed:
-                # Значок замка: оружие закрыто в прогрессе (шаг 22 B)
-                pygame.draw.rect(surf, (140, 145, 155), (x + slot_w - 22, sy0 + 4, 14, 10), 1, border_radius=2)
-                pygame.draw.arc(surf, (140, 145, 155), (x + slot_w - 20, sy0 - 1, 10, 9), 0, math.pi, 2)
+            if owned:
+                wspr = weapon_sprites.get(wid)
+                if wspr is not None:
+                    spr = wspr if usable else wspr.copy()
+                    if not usable:
+                        spr.set_alpha(60)
+                    surf.blit(spr, (x + 8, sy0 + 24))
 
             if evo_uid:
                 etxt = self.font_xs.render("ЭВО: " + EVOLUTION_MAP[evo_uid].name, True, (255, 226, 110))
@@ -627,14 +621,40 @@ class HUD:
                 surf.blit(etxt, (x + 6, sy0 + slot_h - etxt.get_height() - 3))
 
             if not owned:
-                ammo_str, ammo_col = "—", (95, 100, 112)
+                ammo_str, ammo_col = "—", (80, 86, 100)
             elif spec.infinite_ammo:
-                ammo_str, ammo_col = "∞", (140, 245, 175)
+                ammo_str, ammo_col = "inf", (140, 245, 175)  # ∞ нет в шрифте по умолчанию (шаг 27 E, пустой квадрат)
             else:
                 ammo_str = str(player.ammo.get(wid, 0))
                 ammo_col = (140, 245, 175) if player.ammo.get(wid, 0) > 0 else (235, 80, 80)
             atxt = self.font_sm.render(ammo_str, True, ammo_col)
             surf.blit(atxt, (x + slot_w - atxt.get_width() - 8, sy0 + 27))
+
+    def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int) -> None:
+        """Таймер оружия на полу (шаг 27 E): целые секунды крупно, десятые мельче («20», «19,4»).
+        Последние 5 секунд — красным и мигает (пропуск кадров раз в 150 мс)."""
+        tenths = max(0, int(ttl * 10 + 1e-9))
+        whole, frac = tenths // 10, tenths % 10
+        urgent = ttl <= 5.0
+        if urgent and (now_ms // 150) % 2 == 1:
+            return  # мигание: в «выключенной» фазе число не рисуем
+        col = (255, 80, 80) if urgent else (255, 236, 180)
+        w_txt = self.font_md.render(str(whole), True, col)
+        f_txt = self.font_xs.render(f",{frac}", True, col)
+        x0 = sx - (w_txt.get_width() + f_txt.get_width()) // 2
+        y = sy - 48
+        surf.blit(w_txt, (x0, y))
+        surf.blit(f_txt, (x0 + w_txt.get_width(), y + 6))
+
+    def draw_replace_hold(self, surf: pygame.Surface, sx: int, sy: int, ratio: float) -> None:
+        """Полоска удержания замены под дропом (шаг 27 E): растёт за REPLACE_HOLD_S; при 100% — цифры работают как замена."""
+        bw, bh = 60, 7
+        x, y = sx - bw // 2, sy + 22
+        pygame.draw.rect(surf, (18, 20, 26), (x - 2, y - 2, bw + 4, bh + 4), border_radius=3)
+        fill_col = (255, 205, 90) if ratio >= 1.0 else (150, 160, 185)
+        pygame.draw.rect(surf, fill_col, (x, y, int(bw * max(0.0, min(1.0, ratio))), bh), border_radius=2)
+        lbl = self.font_xs.render("ЗАМЕНА: F + 1–4" if ratio >= 1.0 else "удерживай F", True, fill_col)
+        surf.blit(lbl, (sx - lbl.get_width() // 2, y + bh + 4))
 
     def draw_menu(self, surf: pygame.Surface, mouse_pos: Tuple[int, int]) -> None:
         """Главное меню: фон-арена (assets["menu_background"]) с затемнением, заголовок, панель управления, кнопки."""
@@ -663,7 +683,7 @@ class HUD:
 
         controls = [
             "WASD — движение   |   Мышь — прицел   |   ЛКМ — стрельба",
-            "1–9, 0 или колесо мыши — смена оружия   |   Space — рывок (двойной)",
+            "1–4 или колесо мыши — оружие   |   F + 1–4 — замена у дропа   |   Space — рывок",
             "Q — орбитальный удар   |   E — замедление времени   |   Esc / P — пауза",
         ]
         for i, line in enumerate(controls):

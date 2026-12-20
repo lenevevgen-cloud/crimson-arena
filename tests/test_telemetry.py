@@ -114,7 +114,7 @@ def test_run_clock_and_carry_time_in_real_frames() -> None:
 
 
 def test_progress_v5_roundtrip_and_migration_from_v4() -> None:
-    assert PROGRESS_VERSION == 5
+    assert PROGRESS_VERSION >= 5
     path = os.path.join(tempfile.mkdtemp(), "progress.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"version": 4, "best_score": 321, "codex_evolutions": ["doom"]}, f)
@@ -124,7 +124,7 @@ def test_progress_v5_roundtrip_and_migration_from_v4() -> None:
     assert sm.save()
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["version"] == 5 and data["best_score"] == 321 and data["codex_evolutions"] == ["doom"]
+    assert data["version"] == PROGRESS_VERSION and data["best_score"] == 321 and data["codex_evolutions"] == ["doom"]
     assert data["last_run"] == {"run_time": 9.5, "kills": {"tank": 2}}
     again = SaveManager(path=path)
     assert again.last_run == {"run_time": 9.5, "kills": {"tank": 2}}

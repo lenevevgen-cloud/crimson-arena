@@ -264,6 +264,13 @@ ICE_AURA_RADIUS = 140.0
 
 STATE_MENU = "MENU"
 _log = logging.getLogger("crimson_arena")  # старт: версия игры и формат сохранения (шаг 26а)
+
+# --- Инвентарь оружия (шаг 27 E; ТЗ шага 27, задача E п.3) ---
+WEAPON_FLOOR_TTL = 20.0     # оружие на полу при полных слотах: секунды до исчезновения (таймер «20, 19, 18…»)
+REPLACE_HOLD_S = 0.4        # удержание клавиши замены рядом с дропом, затем цифра 1-4 заменяет слот (ТЗ: 0,4 с)
+REPLACE_KEY = pygame.K_f    # клавиша удержания замены (свободна в бою; Q/E заняты, ТЗ: без Q/E)
+REPLACE_RANGE = 40.0        # px сверх радиуса подбора: на таком расстоянии от дропа работает удержание
+REPLACE_HINT_TIMES = 3      # подсказка «зажми [F] + 1-4» у дропа — при первых N отказах (ТЗ: «первые несколько раз»)
 STATE_PLAYING = "PLAYING"
 STATE_PAUSED = "PAUSED"
 STATE_UPGRADE = "UPGRADE"
@@ -400,6 +407,9 @@ class Game:
         self.monsters: List[Monster] = []
         self.player_bullets: List[Bullet] = []
         self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
+        self._replace_hold = 0.0                 # сколько секунд удержан F рядом с дропом (шаг 27 E)
+        self._replace_pick: Optional[Pickup] = None  # дроп, который заменит слот по цифре (после удержания)
+        self._replace_target: Optional[Pickup] = None  # ближайший дроп у игрока (полоска удержания рисуется у него)
         self._last_hit: Tuple[str, str] = ("", "")  # (mtype атакующего или "", source) последнего удара по игроку
         self._evo_pending: List[Bullet] = []  # пули эволюций, созданные во время цикла пуль (флашатся после него)
         self._evo_weapon = ""                # оружие прошлого кадра: смена сбрасывает серию Последнего слова
@@ -491,6 +501,9 @@ class Game:
         self.shop = ShopState()
         self.telemetry = RunTelemetry()   # телеметрия нового забега (шаг 27 A/B)
         self._last_hit = ("", "")
+        self._replace_hold = 0.0
+        self._replace_pick = None
+        self._replace_target = None
         self.run_seen_upgrades = set()    # Кодекс (C): новый забег — новое «встречено»
         self.run_seen_shop = set()
         self.records_open = False
@@ -1293,16 +1306,89 @@ class Game:
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
 
-    def _pick_up_weapon(self, wid: str) -> Optional[str]:
-        """Подбор выпавшего оружия. Закрытое в прогрессе не выдаётся: вернёт None, предмет пропадает.
-        Берсерк: вместо подбора оружие превращается в монеты — цена дропа × 5."""
+    def _take_weapon_pickup(self, p: Pickup) -> bool:
+        """Подбор оружия (шаг 27 E). True — предмет взят или пропал; False — слоты полные, дроп остаётся на полу.
+        Закрытое в прогрессе пропадает (как раньше). Берсерк: оружие превращается в монеты — цена × 5.
+        Дубликат (тот же тип в инвентаре) конвертируется в патроны и монеты даже при полных слотах."""
+        assert self.player is not None
+        wid = p.weapon_id
         if not self.save.weapon_open(wid):
-            return None
+            return True
         if self.player.char_class == "berserker":
             value = BERSERK_WEAPON_COIN_MULT * WEAPON_DROP_PRICE.get(wid, 0)
             self.player.coins += value
-            return f"Берсерк: +{value} монет"
-        return self.player.pick_up_weapon(wid)
+            self.particles.spawn_damage_text(self.player.x, self.player.y, f"Берсерк: +{value} монет", color=(255, 210, 80))
+            return True
+        name = WEAPONS[wid].name
+        if wid in self.player.owned_weapons:
+            ammo, coins = self.player.convert_duplicate(wid)
+            self.telemetry.duplicates += 1
+            self.telemetry.dup_ammo += ammo
+            self.telemetry.dup_coins += coins
+            self.particles.spawn_damage_text(
+                self.player.x, self.player.y, f"+{ammo} снарядов, +{coins} монет", color=(255, 220, 110)
+            )
+            return True
+        if self.player.acquire_weapon(wid):
+            self.telemetry.weapon_pickups += 1
+            self.particles.spawn_damage_text(self.player.x, self.player.y, f"Оружие: {name}", color=(255, 220, 120))
+            return True
+        return False
+
+    def _floor_weapon(self, p: Pickup) -> None:
+        """Оружие не взято (полные слоты): запускает таймер на полу и один раз показывает подсказку."""
+        if p.ttl is None:
+            p.ttl = WEAPON_FLOOR_TTL
+        if not p.hinted and self.save.hint_count("replace") < REPLACE_HINT_TIMES:
+            p.hinted = True
+            self.save.bump_hint("replace")
+            self.particles.spawn_damage_text(p.x, p.y - 30, "зажми [F] + 1-4", color=(255, 225, 140))
+
+    def _update_replace_hold(self, dt: float, keys) -> None:
+        """Удержание F рядом с дропом на полу (шаг 27 E): после REPLACE_HOLD_S цифра 1-4 заменяет слот.
+        Без удержания цифры работают как переключение."""
+        assert self.player is not None
+        best: Optional[Pickup] = None
+        best_d = 0.0
+        if keys[REPLACE_KEY]:
+            for p in self.pickups:
+                if p.kind.startswith("weapon:") and p.ttl is not None:
+                    d = math.hypot(self.player.x - p.x, self.player.y - p.y)
+                    if d <= self.player.radius + p.radius + REPLACE_RANGE and (best is None or d < best_d):
+                        best, best_d = p, d
+        self._replace_target = best
+        if best is None:
+            self._replace_hold = 0.0
+            self._replace_pick = None
+            return
+        self._replace_hold += dt
+        self._replace_pick = best if self._replace_hold >= REPLACE_HOLD_S else None
+
+    def _replace_with_slot(self, idx: int) -> None:
+        """Замена слота idx (0..3) оружием с удерживаемого дропа. Выбитое оружие падает на пол (таймер)."""
+        assert self.player is not None and self._replace_pick is not None
+        p = self._replace_pick
+        if not any(q is p for q in self.pickups):  # дроп исчез (таймер или смена уровня) в этом же кадре
+            self._replace_pick = None
+            return
+        new_wid = p.weapon_id
+        if idx == 0:
+            self.particles.spawn_damage_text(self.player.x, self.player.y - 20, "Пистолет не заменяется", color=(200, 200, 210))
+            return
+        old = self.player.replace_slot(idx, new_wid)
+        if old is None:
+            return
+        self.pickups = [q for q in self.pickups if q is not p]
+        self.pickups.append(
+            Pickup(x=self.player.x, y=self.player.y, kind=f"weapon:{old}", radius=16.0, ttl=WEAPON_FLOOR_TTL)
+        )
+        self.telemetry.weapon_replacements += 1
+        self.sound.play("pickup")
+        self.particles.spawn_damage_text(
+            self.player.x, self.player.y, f"Заменено: {WEAPONS[old].name} → {WEAPONS[new_wid].name}", color=(255, 220, 120)
+        )
+        self._replace_hold = 0.0
+        self._replace_pick = None
 
     def _usable_class(self, cid: str) -> str:
         """Класс, который можно взять в забег: известный и открытый; иначе рядовой."""
@@ -1725,10 +1811,12 @@ class Game:
                     if ev.key in (pygame.K_ESCAPE, pygame.K_p):
                         self.state = STATE_PAUSED
                         self.music.set_ducked(True)
-                    elif pygame.K_1 <= ev.key <= pygame.K_9:
-                        self.player.switch_weapon_slot(ev.key - pygame.K_1 + 1)
-                    elif ev.key == pygame.K_0:
-                        self.player.switch_weapon_slot(10)  # 10-й слот: кислотный плеватель
+                    elif pygame.K_1 <= ev.key <= pygame.K_4:
+                        idx = ev.key - pygame.K_1
+                        if self._replace_pick is not None:
+                            self._replace_with_slot(idx)  # удержан F у дропа: замена слота (шаг 27 E)
+                        else:
+                            self.player.switch_weapon_slot(idx + 1)  # прямой доступ к слоту инвентаря
                     elif ev.key == pygame.K_h:
                         if self.player.use_medkit():
                             self.sound.play("pickup")
@@ -1844,6 +1932,7 @@ class Game:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
+        self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
         if self.synergy_banner is not None:
             self.synergy_banner["t"] = float(self.synergy_banner["t"]) - dt
             if float(self.synergy_banner["t"]) <= 0.0:
@@ -2178,6 +2267,10 @@ class Game:
         alive_pickups: List[Pickup] = []
         for p in self.pickups:
             p.bob_phase += dt * 4.5
+            if p.ttl is not None:
+                p.ttl -= dt  # оружие на полу при полных слотах: таймер «20, 19, 18…» (шаг 27 E)
+                if p.ttl <= 0.0:
+                    continue
             dx = self.player.x - p.x
             dy = self.player.y - p.y
             d = math.hypot(dx, dy) or 1.0
@@ -2188,7 +2281,13 @@ class Game:
                     p.x += (dx / d) * pull * dt
                     p.y += (dy / d) * pull * dt
                     d = math.hypot(self.player.x - p.x, self.player.y - p.y)
-            if d <= self.player.radius + p.radius + 4:
+            if d <= self.player.radius + p.radius + 4 and p.kind.startswith("weapon:"):
+                if self._take_weapon_pickup(p):
+                    self.sound.play("pickup")
+                else:
+                    self._floor_weapon(p)  # слоты полные: дроп остаётся на полу
+                    alive_pickups.append(p)
+            elif d <= self.player.radius + p.radius + 4:
                 self.sound.play("pickup")
                 if p.kind == "medkit":
                     self.player.heal(30.0)
@@ -2200,10 +2299,6 @@ class Game:
                     self.player.coins += p.value
                     self.sound.play("coin")
                     self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
-                elif p.kind.startswith("weapon:"):
-                    wmsg = self._pick_up_weapon(p.weapon_id)
-                    if wmsg is not None:
-                        self.particles.spawn_damage_text(self.player.x, self.player.y, wmsg, color=(255, 220, 120))
                 else:
                     self.player.gain_xp(p.xp_amount)
             else:
@@ -2338,6 +2433,10 @@ class Game:
                 wspr = self.assets.get("weapons", {}).get(p.weapon_id)
                 if wspr is not None:
                     self.screen.blit(wspr, wspr.get_rect(center=(sx, sy)))
+                if p.ttl is not None:  # оружие на полу при полных слотах (шаг 27 E)
+                    self.hud.draw_floor_timer(self.screen, sx, sy, p.ttl, pygame.time.get_ticks())
+                    if p is self._replace_target and self._replace_hold > 0.0:
+                        self.hud.draw_replace_hold(self.screen, sx, sy, min(1.0, self._replace_hold / REPLACE_HOLD_S))
             else:
                 spr = pickups_spr[p.kind]
                 self.screen.blit(spr, spr.get_rect(center=(sx, sy)))

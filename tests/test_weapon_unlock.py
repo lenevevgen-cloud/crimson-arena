@@ -31,7 +31,7 @@ os.chdir(WORK)
 
 import pygame  # noqa: E402
 
-from monsters import Monster, roll_drops  # noqa: E402
+from monsters import Monster, Pickup, roll_drops  # noqa: E402
 from save_manager import ALWAYS_OPEN_WEAPONS, WEAPON_CAMPAIGN_UNLOCK, SaveManager  # noqa: E402
 from weapons import WEAPON_DROP_POOL  # noqa: E402
 
@@ -134,16 +134,16 @@ def test_game_filters_pickup_and_drop() -> None:
     g.start_new_run(level_idx=0, diff_idx=0)
     assert not g.save.weapon_open("cryo")
     owned_before = list(g.player.owned_weapons)
-    assert g._pick_up_weapon("cryo") is None, "закрытое оружие не выдаётся"
+    assert g._take_weapon_pickup(Pickup(x=0.0, y=0.0, kind="weapon:cryo")), "закрытое: предмет пропадает"
     assert g.player.owned_weapons == owned_before
-    assert g._pick_up_weapon("smg") is not None, "открытое оружие подбирается"
+    assert g._take_weapon_pickup(Pickup(x=0.0, y=0.0, kind="weapon:smg")), "открытое оружие подбирается"
     assert "smg" in g.player.owned_weapons
 
     # уже полученное в текущем забеге не отбирается, даже если прогресс его закрыл
     # (закрыть можно только сбросом прогресса; здесь имитируем это прямым снятием из набора)
     g.save.weapons_unlocked.discard("laser")
     g.save.all_weapons_open = False
-    g.player.pick_up_weapon("laser")
+    assert g.player.acquire_weapon("laser")
     assert "laser" in g.player.owned_weapons
     g.save.weapons_unlocked.discard("laser")
     assert "laser" in g.player.owned_weapons, "полученное в забеге не отбирается"

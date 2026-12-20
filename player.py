@@ -49,6 +49,13 @@ WEAPON_DROP_PRICE: Dict[str, int] = {
     "shotgun": 4, "smg": 4, "laser": 6, "grenade": 6, "minigun": 8,
     "plasma": 8, "missile": 10, "cryo": 8, "acid": 8,
 }
+# --- Инвентарь оружия (шаг 27 E) ---
+INVENTORY_SLOTS = 4       # ровно 4 слота; слот 1 — пистолет (вечный, не заменяется); эволюция занимает слот базы
+# Дубликат (ствол уже в инвентаре) конвертируется при подборе. Размер: одна коробка патронов этого
+# ствола (ammo_pickup, weapons.py) и одна цена дропа (WEAPON_DROP_PRICE). 70/30 — доли этой ценности:
+# патроны = round(0.70 × коробка), монеты = round(0.30 × цена). Расчёт и цифры — в отчёте шага 27.
+DUP_AMMO_SHARE = 0.70
+DUP_COIN_SHARE = 0.30
 
 
 @dataclass(frozen=True)
@@ -454,13 +461,53 @@ class Player:
     # Оружие
     # ------------------------------------------------------------------
     def available_weapons(self) -> List[str]:
-        """Оружие, которое можно взять в руки: открыто и с патронами."""
+        """Оружие, которое можно взять в руки: в инвентаре и с патронами. Порядок — порядок слотов."""
         result = []
-        for wid in WEAPON_ORDER:
+        for wid in self.owned_weapons:
             spec = WEAPONS[wid]
-            if wid in self.owned_weapons and (spec.infinite_ammo or self.ammo.get(wid, 0) > 0):
+            if spec.infinite_ammo or self.ammo.get(wid, 0) > 0:
                 result.append(wid)
         return result
+
+    def inventory_slots(self) -> List[Optional[str]]:
+        """Четыре позиции инвентаря: id оружия или None. Пистолет — всегда слот 1."""
+        return [self.owned_weapons[i] if i < len(self.owned_weapons) else None for i in range(INVENTORY_SLOTS)]
+
+    def acquire_weapon(self, wid: str) -> bool:
+        """Подбор в пустой слот (шаг 27 E). True — место было. Активное оружие не меняется; патроны — стартовые."""
+        spec = WEAPONS.get(wid)
+        if spec is None or wid in self.owned_weapons or len(self.owned_weapons) >= INVENTORY_SLOTS:
+            return False
+        self.owned_weapons.append(wid)
+        self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
+        return True
+
+    def replace_slot(self, idx: int, wid: str) -> Optional[str]:
+        """Осознанная замена слота idx (шаг 27 E). Слот 1 (пистолет) не заменяется.
+        Возвращает выбитое оружие (его кладут на пол) или None, если замена невозможна.
+        Если заменён активный слот, в руках оказывается новое оружие."""
+        if idx <= 0 or idx >= len(self.owned_weapons) or wid not in WEAPONS or wid in self.owned_weapons:
+            return None
+        old = self.owned_weapons[idx]
+        self.owned_weapons[idx] = wid
+        spec = WEAPONS[wid]
+        self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
+        if self.current_weapon == old:
+            self.current_weapon = wid
+            self.spinup = 0.0
+        return old
+
+    def convert_duplicate(self, wid: str) -> Tuple[int, int]:
+        """Дубликат ствола из инвентаря: патроны этого типа (с потолком) + монеты. Возвращает (патроны, монеты)."""
+        spec = WEAPONS[wid]
+        coins = int(round(DUP_COIN_SHARE * WEAPON_DROP_PRICE.get(wid, 0)))
+        gained = 0
+        if not spec.infinite_ammo:
+            before = self.ammo.get(wid, 0)
+            self.ammo[wid] = min(spec.max_ammo, before + int(round(DUP_AMMO_SHARE * spec.ammo_pickup)))
+            gained = self.ammo[wid] - before
+        self.coins += coins
+        return gained, coins
 
     def ensure_weapon_ready(self) -> None:
         """Автопереключение, если в руках ствол без патронов."""
@@ -473,11 +520,14 @@ class Player:
             self.spinup = 0.0
 
     def switch_weapon_slot(self, slot: int) -> None:
-        for wid in WEAPON_ORDER:
-            if WEAPONS[wid].slot == slot and wid in self.available_weapons():
-                self.current_weapon = wid
-                self.spinup = 0.0
-                return
+        """Прямой доступ 1–4 (шаг 27 E): слот инвентаря. Пустой слот или ствол без патронов — ничего не делает."""
+        idx = slot - 1
+        if not 0 <= idx < min(len(self.owned_weapons), INVENTORY_SLOTS):
+            return
+        wid = self.owned_weapons[idx]
+        if wid in self.available_weapons():
+            self.current_weapon = wid
+            self.spinup = 0.0
 
     def cycle_weapon(self, direction: int) -> None:
         avail = self.available_weapons()
@@ -608,18 +658,6 @@ class Player:
             self.ammo[wid] = min(spec.max_ammo, before + add)
             gained += self.ammo[wid] - before
         return f"+{gained} патронов"
-
-    def pick_up_weapon(self, wid: str) -> str:
-        """Подбор выпавшего оружия: открывает слот, даёт патроны, берёт в руки."""
-        spec = WEAPONS.get(wid)
-        if spec is None:
-            return ""
-        if wid not in self.owned_weapons:
-            self.owned_weapons.append(wid)
-        self.current_weapon = wid
-        self.spinup = 0.0
-        self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
-        return f"Оружие: {spec.name}"
 
     def reset_for_new_level(self, x: float, y: float) -> None:
         self.x = x

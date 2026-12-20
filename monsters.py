@@ -432,6 +432,8 @@ class Pickup:
     radius: float = 12.0
     bob_phase: float = 0.0
     value: int = 0  # для coin — номинал в монетах
+    ttl: Optional[float] = None  # оружие на полу при полных слотах: секунды до исчезновения (шаг 27 E)
+    hinted: bool = False         # подсказка «зажми [F] + 1-4» у этого дропа уже показана
 
     @property
     def weapon_id(self) -> str:
