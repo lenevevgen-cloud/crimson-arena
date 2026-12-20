@@ -263,6 +263,9 @@ CHAIN_LIGHTNING_RADIUS = 170.0  # допущение: в бэкапе радиу
 ICE_AURA_RADIUS = 140.0
 
 STATE_MENU = "MENU"
+# Пасхалка шаг 27 F: ↑↑↓↓←→←→ (коды клавиш pygame). Не публикуется в Кодексе и подсказках.
+KONAMI_SEQ = [pygame.K_UP, pygame.K_UP, pygame.K_DOWN, pygame.K_DOWN,
+              pygame.K_LEFT, pygame.K_RIGHT, pygame.K_LEFT, pygame.K_RIGHT]
 _log = logging.getLogger("crimson_arena")  # старт: версия игры и формат сохранения (шаг 26а)
 
 # --- Инвентарь оружия (шаг 27 E; ТЗ шага 27, задача E п.3) ---
@@ -379,6 +382,8 @@ class Game:
         self.particles = ParticleSystem()
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
+        self.hud.alt_theme = self.save.alt_theme  # альтернативная тема (шаг 27 F)
+        self._konami_buf: List[int] = []  # последние клавиши в меню для пасхалки (шаг 27 F)
         # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
         self.run_class = self._usable_class(self.save.last_class)
         self.best = max(self._load_best(), self.save.best_score)
@@ -1619,6 +1624,17 @@ class Game:
         else:
             self._commit_record(DEFAULT_PLAYER_NAME)
 
+    def _konami_feed(self, key: int) -> None:
+        """Пасхалка шаг 27 F: ↑↑↓↓←→←→ в главном меню переключает альтернативную цветовую тему рамок и акцентов.
+        Только косметика; нигде (ни в Кодексе, ни в подсказках) не описывается."""
+        self._konami_buf = (self._konami_buf + [key])[-len(KONAMI_SEQ):]
+        if self._konami_buf == KONAMI_SEQ:
+            self._konami_buf = []
+            self.save.alt_theme = not self.save.alt_theme
+            self.save.save()
+            self.hud.alt_theme = self.save.alt_theme
+            self.sound.play("level_up")
+
     def _commit_record(self, name: str) -> None:
         """Пишет забег в таблицу лидеров под именем и открывает экран результата."""
         rec = self.pending_record or {}
@@ -1737,6 +1753,8 @@ class Game:
                 self._handle_name_key(ev)  # клавиши ввода имени, Esc/Enter не уходят в другие экраны
                 continue
             if self.state == STATE_MENU:
+                if ev.type == pygame.KEYDOWN:
+                    self._konami_feed(ev.key)  # пасхалка (шаг 27 F); клавиши меню не блокирует
                 if self.records_open:
                     if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_r):
                         self.records_open = False

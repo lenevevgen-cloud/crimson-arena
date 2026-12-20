@@ -332,6 +332,12 @@ def _btn_w(font: pygame.font.Font, label: str, min_w: int, pad: int = 40) -> int
     return max(min_w, font.size(label)[0] + pad)
 
 
+# Палитры рамок и акцентов (шаг 27 F). Обычная — прежняя (серо-синяя рамка, золотой акцент);
+# альтернативная включается пасхалкой в главном меню. Только цвета, без игровых эффектов.
+THEME_DEFAULT = {"frame": (60, 68, 86), "accent": (255, 215, 85), "accent_text": (255, 235, 170)}
+THEME_ALT = {"frame": (58, 128, 150), "accent": (120, 235, 255), "accent_text": (200, 245, 255)}
+
+
 def _fmt_mmss(sec: float) -> str:
     """Время забега MM:SS (шаг 27 C)."""
     total = max(0, int(sec))
@@ -355,6 +361,7 @@ class HUD:
     def __init__(self, screen_w: int, screen_h: int) -> None:
         self.w = screen_w
         self.h = screen_h
+        self.alt_theme = False  # выставляет Game из save.alt_theme (шаг 27 F)
         self.font_xs = pygame.font.SysFont("arial", 13, bold=True)
         self.font_sm = pygame.font.SysFont("arial", 16, bold=True)
         self.font_md = pygame.font.SysFont("arial", 24, bold=True)
@@ -701,7 +708,7 @@ class HUD:
         panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
         panel_surf.fill((10, 12, 18, 150))
         surf.blit(panel_surf, panel.topleft)
-        pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
+        pygame.draw.rect(surf, self._theme()["frame"], panel, 2, border_radius=10)
 
         controls = [
             "WASD — движение   |   Мышь — прицел   |   ЛКМ — стрельба",
@@ -742,17 +749,22 @@ class HUD:
     ) -> None:
         """Кнопка главного меню. При наведении: золотая рамка, акцентная полоса слева, сдвиг текста вправо."""
         hovered = rect.collidepoint(mouse_pos)
+        th = self._theme()
         fill = tuple(min(255, c + 24) for c in base_color) if hovered else base_color
         pygame.draw.rect(surf, fill, rect, border_radius=8)
         if hovered:
-            pygame.draw.rect(surf, (255, 215, 85), rect, 3, border_radius=8)
-            pygame.draw.rect(surf, (255, 215, 85), (rect.x + 6, rect.y + 9, 5, rect.h - 18), border_radius=2)
+            pygame.draw.rect(surf, th["accent"], rect, 3, border_radius=8)
+            pygame.draw.rect(surf, th["accent"], (rect.x + 6, rect.y + 9, 5, rect.h - 18), border_radius=2)
         else:
             edge = (235, 240, 250) if primary else (150, 160, 182)
             pygame.draw.rect(surf, edge, rect, 2, border_radius=8)
-        txt = self.font_md.render(label, True, (255, 235, 170) if hovered else (255, 255, 255))
+        txt = self.font_md.render(label, True, th["accent_text"] if hovered else (255, 255, 255))
         shift = 8 if hovered else 0
         surf.blit(txt, (rect.centerx - txt.get_width() // 2 + shift, rect.centery - txt.get_height() // 2))
+
+    def _theme(self) -> Dict[str, Tuple[int, int, int]]:
+        """Палитра рамок и акцентов: обычная или альтернативная (пасхалка, шаг 27 F)."""
+        return THEME_ALT if self.alt_theme else THEME_DEFAULT
 
     def draw_pause(self, surf: pygame.Surface) -> None:
         """Оверлей паузы с кнопками «Настройки» и «В главное меню» (rect — pause_settings_rect, pause_menu_rect)."""
