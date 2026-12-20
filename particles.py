@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 
 import pygame
+from typography import make_font
 
 from juice import ArcPool, SparkPool, Trauma, flash_sprite, FLASH_BLEND_S  # искры и дуги щита: пулы без аллокаций (шаг 29 A)
 
@@ -83,8 +84,8 @@ class ParticleSystem:
         self.flashes: List[list] = []  # вспышки взрыва BLEND_ADD: [x, y, радиус, время жизни, цвет]
         self.sparks = SparkPool()  # направленные искры попадания (шаг 29 A)
         self.arcs = ArcPool()      # дуги заблокированного щитом удара (шаг 29 A)
-        self._font = pygame.font.SysFont("arial", 16, bold=True)
-        self._font_big = pygame.font.SysFont("arial", 24, bold=True)
+        self._font = make_font("sm")       # единая система шрифтов (typography.py, шаг 29б)
+        self._font_big = make_font("md")
 
     def clear(self) -> None:
         """Очищает эффекты при смене уровня или рестарте."""

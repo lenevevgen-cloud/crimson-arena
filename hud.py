@@ -10,6 +10,8 @@ import random
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import pygame
+from typography import HINT_ROLE, make_font
+from display import MODE_NAMES
 
 import assets
 import rankfx
@@ -368,12 +370,14 @@ class HUD:
         self.w = screen_w
         self.h = screen_h
         self.alt_theme = False  # выставляет Game из save.alt_theme (шаг 27 F)
-        self.font_xs = pygame.font.SysFont("arial", 13, bold=True)
-        self.font_sm = pygame.font.SysFont("arial", 16, bold=True)
-        self.font_md = pygame.font.SysFont("arial", 24, bold=True)
-        self.font_lg = pygame.font.SysFont("arial", 46, bold=True)
-        self.font_xl = pygame.font.SysFont("arial", 58, bold=True)
-        self.font_tiny = pygame.font.SysFont("arial", 11, bold=True)  # запасной для правой панели HUD
+        # шрифты — из единой системы (typography.py, шаг 29б): роли и размеры в одном месте
+        self.font_xs = make_font("xs")
+        self.font_sm = make_font("sm")
+        self.font_md = make_font("md")
+        self.font_lg = make_font("lg")
+        self.font_xl = make_font("xl")
+        self.font_tiny = make_font("tiny")  # запасной для правой панели HUD
+        self.font_hint = make_font(HINT_ROLE)  # подсказка на итогах забега (шаг 29б)
 
         # Прямоугольники кликабельных элементов
         # Ширина кнопок не меньше прежней, но и не уже подписи: шрифт на машине игрока может быть шире
@@ -814,6 +818,10 @@ class HUD:
         """Строка «Тряска экрана» под переключателем «Всё оружие открыто» (шаг 29 A)."""
         return pygame.Rect(self.w // 2 - 300, 508, 600, 44)
 
+    def settings_display_rect(self) -> pygame.Rect:
+        """Строка «Режим экрана» под «Тряской» (ряд 4, шаг 29б): клик и Enter переключают окно / без рамки / полный."""
+        return pygame.Rect(self.w // 2 - 300, 564, 600, 44)
+
     def settings_track_rect(self, row: int) -> pygame.Rect:
         """Шкала ползунка громкости: row 0 — «Музыка», row 1 — «Звуки»."""
         return pygame.Rect(self.w // 2 - 300, 300 + row * 100, 600, 18)
@@ -827,6 +835,7 @@ class HUD:
         mouse_pos: Tuple[int, int],
         all_weapons_open: bool = False,
         screen_shake: bool = True,
+        display_mode: int = 0,
     ) -> None:
         """Экран настроек в стиле главного меню: два ползунка (0..1), переключатели «Всё оружие открыто»
         и «Тряска экрана» (шаг 29 A, строка 3), «Назад»."""
@@ -846,7 +855,7 @@ class HUD:
         sub = self.font_md.render("Громкость сохраняется в прогрессе", True, (185, 195, 215))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
 
-        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 320)
+        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 384)  # высота +64: строка «Режим экрана» (шаг 29б) внутри рамки
         panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
         panel_surf.fill((10, 12, 18, 150))
         surf.blit(panel_surf, panel.topleft)
@@ -903,6 +912,17 @@ class HUD:
         sh_state = self.font_sm.render(sh_txt, True, sh_col)
         surf.blit(sh_label, (shake_rect.x + 14, shake_rect.centery - sh_label.get_height() // 2))
         surf.blit(sh_state, (shake_rect.right - sh_state.get_width() - 14, shake_rect.centery - sh_state.get_height() // 2))
+
+        disp_rect = self.settings_display_rect()
+        d_active = active == 4
+        d_bg = (46, 40, 22) if d_active else (24, 28, 38)
+        pygame.draw.rect(surf, d_bg, disp_rect, border_radius=8)
+        pygame.draw.rect(surf, gold if d_active else (70, 78, 98), disp_rect, 2, border_radius=8)
+        d_txt = MODE_NAMES.get(display_mode, MODE_NAMES[0]).upper()
+        d_label = self.font_sm.render("Режим экрана (Alt+Enter):", True, (235, 240, 250))
+        d_state = self.font_sm.render(d_txt, True, (120, 200, 255))
+        surf.blit(d_label, (disp_rect.x + 14, disp_rect.centery - d_label.get_height() // 2))
+        surf.blit(d_state, (disp_rect.right - d_state.get_width() - 14, disp_rect.centery - d_state.get_height() // 2))
 
         self.settings_back_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))
@@ -1133,7 +1153,7 @@ class HUD:
         self.hint_rect = pygame.Rect(0, 0, 0, 0)
         if hint:
             line = f"{hint['text']}   — открыть в Кодексе"  # без «→»: в шрифте нет глифа (шаг 29 D)
-            ht = self.font_xs.render(line, True, (255, 210, 120))
+            ht = self.font_hint.render(line, True, (255, 210, 120))
             hx, hy = self.w // 2 - ht.get_width() // 2, 118
             self.hint_rect = pygame.Rect(hx - 8, hy - 4, ht.get_width() + 16, ht.get_height() + 8)
             if self.hint_rect.collidepoint(mouse_pos):

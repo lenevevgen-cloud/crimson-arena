@@ -102,7 +102,7 @@ def test_flag_survives_reload_and_migration_from_v10() -> None:
     assert s2.is_presented("burrower")
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
-    assert data["version"] == PROGRESS_VERSION == 12
+    assert data["version"] == PROGRESS_VERSION == 13
 
     old = os.path.join(tempfile.mkdtemp(), "progress.json")
     with open(old, "w", encoding="utf-8") as fh:

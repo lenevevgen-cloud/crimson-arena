@@ -55,6 +55,10 @@ pygame.mouse.get_pos = lambda *a: state["aim"]
 
 g = M.Game()
 g.save = M.SaveManager(path=os.path.join(os.getcwd(), "soak.json"))
+# режим экрана soak (шаг 29б): 0 окно, 1 без рамки, 2 полный экран; по умолчанию — окно, как до шага 29б
+PERF_MODE = int(os.environ.get("CRIMSON_PERF_MODE", "0"))
+if hasattr(g, "_apply_display_mode"):
+    g._apply_display_mode(PERF_MODE)
 g.save.register_clear(2, 0, 1)
 g.start_new_run(level_idx=LEVEL_IDX, diff_idx=0)
 
@@ -78,7 +82,18 @@ def prepare() -> None:
 
 prepare()
 frames = int(SECONDS / DT)
-upd, drw, errors = [], [], []
+upd, drw, errors, prs = [], [], [], []  # prs — время pygame.display.flip внутри кадра (масштаб SCALED); уже входит в drw
+_flip_acc = [0.0]
+_flip_orig = pygame.display.flip
+
+
+def _flip_timed() -> None:
+    t = time.perf_counter()
+    _flip_orig()
+    _flip_acc[0] += (time.perf_counter() - t) * 1000
+
+
+pygame.display.flip = _flip_timed  # draw() заканчивается _present() → flip; считаем отдельно, без второго вызова
 hue_miss = 0  # промахи кэша оттенка в кадрах боя (шаг 30, часть 3)
 clears = ups = 0
 next_dash = 0
@@ -136,6 +151,7 @@ for f in range(frames):
             else:
                 dash_refused += 1
         hue_m0 = MON.HUE_STATS["miss"]
+        _flip_acc[0] = 0.0
         t0 = time.perf_counter()
         before_shell = len(g.puddles)
         before_frost = len(g.evo_arcs)
@@ -146,10 +162,11 @@ for f in range(frames):
         doom_seen = max(doom_seen, sum(1 for p in g.puddles if p["owner"] in ("doom", "doom_jump")))
         arcs_seen += max(0, after_frost - before_frost)
         jumps_seen += sum(1 for p in g.puddles if p["owner"] == "doom_jump") if after_shell else 0
-        g.draw()
+        g.draw()  # заканчивается _present() → flip (как в основном цикле игры)
         t2 = time.perf_counter()
         upd.append((t1 - t0) * 1000)
         drw.append((t2 - t1) * 1000)
+        prs.append(_flip_acc[0])
         hue_miss += MON.HUE_STATS["miss"] - hue_m0  # промах кэша в кадре боя (прогрев при загрузке уровня не считается)
     except Exception as e:  # noqa: BLE001
         errors.append((f, repr(e), traceback.format_exc().splitlines()[-3:]))
@@ -166,7 +183,8 @@ for f in range(frames):
         )
 
 tot = [a + b for a, b in zip(upd, drw)]
-print(f"кадров {len(upd)}; средний кадр {statistics.mean(tot):.2f} мс; p99 {sorted(tot)[int(len(tot) * 0.99)]:.2f} мс; max {max(tot):.2f} мс")
+print(f"режим экрана {PERF_MODE}; кадров {len(upd)}; средний кадр {statistics.mean(tot):.2f} мс; p99 {sorted(tot)[int(len(tot) * 0.99)]:.2f} мс; max {max(tot):.2f} мс")
+print(f"в т.ч. flip (вывод кадра, входит в drw): средний {statistics.mean(prs):.2f} мс; p99 {sorted(prs)[int(len(prs) * 0.99)]:.2f} мс; max {max(prs):.2f} мс")
 print(f"ошибок {len(errors)}; клики-сбросы {clears}; выборов улучшений {ups}")
 print(f"промахов _hue_shifted в кадрах боя: {hue_miss}" + (" — ОК" if hue_miss == 0 else " — ОШИБКА"))
 print(f"рывков принято {dash_ok}, отказано {dash_refused}")

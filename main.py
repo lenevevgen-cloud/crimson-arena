@@ -22,6 +22,8 @@ from dataclasses import replace
 from typing import Dict, List, Optional, Tuple, Union
 
 import pygame
+import display as screen_modes  # режимы экрана (шаг 29б)
+from juice import GUILLO_FLASH_S  # вспышка импульса Гильотины (шаг 29б)
 
 import skilltree
 from appdir import data_path
@@ -397,8 +399,9 @@ class Game:
         music.pre_init()  # ДО pygame.init(): 44100 Гц под саундтрек
         pygame.init()
         pygame.display.set_caption(WINDOW_TITLE)
-        self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
-        self.fullscreen = False  # Alt+Enter переключает режим
+        self.save = SaveManager()  # один экземпляр на игру; до окна — режим экрана берётся из progress.json (шаг 29б)
+        self.display_mode = screen_modes.MODE_WINDOW
+        self._apply_display_mode(self.save.display_mode)  # окно сразу в сохранённом режиме
         self.clock = pygame.time.Clock()
         self.assets = generate_all_assets()
         hud_module.preload_ui_sprites(self.assets)  # не генерировать набор заново в первом кадре магазина
@@ -412,7 +415,6 @@ class Game:
         self.particles = ParticleSystem()
         self.hitstop = Hitstop()  # замирание мира на 25/50/90 мс при попадании (шаг 29 A)
         self.hud = HUD(SCREEN_W, SCREEN_H)
-        self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
         self.particles.trauma.enabled = self.save.screen_shake  # настройка «Тряска экрана» (шаг 29 A)
         self.hud.alt_theme = self.save.alt_theme  # альтернативная тема (шаг 27 F)
         self.hud.level_assets = self.assets      # миниатюры карточек уровней: те же тайлы, что у уровня (шаг 29 C)
@@ -464,6 +466,7 @@ class Game:
         self.evo_clock = 0.0                 # игровые секунды эволюций (окна попаданий, задержки)
         self.evo_mines: List[dict] = []      # мины Могильщика
         self.evo_beams: List[dict] = []      # ожидающие повторные импульсы Гильотины
+        self.guillo_fx: List[dict] = []      # вспышки уже выпущенных импульсов (только вид, шаг 29б)
         self.evo_arcs: List[dict] = []       # дуги Коронного разряда (только визуал)
         self._spore_queue: List[Tuple[float, float, int, float]] = []  # взрывы спор — на следующем кадре
         self._grave_window_end = -1.0        # босс: конец окна, в котором следующие мины — 50%
@@ -591,6 +594,7 @@ class Game:
         self.puddles = []
         self.evo_mines = []
         self.evo_beams = []
+        self.guillo_fx = []
         self.evo_arcs = []
         self._spore_queue = []
         self.ice_slow_timer = 0.0
@@ -803,6 +807,7 @@ class Game:
         self._wildfire_step(dt, moved)
         self._update_mines(dt)
         self._update_beams()
+        self._update_guillo_fx(dt)
         self._update_spores(dt)
 
     def _wildfire_step(self, dt: float, moved: bool) -> None:
@@ -923,9 +928,19 @@ class Game:
             self.evo_beams.remove(bm)
             self._guillotine_fire(bm)
 
+    def _update_guillo_fx(self, dt: float) -> None:
+        """Вспышки импульсов гаснут за GUILLO_FLASH_S. Только вид: список не влияет на урон."""
+        if not self.guillo_fx:
+            return
+        for fx in self.guillo_fx:
+            fx["t"] += dt
+        self.guillo_fx = [fx for fx in self.guillo_fx if fx["t"] < GUILLO_FLASH_S]
+
     def _guillotine_fire(self, bm: dict) -> None:
-        """Импульс пробивает всех врагов на линии. Без крита, вампиризма и новых эффектов."""
+        """Импульс пробивает всех врагов на линии. Без крита, вампиризма и новых эффектов.
+        Вид (шаг 29б): яркая вспышка по линии удара, гаснет за GUILLO_FLASH_S; новых поверхностей нет."""
         x0, y0, dx, dy, length = bm["x"], bm["y"], bm["dx"], bm["dy"], bm["len"]
+        self.guillo_fx.append({"x": x0, "y": y0, "dx": dx, "dy": dy, "len": min(length, 900.0), "t": 0.0})
         self.sound.play("hit")
         self.particles.spawn_muzzle_flash(x0, y0, math.atan2(dy, dx), (120, 230, 255))
         for m in list(self.monsters):
@@ -1364,6 +1379,14 @@ class Game:
             x1 = x0 + bm["dx"] * min(bm["len"], 900.0)
             y1 = y0 + bm["dy"] * min(bm["len"], 900.0)
             pygame.draw.line(self.screen, col, (int(x0), int(y0)), (int(x1), int(y1)), 2)
+        for fx in self.guillo_fx:  # вспышка импульса: яркая линия, гаснет линейно, без новых поверхностей (шаг 29б)
+            k = max(0.0, 1.0 - fx["t"] / GUILLO_FLASH_S)
+            x0 = fx["x"] - cx
+            y0 = fx["y"] - cy
+            x1 = x0 + fx["dx"] * fx["len"]
+            y1 = y0 + fx["dy"] * fx["len"]
+            pygame.draw.line(self.screen, (int(255 * k), int(250 * k), 255), (int(x0), int(y0)), (int(x1), int(y1)),
+                             max(1, int(8 * k)))
         if self._bastion_armed():
             p = self.player
             pulse = self.player.bastion_cd / BASTION_PULSE_INTERVAL
@@ -1804,28 +1827,31 @@ class Game:
         self._finish_choice()
 
     # ------------------------------------------------------------------
-    def toggle_fullscreen(self) -> None:
-        """
-        Alt+Enter: полный экран <-> окно. Полный экран — FULLSCREEN|SCALED: логический 1280x720
-        масштабируется на любой монитор с сохранением аспекта. Если SCALED не поддержан —
-        обычный FULLSCREEN. Если ни один режим не применился — остаёмся в прежнем.
-        Поверхность экрана перечитывается; шрифты и спрайты не привязаны к дисплею и остаются.
-        """
-        target_full = not self.fullscreen
-        candidates = [pygame.FULLSCREEN | pygame.SCALED, pygame.FULLSCREEN] if target_full else [0]
-        for flags in candidates:
+    def _apply_display_mode(self, mode: int) -> bool:
+        """Применяет режим экрана (шаг 29б, модуль display.py). Перебирает варианты флагов; если ни один не
+        применился — остаётся прежний режим. Мир и интерфейс рисуются в логическом 1280×720: SCALED
+        масштабирует этот кадр с сохранением пропорций, шрифты и спрайты не привязаны к дисплею."""
+        for flags in screen_modes.flag_candidates(mode):
             try:
                 self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
-                self.fullscreen = target_full
-                return
             except pygame.error:
                 continue
-        # ни один вариант не применился: возвращаем прежний режим
-        old_flags = (pygame.FULLSCREEN | pygame.SCALED) if self.fullscreen else 0
-        try:
-            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), old_flags)
+            self.display_mode = mode
+            return True
+        try:  # ни один вариант не применился: возвращаем прежний режим
+            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), screen_modes.flag_candidates(self.display_mode)[0])
         except pygame.error:
             pass
+        return False
+
+    def set_display_mode(self, mode: int) -> None:
+        """Выбор режима экрана (Настройки или Alt+Enter): применяется сразу и запоминается в progress.json."""
+        self._apply_display_mode(mode)
+        self.save.set_display_mode(self.display_mode)
+
+    def toggle_fullscreen(self) -> None:
+        """Alt+Enter (шаг 29б): окно → без рамки → полный экран → окно (по кругу)."""
+        self.set_display_mode(screen_modes.next_mode(self.display_mode))
 
     def _cheat_alt1(self) -> None:
         """
@@ -1977,6 +2003,7 @@ class Game:
         self.puddles = []
         self.evo_mines = []
         self.evo_beams = []
+        self.guillo_fx = []
         self.evo_arcs = []
         self._spore_queue = []
         self.ice_slow_timer = 0.0
@@ -2249,6 +2276,8 @@ class Game:
                         self._toggle_all_weapons()
                     elif self.settings_row == 3 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
                         self._toggle_screen_shake()
+                    elif self.settings_row == 4 and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_SPACE):
+                        self.set_display_mode(screen_modes.next_mode(self.display_mode))
                     elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
                         delta = SETTINGS_STEP if ev.key == pygame.K_RIGHT else -SETTINGS_STEP
                         cur = self.music_volume if self.settings_row == 0 else self.sound_volume
@@ -2256,7 +2285,7 @@ class Game:
                         if self.settings_row == 1:
                             self.sound.play("pickup")  # образец громкости звуков
                     elif ev.key in (pygame.K_UP, pygame.K_DOWN):
-                        self.settings_row = max(0, min(3, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
+                        self.settings_row = max(0, min(4, self.settings_row + (-1 if ev.key == pygame.K_UP else 1)))
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     if self.hud.settings_back_rect.collidepoint(ev.pos):
                         self._close_settings()
@@ -2266,6 +2295,9 @@ class Game:
                     elif self.hud.settings_shake_rect().collidepoint(ev.pos):
                         self.settings_row = 3
                         self._toggle_screen_shake()
+                    elif self.hud.settings_display_rect().collidepoint(ev.pos):
+                        self.settings_row = 4
+                        self.set_display_mode(screen_modes.next_mode(self.display_mode))
                     else:
                         row = self._settings_row_at(ev.pos)
                         if row is not None:
@@ -2834,6 +2866,7 @@ class Game:
             self.hud.draw_settings(
                 self.screen, self.music_volume, self.sound_volume, self.settings_row, mouse_pos,
                 all_weapons_open=self.save.all_weapons_open,
+                display_mode=self.display_mode,
                 screen_shake=self.save.screen_shake,
             )
             self._present()
