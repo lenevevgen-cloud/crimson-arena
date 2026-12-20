@@ -28,6 +28,7 @@ os.chdir(WORK)
 import pygame  # noqa: E402
 
 import bestiary  # noqa: E402
+import hud as hud_mod  # noqa: E402
 import main as M  # noqa: E402
 import monsters as mon  # noqa: E402
 from save_manager import PROGRESS_VERSION, SaveManager  # noqa: E402
@@ -148,10 +149,45 @@ def test_new_cards_stages_and_numbers() -> None:
     assert [r[0] for r in bestiary.new_card_rows("wasp", 24)] == ["опасен", "контрится", "роняет"]
     assert [r[0] for r in bestiary.new_card_rows("wasp", 25)] == ["опасен", "контрится", "роняет", "цифры"]
     assert bestiary.knowledge_stage(0) == 0 and bestiary.knowledge_stage(1) == 1 and bestiary.knowledge_stage(25) == 2
-    # «роняет» не называет патроны: они падают с любого врага (main._on_monster_killed), не с вида
+    # «роняет»: патроны и аптечка падают с любого убийства (main._on_monster_killed), поэтому строка общая
     for t in bestiary.NEW_TYPES:
-        assert "патрон" not in bestiary.DROPS_TEXT[t]
-    print("  карточки: стадии 0/1/25, числа совпадают с кодом, «роняет» без патронов")
+        assert bestiary.GLOBAL_DROPS_TEXT in bestiary.DROPS_TEXT[t], t
+    assert "патрон" not in bestiary.DROPS_TEXT["burrower"].split(";")[0], "у рыхлителя монеты, не патроны"
+    print("  карточки: стадии 0/1/25, числа совпадают с кодом, «роняет» с общей строкой про патроны")
+
+
+def test_drops_line_fits_card() -> None:
+    g = M.Game()
+    g.save = _save(f"fit_{time.time_ns()}.json")
+    for t in bestiary.NEW_TYPES:
+        for label, text in bestiary.new_card_rows(t, 25):
+            lab = g.hud.font_xs.render(label + ": ", True, (0, 0, 0))
+            w = g.hud.font_xs.size(text)[0] + lab.get_width()
+            avail = 536 - (hud_mod.NEW_ICON_BOX + 16) - 12
+            assert w <= avail, f"{t} «{label}» не влезает в карточку: {w} > {avail}"
+    print("  карточки: строки «роняет» и «цифры» влезают в ширину карточки без обрезки")
+
+
+def test_abandon_run_saves_bestiary_counters() -> None:
+    g = M.Game()
+    path = os.path.join(WORK, f"abandon_{time.time_ns()}.json")
+    g.save = SaveManager(path=path)
+    g.start_new_run(level_idx=0, diff_idx=0)
+    for _ in range(2):
+        g._on_monster_killed(mon.Monster("resonator", 300.0, 300.0, elite=False))
+    g.state = M.STATE_PAUSED
+    assert g.save.kill_count("resonator") == 2
+    if os.path.exists(path):  # до выхода счётчик на диске не нужен (пишется при конце забега или выходе)
+        with open(path, encoding="utf-8") as f:
+            assert (json.load(f).get("kill_counts") or {}).get("resonator") is None, "до выхода счётчик не пишется"
+    g._abandon_run()
+    g._go_menu()
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    assert data["kill_counts"] == {"resonator": 2}, data.get("kill_counts")
+    assert g.state == M.STATE_MENU and g.player is None
+    assert data.get("best_score", 0) == g.save.best_score, "счёт забега в файл не пишется"
+    print("  выход в меню из боя: счётчики бестиария сохраняются, забег не пишется")
 
 
 def test_new_species_seen_kill_and_death_counters() -> None:
@@ -239,6 +275,8 @@ def main() -> int:
         ("new_cards_stages_and_numbers", test_new_cards_stages_and_numbers),
         ("new_species_seen_kill_and_death_counters", test_new_species_seen_kill_and_death_counters),
         ("new_card_draw_and_icons", test_new_card_draw_and_icons),
+        ("drops_line_fits_card", test_drops_line_fits_card),
+        ("abandon_run_saves_bestiary_counters", test_abandon_run_saves_bestiary_counters),
         ("progress_v12_migration_and_fields", test_progress_v12_migration_and_fields),
     ]
     for name, fn in tests:
