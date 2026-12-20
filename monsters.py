@@ -432,8 +432,32 @@ CORPSE_SCALE_MAX = 1.25  # раздувание в конце вспышки (м
 CORPSE_SCALE_MIN = 0.80  # сдув к концу жизни трупа
 
 
+# Кэш уменьшенных копий трупа (шаг 28 B, оптимизация по замеру: 40 трупов = 0.55 мс на кадр без кэша).
+# Масштаб квантуется до 1/16, альфа — до 16 уровней: глазу разницы нет, а копии переиспользуются
+# между трупами с одним кадром. Ключ хранит сам кадр, поэтому переиспользованный id не даст чужой картинки.
+CORPSE_SCALE_STEP = 1.0 / 16.0
+CORPSE_ALPHA_STEP = 16
+CORPSE_CACHE_MAX = 256  # предел записей; при переполнении кэш очищается и наполняется заново
+_CORPSE_CACHE: Dict[tuple, pygame.Surface] = {}
+
+
+def _corpse_image(frame: pygame.Surface, w: int, h: int, flash: bool, alpha: int) -> pygame.Surface:
+    key = (frame, w, h, flash, alpha)
+    img = _CORPSE_CACHE.get(key)
+    if img is None:
+        if len(_CORPSE_CACHE) >= CORPSE_CACHE_MAX:
+            _CORPSE_CACHE.clear()
+        img = pygame.transform.scale(frame, (w, h))  # nearest: дёшево
+        if flash:
+            img.fill((110, 110, 110), special_flags=pygame.BLEND_RGB_ADD)  # вспышка: осветление, силуэт читаем
+        img.set_alpha(alpha)
+        _CORPSE_CACHE[key] = img
+    return img
+
+
 class Corpse:
-    """Труп монстра: кадр спрайта на момент смерти, вспышка, сдув и затухание. Без логики боя."""
+    """Труп монстра: кадр спрайта на момент смерти, вспышка, сдув и затухание. Без логики боя.
+    Копия спрайта берётся из кэша _corpse_image (шаг 28 B, оптимизация)."""
 
     __slots__ = ("x", "y", "frame", "age")
 
@@ -466,12 +490,12 @@ class Corpse:
             scale = CORPSE_SCALE_MAX + (CORPSE_SCALE_MIN - CORPSE_SCALE_MAX) * k
             alpha = int(255 * (1.0 - k))
             flash = False
+        scale = round(scale / CORPSE_SCALE_STEP) * CORPSE_SCALE_STEP  # квантование масштаба (кэш)
         w = max(1, int(self.frame.get_width() * scale))
         h = max(1, int(self.frame.get_height() * scale))
-        img = pygame.transform.scale(self.frame, (w, h))  # nearest: дёшево, 40 трупов в кадре
-        if flash:
-            img.fill((110, 110, 110), special_flags=pygame.BLEND_RGB_ADD)  # вспышка при смерти: осветление, силуэт остаётся читаемым
-        img.set_alpha(max(0, min(255, alpha)))
+        a = max(0, min(255, alpha))
+        a = (a // CORPSE_ALPHA_STEP) * CORPSE_ALPHA_STEP  # квантование альфы (кэш)
+        img = _corpse_image(self.frame, w, h, flash, a)
         surf.blit(img, img.get_rect(center=(sx, sy)))
 
 
