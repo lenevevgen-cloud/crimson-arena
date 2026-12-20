@@ -114,7 +114,7 @@ def sanitize_name(raw: str) -> str:
 
 
 DEATH_MARKS_MAX = 30       # контуры смертей прошлых забегов (шаг 29 F): хранится не больше стольких, старые уходят первыми
-PROGRESS_VERSION = 11         # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F; 11 — презентации новых видов, шаг 30 V)
+PROGRESS_VERSION = 12         # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F; 11 — презентации новых видов, шаг 30 V; 12 — встречи, счётчики убийств и смертей от видов, шаг 30 K)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -142,6 +142,10 @@ def _default_data() -> Dict[str, object]:
         "death_marks": [],
         # Презентации новых видов (шаг 30 V): виды, чей баннер уже показан (один раз за прогресс); миграция v10 -> v11 — пусто
         "presented": [],
+        # Бестиарий, шаг 30 K: встреченные новые виды; число убийств по ключу; смерти от вида (накопители)
+        "codex_seen": [],
+        "kill_counts": {},
+        "death_by": {},
         # Счётчики показанных подсказок (шаг 27 E): «зажми [F] + 1-4» — первые несколько раз; миграция v5 -> v6 — пусто
         "hint_counts": {},
         # Альтернативная цветовая тема (шаг 27 F, косметика): включается кодом в главном меню; миграция v6 -> v7 — False.
@@ -184,6 +188,16 @@ def _migrate(raw: Dict[str, object]) -> Dict[str, object]:
     return data
 
 
+def _count_map(raw: object) -> Dict[str, int]:
+    """Словарь «ключ → целое ≥ 0» из файла; мусор отбрасывается (шаг 30 K)."""
+    out: Dict[str, int] = {}
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+                out[k] = v
+    return out
+
+
 def _str_set(raw: object) -> set:
     """Список строк из файла (накопители Кодекса); мусор отбрасывается."""
     if not isinstance(raw, list):
@@ -214,6 +228,9 @@ class SaveManager:
         self.codex_monsters: set = set()      # ключи бестиария, убитые хоть раз: "zombie", "boss:6" (D)
         self.codex_evolutions: set = set()    # uid эволюций, активированных хоть раз (шаг 26 D)
         self.presented: set = set()           # виды с показанной презентационной волной (шаг 30 V)
+        self.codex_seen: set = set()          # новые виды, встреченные в бою (шаг 30 K: «встречен» до первого убийства)
+        self.kill_counts: Dict[str, int] = {}  # убийства по ключу бестиария (шаг 30 K); пишутся при save()
+        self.death_by: Dict[str, int] = {}     # смерти игрока от вида (шаг 30 K); пишутся при save()
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
         self.load()
@@ -303,6 +320,9 @@ class SaveManager:
         self.codex_monsters = _str_set(data.get("codex_monsters"))
         self.codex_evolutions = _str_set(data.get("codex_evolutions"))
         self.presented = _str_set(data.get("presented"))  # шаг 30 V; в старых файлах поля нет — пусто
+        self.codex_seen = _str_set(data.get("codex_seen"))  # шаг 30 K; миграция v11→v12 — пусто
+        self.kill_counts = _count_map(data.get("kill_counts"))
+        self.death_by = _count_map(data.get("death_by"))
         lc = data.get("last_class")
         self.last_class = lc if isinstance(lc, str) and 0 < len(lc) <= 20 else "rifleman"
         ll = data.get("last_level")
@@ -331,6 +351,9 @@ class SaveManager:
             "codex_monsters": sorted(self.codex_monsters),
             "codex_evolutions": sorted(self.codex_evolutions),
             "presented": sorted(self.presented),
+            "codex_seen": sorted(self.codex_seen),
+            "kill_counts": dict(sorted(self.kill_counts.items())),
+            "death_by": dict(sorted(self.death_by.items())),
             "last_run": self.last_run,
             "death_marks": self.death_marks,
             "hint_counts": dict(sorted(self.hint_counts.items())),
@@ -567,6 +590,29 @@ class SaveManager:
     def record_evolution_taken(self, uid: str) -> bool:
         """Эволюции (шаг 26 D): факт первой активации рецепта; пишется один раз, раскрывает запись в Кодексе навсегда."""
         return self._record_codex(self.codex_evolutions, uid)
+
+    def is_seen(self, mtype: str) -> bool:
+        """Новый вид встречен в бою (шаг 30 K)."""
+        return mtype in self.codex_seen
+
+    def mark_seen(self, mtype: str) -> bool:
+        """Отмечает встречу вида и сразу пишет файл (один раз). True — отметка новая."""
+        return self._record_codex(self.codex_seen, mtype)
+
+    def kill_count(self, key: str) -> int:
+        return self.kill_counts.get(key, 0)
+
+    def count_kill(self, key: str) -> None:
+        """Счётчик убийств (шаг 30 K): в памяти; файл пишется при ближайшем save() (конец забега)."""
+        self.kill_counts[key] = self.kill_counts.get(key, 0) + 1
+
+    def death_count(self, key: str) -> int:
+        return self.death_by.get(key, 0)
+
+    def add_death_by(self, key: str) -> None:
+        """Смерть игрока от вида (шаг 30 K); файл пишется при ближайшем save() (конец забега)."""
+        if key:
+            self.death_by[key] = self.death_by.get(key, 0) + 1
 
     def is_presented(self, mtype: str) -> bool:
         """Презентация нового вида уже показана в этом прогрессе (шаг 30 V)."""

@@ -1448,6 +1448,7 @@ class Game:
             self.save.register_boss_kill(self.level_idx)  # открывает Берсерка на уровне 7 (шаг 22 D)
         # бестиарий (D): накопитель «встречен» — тип или босс уровня пишутся при первом убийстве
         self.save.record_monster_killed(bestiary.kill_key(m.mtype, self.level_rt.level_def.level_num))
+        self.save.count_kill(bestiary.kill_key(m.mtype, self.level_rt.level_def.level_num))  # счётчик убийств (шаг 30 K)
         self.telemetry.add_kill(m.mtype)  # телеметрия: убийства по типам (шаг 27 B)
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
@@ -1834,6 +1835,7 @@ class Game:
             attacker, source = self._last_hit
             self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level,
                                      x=self.player.x, y=self.player.y)  # шаг 27 A; место — для контуров (шаг 29 F)
+            self.save.add_death_by(attacker)  # смерти от вида для карточки бестиария (шаг 30 K)
         self.results_run = self.telemetry.to_dict()  # снимок для экрана итогов (шаг 27 C)
         self.save.set_last_run(self.results_run)  # телеметрия забега — в progress.json (шаг 27 A)
         self.contours_on = False  # первая смерть забега: контуры прошлых забегов гаснут (шаг 29 F)
@@ -2445,6 +2447,8 @@ class Game:
         )
         for new_m in self.monsters[n_before:]:
             self._apply_difficulty(new_m)
+            if new_m.mtype in bestiary.NEW_TYPES:
+                self.save.mark_seen(new_m.mtype)  # бестиарий (шаг 30 K): вид «встречен» при появлении в бою
         if boss_spawned:
             self.sound.play("boss_roar")
             self.particles.add_shake(10.0, 0.45)

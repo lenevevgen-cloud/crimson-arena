@@ -2,12 +2,14 @@
 Бестиарий (шаг 23, D): записи, уровни появления, механики, накопитель «встречен».
 
 Проверки:
-- записи: 8 обычных типов и 10 боссов (по одному на уровень), ключи накопителя;
+- записи: 12 обычных типов (8 старых и 4 новых шага 30) и 10 боссов (по одному на уровень), ключи накопителя;
 - уровни появления — из составов волн и пулов призыва боссов; формат диапазонов;
 - механики — строки по коду; числа взрывателя сверены с main.py (продублированы в bestiary.py);
 - накопитель «встречен»: убийство обычного монстра и босса пишет ключ при первом убийстве;
 - миграция v2 → v3: поле codex_monsters добавляется дефолтом, остальное не меняется;
-- статусы «встречен/не встречен»; вкладка рисует силуэт у не встреченных и не падает.
+- статусы «встречен/не встречен»; вкладка рисует силуэт у не встреченных и не падает;
+- шаг 30 K: новые виды — «встречен» по появлению в бою, счётчики убийств и смертей, стадии карточки,
+  миграция v11 → v12, цифры карточки сверены с константами monsters_new, дроп рыхлителя — только монеты.
 
 Запуск: python tests/test_bestiary.py
 """
@@ -43,13 +45,13 @@ def test_entries_shape() -> None:
     es = bestiary.entries(_save("shape.json"))
     mons = [e for e in es if e.kind == bestiary.KIND_MONSTER]
     bosses = [e for e in es if e.kind == bestiary.KIND_BOSS]
-    assert len(mons) == 8 and len(bosses) == 10, (len(mons), len(bosses))
+    assert len(mons) == 12 and len(bosses) == 10, (len(mons), len(bosses))
     assert {e.key for e in mons} == set(bestiary.BESTIARY_MONSTERS)
     assert [e.key for e in bosses] == [f"boss:{n}" for n in range(1, 11)]
     assert all(e.name and e.mechanic for e in es)
     assert all(e.status == bestiary.UNMET for e in es), "на чистом сохранении все не встречены"
     assert all(mon.BOSS_PROFILES[int(e.key.split(":")[1])].name == e.name for e in bosses)
-    print("  записи: 8 обычных типов и 10 боссов, ключи boss:1…boss:10")
+    print("  записи: 12 обычных типов и 10 боссов, ключи boss:1…boss:10")
 
 
 def test_levels_from_waves_and_summons() -> None:
@@ -132,6 +134,97 @@ def test_status_and_silhouette_draw() -> None:
     print("  статусы и вкладка: встречен/не встречен, силуэт, отрисовка без ошибок")
 
 
+def test_new_cards_stages_and_numbers() -> None:
+    import monsters_new as MN
+    # числа карточки — из констант кода (ТЗ): HP, скорость, радиусы, кулдауны
+    assert MN.BURROW_HP == 111.0 and MN.COLLECTOR_HP == 48.0
+    assert abs(MN.RES_HP - 57.6) < 1e-6 and abs(MN.WASP_HP - 38.4) < 1e-6
+    assert bestiary.numbers_text("resonator").startswith("HP 57,6 ·"), bestiary.numbers_text("resonator")
+    assert "HP 111 ·" in bestiary.numbers_text("burrower") and "1,1 с" in bestiary.numbers_text("burrower")
+    assert "канал 1,5 с" in bestiary.numbers_text("collector")
+    # стадии знания: 0 — только «опасен»; 1 — + «контрится» и «роняет»; 25 — + «цифры»
+    assert [r[0] for r in bestiary.new_card_rows("wasp", 0)] == ["опасен"]
+    assert [r[0] for r in bestiary.new_card_rows("wasp", 1)] == ["опасен", "контрится", "роняет"]
+    assert [r[0] for r in bestiary.new_card_rows("wasp", 24)] == ["опасен", "контрится", "роняет"]
+    assert [r[0] for r in bestiary.new_card_rows("wasp", 25)] == ["опасен", "контрится", "роняет", "цифры"]
+    assert bestiary.knowledge_stage(0) == 0 and bestiary.knowledge_stage(1) == 1 and bestiary.knowledge_stage(25) == 2
+    # «роняет» не называет патроны: они падают с любого врага (main._on_monster_killed), не с вида
+    for t in bestiary.NEW_TYPES:
+        assert "патрон" not in bestiary.DROPS_TEXT[t]
+    print("  карточки: стадии 0/1/25, числа совпадают с кодом, «роняет» без патронов")
+
+
+def test_new_species_seen_kill_and_death_counters() -> None:
+    g = M.Game()
+    g.save = _save(f"newk_{time.time_ns()}.json")
+    g.start_new_run(level_idx=0, diff_idx=0)
+    es = {e.key: e for e in bestiary.entries(g.save)}
+    assert es["resonator"].status == bestiary.UNMET, "до появления в бою — не встречен"
+    # появление в бою отмечает вид (один раз, файл сразу)
+    assert g.save.mark_seen("resonator") is True and g.save.mark_seen("resonator") is False
+    assert _save(os.path.basename(g.save.path)).is_seen("resonator"), "пишется на диск сразу"
+    es = {e.key: e for e in bestiary.entries(g.save)}
+    assert es["resonator"].status == bestiary.MET and es["wasp"].status == bestiary.UNMET
+    # счётчик убийств растёт при каждом убийстве вида; накопитель «встречен» — прежний
+    for _ in range(3):
+        g._on_monster_killed(mon.Monster("resonator", 300.0, 300.0, elite=False))
+    assert g.save.kill_count("resonator") == 3
+    es = {e.key: e for e in bestiary.entries(g.save)}
+    assert es["resonator"].kills == 3 and bestiary.knowledge_stage(es["resonator"].kills) == 1
+    # смерть игрока от вида: одна запись за забег, учитывается в карточке
+    g._last_hit = ("wasp", "contact")
+    g._finish_run(victory=False, reached_level=1)
+    assert g.save.death_count("wasp") == 1, g.save.death_by
+    es = {e.key: e for e in bestiary.entries(g.save)}
+    assert es["wasp"].deaths == 1
+    print("  накопители: встреча один раз, счётчики убийств и смертей по виду")
+
+
+def test_new_card_draw_and_icons() -> None:
+    g = M.Game()
+    g.save = _save(f"newdraw_{time.time_ns()}.json")
+    g.save.mark_seen("burrower")
+    g.save.count_kill("burrower")
+    es = {e.key: e for e in bestiary.entries(g.save)}
+    surf = pygame.Surface((560, 120), pygame.SRCALPHA)
+    for key in ("burrower", "resonator", "wasp", "collector"):
+        for kills in (0, 1, 25):
+            e = es[key]
+            e = bestiary.BestiaryEntry(kind=e.kind, key=e.key, mtype=e.mtype, name=e.name, mechanic=e.mechanic,
+                                       levels=e.levels, status=bestiary.MET, kills=kills, deaths=2)
+            g.hud._paint_new_bestiary_card(surf, pygame.Rect(0, 0, 536, 96), e)
+    # неизвестный вид — силуэт (иконка того же размера, но другой цвет)
+    met_icon = g.hud._new_icon("wasp", True)
+    unmet_icon = g.hud._new_icon("wasp", False)
+    assert met_icon.get_size() == unmet_icon.get_size() and met_icon.get_size()[0] <= 84
+    print("  карточки: отрисовка на всех стадиях, иконки цветные и силуэты")
+
+
+def test_progress_v12_migration_and_fields() -> None:
+    assert PROGRESS_VERSION == 12
+    p = os.path.join(WORK, "v11.json")
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump({"version": 11, "best_score": 77, "codex_monsters": ["tank"], "presented": ["burrower"]}, f)
+    sm = SaveManager(path=p)
+    assert sm.codex_seen == set() and sm.kill_counts == {} and sm.death_by == {}, "новые поля — дефолт"
+    assert sm.best_score == 77 and sm.presented == {"burrower"}
+    sm.mark_seen("wasp")
+    sm.count_kill("wasp")
+    sm.add_death_by("wasp")
+    sm.save()
+    with open(p, encoding="utf-8") as f:
+        data = json.load(f)
+    assert data["version"] == 12 and data["codex_seen"] == ["wasp"]
+    assert data["kill_counts"] == {"wasp": 1} and data["death_by"] == {"wasp": 1}
+    assert data["codex_monsters"] == ["tank"] and data["presented"] == ["burrower"], "старые поля не меняются"
+    # мусор в файле отбрасывается, а не падает
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump({"version": 12, "kill_counts": {"wasp": "x", "tank": -1, "zombie": 4, "ok": True}}, f)
+    sm2 = SaveManager(path=p)
+    assert sm2.kill_counts == {"zombie": 4}, sm2.kill_counts
+    print("  миграция v11 → v12: новые накопители дефолтом, мусор отбрасывается")
+
+
 def main() -> int:
     pygame.init()
     failed = 0
@@ -143,6 +236,10 @@ def main() -> int:
         ("kill_key_and_migration", test_kill_key_and_migration),
         ("kill_records_monster_and_boss", test_kill_records_monster_and_boss),
         ("status_and_silhouette_draw", test_status_and_silhouette_draw),
+        ("new_cards_stages_and_numbers", test_new_cards_stages_and_numbers),
+        ("new_species_seen_kill_and_death_counters", test_new_species_seen_kill_and_death_counters),
+        ("new_card_draw_and_icons", test_new_card_draw_and_icons),
+        ("progress_v12_migration_and_fields", test_progress_v12_migration_and_fields),
     ]
     for name, fn in tests:
         try:

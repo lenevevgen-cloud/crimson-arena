@@ -20,7 +20,9 @@ import monsters as mon
 
 BESTIARY_MONSTERS: Tuple[str, ...] = (
     "zombie", "sprinter", "tank", "spitter", "bomber", "shield", "toxic", "buffer",
+    "burrower", "resonator", "wasp", "collector",  # шаг 30: новые виды (карточка по стадиям знания, см. ниже)
 )
+NEW_TYPES: Tuple[str, ...] = ("burrower", "resonator", "wasp", "collector")
 
 MET = "met"
 UNMET = "unmet"
@@ -40,9 +42,84 @@ KIND_MONSTER = "monster"
 DANGER_TEXT: Dict[str, str] = {
     "burrower": "Выпрыгивает из-под ног по маркеру.",
     "resonator": "Ускоряет соседей: толпа становится быстрой.",
-    "wasp": "Пикирует по пунктиру: уходи вбок.",
-    "collector": "Крадёт оружие с пола: убей, и оно вернётся.",
+    "wasp": "Пикирует по пунктиру.",
+    "collector": "Крадёт оружие с пола.",
 }
+
+# Карточка нового вида (шаг 30 K). Стадии знания по числу убийств: 0 — «опасен»; 1+ — «контрится» и «роняет»;
+# 25+ — точные цифры. Тексты короткие: строка в карточке ~58 символов, на карточке 4 строки.
+# «Роняет» — по дроп-таблице вида (monsters.roll_drops); патроны падают с любого врага, не с этого вида.
+COUNTER_TEXT: Dict[str, str] = {
+    "burrower": "уходи с маркера; под землёй бьют только взрывы; после прыжка 1,1 с беззащитен",
+    "resonator": "убей первым или держи дистанцию; контакт слабый",
+    "wasp": "уходи вбок от пунктира; сбитую на землю бей в упор, она на 0,7 с беззащитна",
+    "collector": "убей и забери обратно; урона не наносит",
+}
+DROPS_TEXT: Dict[str, str] = {
+    "burrower": "монеты",
+    "resonator": "монеты, оружие",
+    "wasp": "монеты, оружие",
+    "collector": "украденное, монеты, оружие",
+}
+KNOW_KILLS_COUNTER = 1    # убийств, с которых видна строка «контрится» и «роняет»
+KNOW_KILLS_NUMBERS = 25   # убийств, с которых видны точные цифры
+
+def _ru(x: float) -> str:
+    """Число для текста по-русски: без хвостовых нулей, десятичная запятая (57.6 → «57,6»)."""
+    return f"{x:g}".replace(".", ",")
+
+
+def numbers_text(mtype: str) -> str:
+    """Точные цифры вида из констант monsters_new (ТЗ): HP, скорость, радиусы, кулдауны. Сверяется тестом."""
+    import monsters_new as MN
+    if mtype == "burrower":
+        return (f"HP {_ru(MN.BURROW_HP)} · {_ru(MN.BURROW_SPEED[0])}–{_ru(MN.BURROW_SPEED[1])} px/с · "
+                f"маркер {_ru(MN.BURROW_BLAST_R)} px · беззащитен {_ru(MN.BURROW_VULN_S)} с")
+    if mtype == "resonator":
+        return (f"HP {_ru(MN.RES_HP)} · {_ru(MN.RES_SPEED)} px/с · импульс раз в {_ru(MN.RES_PULSE_CYCLE)} с · "
+                f"радиус {_ru(MN.RES_EFFECT_R)} · ×{_ru(MN.RES_SPEED_MULT)} на {_ru(MN.RES_EFFECT_S)} с")
+    if mtype == "wasp":
+        return (f"HP {_ru(MN.WASP_HP)} · z {_ru(MN.WASP_Z)} · раз в {_ru(MN.WASP_CD[0])}–{_ru(MN.WASP_CD[1])} с · "
+                f"пике {_ru(MN.WASP_DIVE_V)} px/с · удар {_ru(MN.WASP_ZOMBIE_CONTACT * MN.WASP_HIT_MULT)}")
+    if mtype == "collector":
+        return (f"HP {_ru(MN.COLLECTOR_HP)} · {_ru(MN.COLLECTOR_SPEED)} px/с · "
+                f"канал {_ru(MN.COLLECTOR_CHANNEL_S)} с · без контакта")
+    raise KeyError(mtype)
+
+
+def make_icon_monster(mtype: str) -> "mon.Monster":
+    """Экземпляр вида для иконки карточки (отрисовка существующим Monster.draw). Состояние random не сдвигает:
+    конструктор монстра тянет глобальный random, поэтому снимаем и возвращаем его состояние."""
+    import random
+    state = random.getstate()
+    try:
+        m = mon.Monster(mtype, 0.0, 0.0, elite=False)
+    finally:
+        random.setstate(state)
+    m.z = 0.0  # иконка — на земле, без тени и подъёма
+    return m
+
+
+def knowledge_stage(kills: int) -> int:
+    """0 — только «опасен»; 1 — + контрится и роняет; 2 — + точные цифры."""
+    if kills >= KNOW_KILLS_NUMBERS:
+        return 2
+    if kills >= KNOW_KILLS_COUNTER:
+        return 1
+    return 0
+
+
+def new_card_rows(mtype: str, kills: int) -> Tuple[Tuple[str, str], ...]:
+    """Строки карточки нового вида по стадии знания: (подпись, текст)."""
+    rows = [("опасен", DANGER_TEXT[mtype])]
+    stage = knowledge_stage(kills)
+    if stage >= 1:
+        rows.append(("контрится", COUNTER_TEXT[mtype]))
+        rows.append(("роняет", DROPS_TEXT[mtype]))
+    if stage >= 2:
+        rows.append(("цифры", numbers_text(mtype)))
+    return tuple(rows)
+
 KIND_BOSS = "boss"
 
 
@@ -56,6 +133,8 @@ class BestiaryEntry:
     levels: Tuple[int, ...]   # номера уровней появления
     status: str               # MET | UNMET
     boss_profile: "mon.BossProfile | None" = None
+    kills: int = 0            # убийств этого вида (шаг 30 K)
+    deaths: int = 0           # смертей игрока от этого вида (шаг 30 K)
 
 
 def kill_key(mtype: str, level_num: int) -> str:
@@ -100,6 +179,8 @@ def monster_mechanic(mtype: str) -> str:
     if mtype == "toxic":
         return (f"Держит {mon.TOXIC_NEAR:.0f}–{mon.TOXIC_FAR:.0f} px и плюёт кислотой: "
                 f"на месте игрока остаётся лужа (радиус {mon.TOXIC_PUDDLE_R:.0f}, {mon.TOXIC_PUDDLE_S:g} с).")
+    if mtype in NEW_TYPES:
+        return f"{DANGER_TEXT[mtype]} {COUNTER_TEXT[mtype]}"
     if mtype == "buffer":
         return (f"Держится позади; каждые {mon.BUFFER_PULSE_S:g} с даёт до {mon.BUFFER_MAX_TARGETS} союзникам "
                 f"в радиусе {mon.BUFFER_RADIUS:.0f} px бафф на {mon.BUFFER_BUFF_S:g} с "
@@ -123,10 +204,16 @@ def entries(save) -> Tuple[BestiaryEntry, ...]:
     out = []
     for mtype in BESTIARY_MONSTERS:
         key = mtype
+        if mtype in NEW_TYPES:
+            # Новые виды: «встречен» — появился в бою (codex_seen); счётчики — для стадий карточки
+            status = MET if save.is_seen(mtype) else UNMET
+        else:
+            status = MET if key in save.codex_monsters else UNMET
         out.append(BestiaryEntry(
             kind=KIND_MONSTER, key=key, mtype=mtype, name=_name(mtype),
             mechanic=monster_mechanic(mtype), levels=_monster_levels(mtype),
-            status=MET if key in save.codex_monsters else UNMET,
+            status=status,
+            kills=save.kill_count(key), deaths=save.death_count(key),
         ))
     for level_num in sorted(mon.BOSS_PROFILES):
         p = mon.BOSS_PROFILES[level_num]

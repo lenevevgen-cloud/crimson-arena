@@ -180,20 +180,30 @@ def test_toxic_puddle_hurts_only_inside() -> None:
 
 
 def test_new_types_by_level() -> None:
-    """Новых типов нет на уровнях 1–2; состав и сумма на каждой волне — как зафиксировано."""
-    expected_totals = {1: [10, 16, 22], 2: [21, 29, 35], 3: [32, 40, 35], 4: [46, 55, 47],
-                       5: [44, 37, 20], 6: [9, 12, 18, 16], 7: [14, 15, 18, 16],
-                       8: [17, 17, 21, 17], 9: [17, 16, 20, 18, 12], 10: [22, 21, 25, 20]}
-    new_types = {"shield", "toxic", "buffer"}
+    """Новых типов нет на уровнях 1–2; состав и сумма на каждой волне — как зафиксировано.
+
+    Обновлено в шаге 30 K: суммы включают презентационные волны (одна фигура, V(M1)) и регулярные волны
+    рыхлителя (M1), резонатора (M2), веспы (M3) и сборщика (M4). Первое появление каждого нового вида — по ТЗ.
+    """
+    expected_totals = {1: [10, 16, 22], 2: [21, 29, 35], 3: [32, 40, 1, 35], 4: [46, 55, 47],
+                       5: [46, 39, 1, 20], 6: [9, 13, 19, 16], 7: [14, 15, 19, 1, 16],
+                       8: [17, 18, 24, 17], 9: [17, 16, 21, 1, 20, 12], 10: [23, 23, 28, 20]}
+    new_types = {"shield", "toxic", "buffer", "burrower", "resonator", "wasp", "collector"}
+    first_level = {}
     for d in L.LEVELS:
         totals = [sum(w.counts.values()) for w in d.waves]
         assert totals == expected_totals[d.level_num], f"уровень {d.level_num}: суммы {totals}"
         used = {k for w in d.waves for k in w.counts} & new_types
         if d.level_num <= 2:
             assert not used, f"уровень {d.level_num}: новые типы раньше уровня 3: {used}"
+        for k in used:
+            first_level.setdefault(k, d.level_num)
         for w in d.waves:
             for k in w.counts:
                 assert k in ("zombie", "sprinter", "tank", "spitter", "bomber", "boss") or k in new_types, k
+    # первое появление новых видов (ТЗ M1–M4 и презентации V(M1)): рыхлитель L3, сборщик L5, резонатор L7, веспа L9
+    assert first_level["burrower"] == 3 and first_level["collector"] == 5, first_level
+    assert first_level["resonator"] == 7 and first_level["wasp"] == 9, first_level
 
 
 def main() -> int:

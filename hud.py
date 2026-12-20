@@ -54,6 +54,7 @@ CODEX_HEAD_H = 30
 # сетка «Бестиария»: две колонки широких карточек (шаг 23 D)
 BEST_COLS, BEST_CARD_W, BEST_CARD_H = 2, 536, 96
 BEST_SPRITE = 60
+NEW_ICON_BOX = 84  # силуэт нового вида в карточке (шаг 30 K), квадрат, в который вписывается ×3
 # карточки «Оружие и классы» (шаг 23 E): оружие — строка, класс — с описанием стартового оружия и правила
 ARSENAL_W_H, ARSENAL_C_H = 56, 84
 ARSENAL_E_H = 84   # карточка эволюции: описание эффекта в две строки (шаг 26 D)
@@ -402,6 +403,7 @@ class HUD:
         self._codex_silhouettes: Dict[str, pygame.Surface] = {}
         self._bestiary_sprites: Dict[str, pygame.Surface] = {}
         self._bestiary_silhouettes: Dict[str, pygame.Surface] = {}
+        self._new_icons: Dict[str, pygame.Surface] = {}  # силуэты новых видов для карточек (шаг 30 K)
         self.codex_toggle_rect = pygame.Rect(0, 0, 0, 0)  # переключатель «Всё оружие открыто» (E)
         self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 300), 48)
         self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В ГЛАВНОЕ МЕНЮ", 300), 48)
@@ -1999,7 +2001,68 @@ class HUD:
         if self.bestiary_focus and entry.key == self.bestiary_focus:
             pygame.draw.rect(surf, (255, 210, 120), rect.inflate(8, 8), 3, border_radius=10)
 
+    def _new_icon(self, mtype: str, met: bool) -> pygame.Surface:
+        """Иконка нового вида для карточки (шаг 30 K): существующий Monster.draw на холсте, ×3 где влезает в 84 px.
+        Встреченный вид — цветной, неизвестный — силуэт (тот же серый фильтр, что у старых карточек)."""
+        cache = self._new_icons
+        if mtype not in cache:
+            m = bestiary.make_icon_monster(mtype)
+            canvas = pygame.Surface((120, 120), pygame.SRCALPHA)
+            m.draw(canvas, m.x - 60, m.y - 60, {})  # монстр в центре холста
+            box = canvas.get_bounding_rect()
+            crop = canvas.subsurface(box).copy() if box.w > 0 and box.h > 0 else canvas
+            w, h = crop.get_size()
+            k = min(3.0, NEW_ICON_BOX / max(1, w, h))
+            cache[mtype] = pygame.transform.smoothscale(crop, (max(1, int(w * k)), max(1, int(h * k))))
+        img = cache[mtype]
+        return img if met else self._codex_silhouette(img)
+
+    def _paint_new_bestiary_card(self, surf, rect: pygame.Rect, entry) -> None:
+        """Карточка нового вида (шаг 30 K): силуэт слева, строки «опасен / контрится / роняет / цифры» справа,
+        личная строка «от него умер: N раз». Строки по одной, усекаются многоточием — высота карточки не меняется."""
+        met = entry.status == MET
+        status_col = (120, 225, 150) if met else (105, 112, 128)
+        pygame.draw.rect(surf, (28, 33, 46) if met else (20, 22, 29), rect, border_radius=10)
+        pygame.draw.rect(surf, status_col if met else (58, 64, 78), rect, 2, border_radius=10)
+
+        tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
+        surf.blit(tag, (rect.x + NEW_ICON_BOX + 16, rect.y + 6))  # метка над текстом, не над иконкой (шаг 30 K)
+        if met:
+            lv = self.font_xs.render("Уровни: " + format_levels(entry.levels), True, (130, 230, 255))
+            surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
+
+        icon = self._new_icon(entry.mtype, met)
+        box = pygame.Rect(rect.x + 8, rect.y + 6, NEW_ICON_BOX, NEW_ICON_BOX)
+        surf.blit(icon, icon.get_rect(center=box.center))
+
+        text_x = rect.x + NEW_ICON_BOX + 16
+        text_w = rect.right - text_x - 12
+        name_col = (250, 250, 255) if met else (120, 126, 140)
+        name_txt = entry.name if met else UNKNOWN_TEXT
+        y_name = rect.y + 22
+        death_w = 0
+        if met:
+            death = self.font_xs.render(f"от него умер: {entry.deaths} раз", True, (255, 170, 130))
+            surf.blit(death, (rect.right - 12 - death.get_width(), y_name + 4))
+            death_w = death.get_width() + 10
+        name = self.font_sm.render(self._fit_text(name_txt, self.font_sm, text_w - death_w), True, name_col)
+        surf.blit(name, (text_x, y_name))
+
+        y = rect.y + 42
+        if not met:
+            surf.blit(self.font_xs.render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, y))
+            return
+        for label, text in bestiary.new_card_rows(entry.mtype, entry.kills):
+            lab = self.font_xs.render(label + ": ", True, (150, 200, 255))
+            surf.blit(lab, (text_x, y))
+            body = self._fit_text(text, self.font_xs, text_w - lab.get_width())
+            surf.blit(self.font_xs.render(body, True, (205, 212, 226)), (text_x + lab.get_width(), y))
+            y += 13
+
     def _paint_bestiary_card(self, surf, rect: pygame.Rect, entry, sprite: pygame.Surface) -> None:
+        if entry.mtype in bestiary.NEW_TYPES:
+            self._paint_new_bestiary_card(surf, rect, entry)
+            return
         met = entry.status == MET
         status_col = (120, 225, 150) if met else (105, 112, 128)
         pygame.draw.rect(surf, (28, 33, 46) if met else (20, 22, 29), rect, border_radius=10)
