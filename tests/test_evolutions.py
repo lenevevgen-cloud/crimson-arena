@@ -18,6 +18,7 @@ import pygame  # noqa: E402
 
 import evolutions as E  # noqa: E402
 import main as M  # noqa: E402
+from monsters import Pickup  # noqa: E402
 
 LAST_WORD = "last_word"
 MEAT = "meat_grinder"
@@ -153,8 +154,8 @@ def test_ammo_and_slot_kept_on_evolution() -> None:
     assert "smg" in g.player.owned_weapons
     # повторный подбор того же оружия пополняет патроны эволюционировавшей версии
     before = g.player.ammo["smg"]
-    g.player.pick_up_weapon("smg")
-    assert g.player.ammo["smg"] > before, "подбор пополняет патроны"
+    g._take_weapon_pickup(Pickup(x=0.0, y=0.0, kind="weapon:smg"))  # дубликат: патроны + монеты (шаг 27 E)
+    assert g.player.ammo["smg"] > before, "дубликат пополняет патроны"
     assert g.player.evolved == {"smg": WILD}, "подбор не сбрасывает эволюцию"
 
 

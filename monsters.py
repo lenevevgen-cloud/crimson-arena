@@ -432,6 +432,8 @@ class Pickup:
     radius: float = 12.0
     bob_phase: float = 0.0
     value: int = 0  # для coin — номинал в монетах
+    ttl: Optional[float] = None  # оружие на полу при полных слотах: секунды до исчезновения (шаг 27 E)
+    hinted: bool = False         # подсказка «зажми [F] + 1-4» у этого дропа уже показана
 
     @property
     def weapon_id(self) -> str:
@@ -710,6 +712,7 @@ class Monster:
                 spd = TOXIC_SHOT_SPEED
                 enemy_bullets.append(
                     Bullet(
+                            src=self.mtype,  # тип стрелявшего (телеметрия смерти, шаг 27 A)
                         x=self.x + nx * (self.radius + 4),
                         y=self.y + ny * (self.radius + 4),
                         vx=nx * spd,
@@ -759,6 +762,7 @@ class Monster:
                 spd = 320.0
                 enemy_bullets.append(
                     Bullet(
+                            src=self.mtype,  # тип стрелявшего (телеметрия смерти, шаг 27 A)
                         x=self.x + nx * (self.radius + 6),
                         y=self.y + ny * (self.radius + 6),
                         vx=math.cos(ang) * spd,
@@ -828,6 +832,7 @@ class Monster:
                     ang = base_ang + frac * p.fan_spread
                     enemy_bullets.append(
                         Bullet(
+                                src=self.mtype,  # тип стрелявшего (телеметрия смерти, шаг 27 A)
                             x=self.x,
                             y=self.y,
                             vx=math.cos(ang) * spd,
@@ -854,6 +859,7 @@ class Monster:
                         ang = (i / p.nova_count) * math.tau
                         enemy_bullets.append(
                             Bullet(
+                                    src=self.mtype,  # тип стрелявшего (телеметрия смерти, шаг 27 A)
                                 x=self.x,
                                 y=self.y,
                                 vx=math.cos(ang) * p.nova_speed,

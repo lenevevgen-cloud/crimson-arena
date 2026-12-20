@@ -112,7 +112,7 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 4          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D)
+PROGRESS_VERSION = 7          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -133,6 +133,13 @@ def _default_data() -> Dict[str, object]:
         "codex_skills": [],
         "codex_monsters": [],   # бестиарий (D): типы монстров и боссы (boss:N), убитые хоть раз
         "codex_evolutions": [], # эволюции (шаг 26 D): uid рецептов, активированных хоть раз; миграция v3 -> v4 — пусто
+        # Телеметрия последнего забега (шаг 27 A/B): словарь telemetry.RunTelemetry.to_dict(); миграция v4 -> v5 — пусто
+        "last_run": {},
+        # Счётчики показанных подсказок (шаг 27 E): «зажми [F] + 1-4» — первые несколько раз; миграция v5 -> v6 — пусто
+        "hint_counts": {},
+        # Альтернативная цветовая тема (шаг 27 F, косметика): включается кодом в главном меню; миграция v6 -> v7 — False.
+        # Не путать с app_version (версия игры) и version (версия формата).
+        "alt_theme": False,
         "settings": {
             "music_volume": DEFAULT_MUSIC_VOLUME,
             "sound_volume": DEFAULT_SOUND_VOLUME,
@@ -255,6 +262,16 @@ class SaveManager:
         self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
         self.all_weapons_open = settings_raw.get("all_weapons_open") is True
+        last_run_raw = data.get("last_run")
+        self.last_run = dict(last_run_raw) if isinstance(last_run_raw, dict) else {}
+        hints_raw = data.get("hint_counts")
+        self.hint_counts = {}
+        if isinstance(hints_raw, dict):
+            for key, val in hints_raw.items():
+                n = _as_int(val, 0, 0)
+                if isinstance(key, str) and n > 0:
+                    self.hint_counts[key] = n
+        self.alt_theme = data.get("alt_theme") is True  # шаг 27 F: косметика, мусор в файле → выключено
         self.bosses_defeated = set()
         bosses_raw = data.get("bosses_defeated")
         if isinstance(bosses_raw, list):
@@ -290,6 +307,9 @@ class SaveManager:
             "codex_skills": sorted(self.codex_skills),
             "codex_monsters": sorted(self.codex_monsters),
             "codex_evolutions": sorted(self.codex_evolutions),
+            "last_run": self.last_run,
+            "hint_counts": dict(sorted(self.hint_counts.items())),
+            "alt_theme": self.alt_theme,
             "settings": {
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
@@ -486,6 +506,19 @@ class SaveManager:
 
     def record_shop_bought(self, uid: str) -> bool:
         return self._record_codex(self.codex_shop, uid)
+
+    def hint_count(self, key: str) -> int:
+        """Сколько раз показана подсказка key (шаг 27 E)."""
+        return self.hint_counts.get(key, 0)
+
+    def bump_hint(self, key: str) -> None:
+        """Отмечает показ подсказки и сразу сохраняет файл (показов мало — запись дешёвая)."""
+        self.hint_counts[key] = self.hint_count(key) + 1
+        self.save()
+
+    def set_last_run(self, data: Dict[str, object]) -> None:
+        """Телеметрия конца забега (шаг 27 A): попадает в файл при ближайшем save()."""
+        self.last_run = dict(data)
 
     def record_evolution_taken(self, uid: str) -> bool:
         """Эволюции (шаг 26 D): факт первой активации рецепта; пишется один раз, раскрывает запись в Кодексе навсегда."""

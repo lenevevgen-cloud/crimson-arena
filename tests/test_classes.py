@@ -26,7 +26,7 @@ os.chdir(tempfile.mkdtemp())
 import pygame  # noqa: E402
 
 import main as M  # noqa: E402
-from monsters import Monster  # noqa: E402
+from monsters import Monster, Pickup  # noqa: E402
 from player import (  # noqa: E402
     BERSERK_KILL_HEAL,
     BERSERK_KILL_RANGE,
@@ -151,16 +151,15 @@ def test_berserker_converts_weapon_pickup() -> None:
     owned_before = list(g.player.owned_weapons)
     current_before = g.player.current_weapon
     coins_before = g.player.coins
-    msg = g._pick_up_weapon("laser")
-    assert msg is not None and "монет" in msg
+    assert g._take_weapon_pickup(Pickup(x=0.0, y=0.0, kind="weapon:laser")), "предмет взят (превращён в монеты)"
     assert g.player.coins - coins_before == 5 * WEAPON_DROP_PRICE["laser"]
     assert g.player.owned_weapons == owned_before, "оружие не выдаётся"
     assert g.player.current_weapon == current_before, "в руки не берётся"
 
     g2 = _fresh_game("rifleman")
     g2.save.register_clear(0, 0, 10)
-    assert g2._pick_up_weapon("laser") is not None
-    assert "laser" in g2.player.owned_weapons, "у рядового подбор обычный"
+    assert g2._take_weapon_pickup(Pickup(x=0.0, y=0.0, kind="weapon:laser"))
+    assert "laser" in g2.player.owned_weapons, "у рядового подбор обычный (в пустой слот)"
     print("  берсерк: подбор оружия → монеты ×5 от цены дропа; у рядового подбор обычный")
 
 

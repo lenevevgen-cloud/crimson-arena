@@ -136,11 +136,12 @@ def test_weapon_registration() -> None:
     assert noise >= 0.8, "шипение: высокий уровень шума"
 
 
-def test_key_zero_selects_acid() -> None:
+def test_inventory_slot_selects_acid() -> None:
+    # шаг 27 E: клавиши 1-4 — слоты инвентаря; кислотный плеватель — в своём слоте (не в 0)
     g = _game()
     g.player.owned_weapons.append("acid")
     g.player.ammo["acid"] = 10
-    g.player.switch_weapon_slot(10)
+    g.player.switch_weapon_slot(len(g.player.owned_weapons))
     assert g.player.current_weapon == "acid"
 
 
@@ -165,7 +166,7 @@ def main() -> int:
         ("puddle_hurts_monster_inside_only", test_puddle_hurts_monster_inside_only),
         ("cap_four_puddles_per_weapon", test_cap_four_puddles_per_weapon),
         ("weapon_registration", test_weapon_registration),
-        ("key_zero_selects_acid", test_key_zero_selects_acid),
+        ("inventory_slot_selects_acid", test_inventory_slot_selects_acid),
         ("fire_puddle_still_hurts_player", test_fire_puddle_still_hurts_player),
     ]:
         try:

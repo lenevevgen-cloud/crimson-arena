@@ -29,8 +29,8 @@ from codex import (
 )
 from evolutions import EVOLUTION_MAP, EvolutionDef, is_evolution
 from levels import DIFFICULTIES, LEVELS
-from monsters import Monster, _hue_shifted
-from player import CHARACTER_CLASSES, CLASS_ORDER, Player
+from monsters import MONSTER_SPECS, Monster, _hue_shifted
+from player import CHARACTER_CLASSES, CLASS_ORDER, INVENTORY_SLOTS, Player
 from upgrades import SYNERGIES_BY_UPGRADE, UpgradeDef
 from shop import SHOP_MAP, SHOP_POOL
 from weapons import WEAPON_ORDER, WEAPONS
@@ -332,54 +332,36 @@ def _btn_w(font: pygame.font.Font, label: str, min_w: int, pad: int = 40) -> int
     return max(min_w, font.size(label)[0] + pad)
 
 
+# Палитры рамок и акцентов (шаг 27 F). Обычная — прежняя (серо-синяя рамка, золотой акцент);
+# альтернативная включается пасхалкой в главном меню. Только цвета, без игровых эффектов.
+THEME_DEFAULT = {"frame": (60, 68, 86), "accent": (255, 215, 85), "accent_text": (255, 235, 170)}
+THEME_ALT = {"frame": (58, 128, 150), "accent": (120, 235, 255), "accent_text": (200, 245, 255)}
+
+
+def _fmt_mmss(sec: float) -> str:
+    """Время забега MM:SS (шаг 27 C)."""
+    total = max(0, int(sec))
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+# Порядок и подписи групп урона на итогах (шаг 27 B: оружие / эволюция / расходник / прочее)
+DAMAGE_GROUP_ORDER = ("weapon", "evolution", "consumable", "other")
+GROUP_LABEL_RU = {"weapon": "оружие", "evolution": "эволюция", "consumable": "расходник", "other": "прочее"}
+DAMAGE_GROUP_COL = {
+    "weapon": (255, 190, 90),       # тёплый — стволы
+    "evolution": (200, 140, 255),   # фиолетовый — эволюции
+    "consumable": (120, 200, 255),  # голубой — орбитальный удар
+    "other": (150, 160, 175),       # серый — лужи, дрон, прочее
+}
+
+
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
-
-    def _draw_super_indicators(self, surf: pygame.Surface, player: Player, base_y: int) -> None:
-        """Индикаторы суперов Q/E над панелью оружия: иконка + круговая шкала кулдауна, как у РЫВКА.
-
-        Шкала заполняется от 0 (сразу после каста) до полной (готов). Готовая иконка золотая и пульсирует.
-        Показываются только купленные суперы.
-        """
-        items = []
-        if player.shop_rank("orbital_strike") > 0:
-            items.append(("orbital", "ОРБИТА [Q]", player.orbital_cd, player.orbital_cd_total))
-        if player.shop_rank("time_dilation") > 0:
-            items.append(("slowmo", "ЗАМЕДЛЕНИЕ [E]", player.slowmo_cd, player.slowmo_cd_total))
-        ticks = pygame.time.get_ticks()
-        for i, (kind, label, cd, total) in enumerate(items):
-            x = 26 + i * 230
-            ready = cd <= 0.0
-            frac = 1.0 if ready else max(0.0, min(1.0, 1.0 - cd / max(0.01, total)))
-            cx, cy, r = x + 16, base_y + 16, 14
-            gold = (255, 210, 80)
-            if ready:
-                pulse = 0.5 + 0.5 * math.sin(ticks / 1000.0 * 2.0 * math.pi * 1.6)
-                glow = pygame.Surface((2 * (r + 9), 2 * (r + 9)), pygame.SRCALPHA)
-                pygame.draw.circle(glow, (*gold, int(60 + 90 * pulse)), (r + 9, r + 9), int(r + 4 + 3 * pulse))
-                surf.blit(glow, (cx - r - 9, cy - r - 9))
-            pygame.draw.circle(surf, (14, 16, 22), (cx, cy), r)
-            pygame.draw.circle(surf, (50, 56, 70), (cx, cy), r, 3)               # трек шкалы
-            if frac > 0.0:
-                ring_col = gold if ready else (100, 235, 200)
-                rect = pygame.Rect(cx - r, cy - r, 2 * r, 2 * r)
-                # дуга по часовой стрелке от верхней точки
-                pygame.draw.arc(surf, ring_col, rect, math.pi / 2 - 2 * math.pi * frac, math.pi / 2, 3)
-            icon_col = gold if ready else (170, 180, 200)
-            if kind == "orbital":                                                # луч с прицелом
-                pygame.draw.line(surf, icon_col, (cx, cy - 8), (cx, cy + 4), 2)
-                pygame.draw.circle(surf, icon_col, (cx, cy + 6), 2)
-            else:                                                                # часы
-                pygame.draw.circle(surf, icon_col, (cx, cy), 7, 1)
-                pygame.draw.line(surf, icon_col, (cx, cy), (cx, cy - 5), 1)
-                pygame.draw.line(surf, icon_col, (cx, cy), (cx + 4, cy + 1), 1)
-            status = f"{label}: ГОТОВ" if ready else f"{label}: {max(0.0, cd):.1f}с"
-            col = gold if ready else (130, 140, 160)
-            surf.blit(self.font_xs.render(status, True, col), (x + 38, base_y + 9))
 
     def __init__(self, screen_w: int, screen_h: int) -> None:
         self.w = screen_w
         self.h = screen_h
+        self.alt_theme = False  # выставляет Game из save.alt_theme (шаг 27 F)
         self.font_xs = pygame.font.SysFont("arial", 13, bold=True)
         self.font_sm = pygame.font.SysFont("arial", 16, bold=True)
         self.font_md = pygame.font.SysFont("arial", 24, bold=True)
@@ -522,9 +504,6 @@ class HUD:
         charges = f" x{player.dash_charges}" if player.max_dash_charges > 1 else ""
         dash_label = f"РЫВОК [Space]: ГОТОВ{charges}" if dash_ready else f"РЫВОК: {max(0.0, player.dash_cd_timer):.1f}с"
         surf.blit(self.font_xs.render(dash_label, True, dash_col), (26, 84))
-        if player.medkits > 0 or player.shield_charges > 0:
-            cons = f"[H] аптечка: {player.medkits}    щит: {player.shield_charges}"
-            surf.blit(self.font_xs.render(cons, True, (150, 235, 170)), (26, 102))
 
         # Класс под левой панелью; у Берсерка — короткая заметка правила (шаг 22 C)
         spec = CHARACTER_CLASSES.get(getattr(player, "char_class", "rifleman"), CHARACTER_CLASSES["rifleman"])
@@ -560,12 +539,11 @@ class HUD:
             btitle = self.font_xs.render(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
             surf.blit(btitle, (bx + 4, by - 1))
 
-        # --- Нижняя панель оружия (слоты 1-9, 0 — 10-й) ---
-        count = len(WEAPON_ORDER)
-        gap = 8
-        slot_w = max(84, (self.w - 28 - gap * (count - 1)) // count)
+        # --- Нижняя панель оружия: 4 слота инвентаря (шаг 27 E). Слот 1 — пистолет ---
+        gap = 10
+        slot_w = 178
         slot_h = 56
-        total_w = count * slot_w + (count - 1) * gap
+        total_w = INVENTORY_SLOTS * slot_w + (INVENTORY_SLOTS - 1) * gap
         sx0 = (self.w - total_w) // 2
         sy0 = self.h - slot_h - 14
 
@@ -581,20 +559,18 @@ class HUD:
             label = "МИНИГАН: ПОЛНЫЙ РАЗГОН" if spin >= 0.99 else f"РАЗГОН: {int(spin * 100)}%"
             surf.blit(self.font_xs.render(label, True, spin_col), (bar_x, bar_y - 15))
 
-        self._draw_super_indicators(surf, player, sy0 - 58)
+        self._draw_consumables(surf, player)  # панель расходников слева внизу (шаг 27 D)
 
-        for idx, wid in enumerate(WEAPON_ORDER):
-            spec = WEAPONS[wid]
+        for idx, wid in enumerate(player.inventory_slots()):
             x = sx0 + idx * (slot_w + gap)
-            owned = wid in getattr(player, "owned_weapons", ())
-            # closed — оружие ещё не открыто в прогрессе (замок); owned — получено в этом забеге
-            closed = weapon_open is not None and not weapon_open(wid)
-            empty = (not spec.infinite_ammo) and player.ammo.get(wid, 0) <= 0
-            usable = owned and (not empty)
-            active = player.current_weapon == wid and usable
+            owned = wid is not None
+            spec = WEAPONS[wid] if owned else None
+            empty = owned and (not spec.infinite_ammo) and player.ammo.get(wid, 0) <= 0
+            usable = owned and not empty
+            active = owned and player.current_weapon == wid and usable
             bg = (40, 52, 72, 225) if active else ((16, 20, 28, 190) if usable else (10, 12, 16, 150))
             border = (255, 210, 80) if active else ((65, 72, 90) if usable else (36, 40, 50))
-            evo_uid = getattr(player, "evolved", {}).get(wid)  # эволюционировавшее оружие: золотая рамка и имя (шаг 24 E)
+            evo_uid = getattr(player, "evolved", {}).get(wid) if owned else None  # эволюция: золотая рамка (шаг 24 E)
             if evo_uid:
                 border = (255, 226, 110)
 
@@ -603,22 +579,19 @@ class HUD:
             surf.blit(slot_surf, (x, sy0))
             pygame.draw.rect(surf, border, (x, sy0, slot_w, slot_h), 2 if active else 1, border_radius=6)
 
-            name_col = (240, 240, 245) if usable else (95, 100, 112)
-            name_txt = self.font_xs.render(f"[{spec.slot}] {spec.name}", True, name_col)
+            label = f"[{idx + 1}] {spec.name}" if owned else f"[{idx + 1}] пусто"
+            name_col = (240, 240, 245) if usable else ((95, 100, 112) if owned else (80, 86, 100))
+            name_txt = self.font_xs.render(label, True, name_col)
             if name_txt.get_width() > slot_w - 12:
-                name_txt = pygame.transform.smoothscale(
-                    name_txt, (slot_w - 12, name_txt.get_height()))
+                name_txt = pygame.transform.smoothscale(name_txt, (slot_w - 12, name_txt.get_height()))
             surf.blit(name_txt, (x + 6, sy0 + 4))
-            wspr = weapon_sprites.get(wid)
-            if wspr is not None:
-                spr = wspr.copy() if not owned else wspr
-                if not owned:
-                    spr.set_alpha(60)
-                surf.blit(spr, (x + 8, sy0 + 24))
-            if closed:
-                # Значок замка: оружие закрыто в прогрессе (шаг 22 B)
-                pygame.draw.rect(surf, (140, 145, 155), (x + slot_w - 22, sy0 + 4, 14, 10), 1, border_radius=2)
-                pygame.draw.arc(surf, (140, 145, 155), (x + slot_w - 20, sy0 - 1, 10, 9), 0, math.pi, 2)
+            if owned:
+                wspr = weapon_sprites.get(wid)
+                if wspr is not None:
+                    spr = wspr if usable else wspr.copy()
+                    if not usable:
+                        spr.set_alpha(60)
+                    surf.blit(spr, (x + 8, sy0 + 24))
 
             if evo_uid:
                 etxt = self.font_xs.render("ЭВО: " + EVOLUTION_MAP[evo_uid].name, True, (255, 226, 110))
@@ -627,14 +600,90 @@ class HUD:
                 surf.blit(etxt, (x + 6, sy0 + slot_h - etxt.get_height() - 3))
 
             if not owned:
-                ammo_str, ammo_col = "—", (95, 100, 112)
+                ammo_str, ammo_col = "—", (80, 86, 100)
             elif spec.infinite_ammo:
-                ammo_str, ammo_col = "∞", (140, 245, 175)
+                ammo_str, ammo_col = "inf", (140, 245, 175)  # ∞ нет в шрифте по умолчанию (шаг 27 E, пустой квадрат)
             else:
                 ammo_str = str(player.ammo.get(wid, 0))
                 ammo_col = (140, 245, 175) if player.ammo.get(wid, 0) > 0 else (235, 80, 80)
             atxt = self.font_sm.render(ammo_str, True, ammo_col)
             surf.blit(atxt, (x + slot_w - atxt.get_width() - 8, sy0 + 27))
+
+    def _draw_consumables(self, surf: pygame.Surface, player: Player) -> None:
+        """Панель расходников (шаг 27 D): аптечка [H], щит (пассивно), орбитальный удар [Q], замедление [E].
+        Кулдауны — из Player (orbital_cd / slowmo_cd); неприобретённые показываются «не куплено».
+        Панель слева внизу, арсенал и верхние панели не трогает."""
+        rows = 4
+        pw, ph = 246, 30 + rows * 24 + 8
+        px, py = 14, self.h - 14 - ph
+        panel = pygame.Surface((pw, ph), pygame.SRCALPHA)
+        panel.fill((14, 16, 22, 185))
+        surf.blit(panel, (px, py))
+        pygame.draw.rect(surf, (60, 68, 86), (px, py, pw, ph), 2, border_radius=6)
+        surf.blit(self.font_xs.render("РАСХОДНИКИ", True, (255, 215, 110)), (px + 10, py + 8))
+
+        dim = (95, 100, 112)
+        ok = (140, 245, 175)
+        y = py + 30
+
+        def row(label: str, value: str, col, bar: float = -1.0) -> None:
+            nonlocal y
+            surf.blit(self.font_xs.render(label, True, (215, 222, 235) if col != dim else dim), (px + 10, y))
+            vtxt = self.font_xs.render(value, True, col)
+            surf.blit(vtxt, (px + pw - vtxt.get_width() - 10, y))
+            if bar >= 0.0:  # полоска кулдауна под строкой
+                pygame.draw.rect(surf, (30, 34, 44), (px + 10, y + 17, pw - 20, 3), border_radius=2)
+                pygame.draw.rect(surf, (120, 170, 220), (px + 10, y + 17, int((pw - 20) * max(0.0, min(1.0, bar))), 3), border_radius=2)
+            y += 24
+
+        row("[H] аптечка", f"x{player.medkits}", ok if player.medkits > 0 else dim)
+        row("щит (авто)", f"x{player.shield_charges}", ok if player.shield_charges > 0 else dim)
+
+        if player.shop_rank("orbital_strike") > 0:
+            if player.orbital_cd > 0.0:
+                frac = player.orbital_cd / max(0.01, player.orbital_cd_total)
+                row("[Q] орбитальный удар", f"{player.orbital_cd:.1f}с", (150, 190, 230), bar=1.0 - frac)
+            else:
+                row("[Q] орбитальный удар", "ГОТОВ", ok)
+        else:
+            row("[Q] орбитальный удар", "не куплено", dim)
+
+        if player.shop_rank("time_dilation") > 0:
+            if player.slowmo_timer > 0.0:
+                row("[E] замедление", f"ДЕЙСТВУЕТ {player.slowmo_timer:.1f}с", (150, 220, 255))
+            elif player.slowmo_cd > 0.0:
+                frac = player.slowmo_cd / max(0.01, player.slowmo_cd_total)
+                row("[E] замедление", f"{player.slowmo_cd:.1f}с", (150, 190, 230), bar=1.0 - frac)
+            else:
+                row("[E] замедление", "ГОТОВ", ok)
+        else:
+            row("[E] замедление", "не куплено", dim)
+
+    def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int) -> None:
+        """Таймер оружия на полу (шаг 27 E): целые секунды крупно, десятые мельче («20», «19,4»).
+        Последние 5 секунд — красным и мигает (пропуск кадров раз в 150 мс)."""
+        tenths = max(0, int(ttl * 10 + 1e-9))
+        whole, frac = tenths // 10, tenths % 10
+        urgent = ttl <= 5.0
+        if urgent and (now_ms // 150) % 2 == 1:
+            return  # мигание: в «выключенной» фазе число не рисуем
+        col = (255, 80, 80) if urgent else (255, 236, 180)
+        w_txt = self.font_md.render(str(whole), True, col)
+        f_txt = self.font_xs.render(f",{frac}", True, col)
+        x0 = sx - (w_txt.get_width() + f_txt.get_width()) // 2
+        y = sy - 48
+        surf.blit(w_txt, (x0, y))
+        surf.blit(f_txt, (x0 + w_txt.get_width(), y + 6))
+
+    def draw_replace_hold(self, surf: pygame.Surface, sx: int, sy: int, ratio: float) -> None:
+        """Полоска удержания замены под дропом (шаг 27 E): растёт за REPLACE_HOLD_S; при 100% — цифры работают как замена."""
+        bw, bh = 60, 7
+        x, y = sx - bw // 2, sy + 22
+        pygame.draw.rect(surf, (18, 20, 26), (x - 2, y - 2, bw + 4, bh + 4), border_radius=3)
+        fill_col = (255, 205, 90) if ratio >= 1.0 else (150, 160, 185)
+        pygame.draw.rect(surf, fill_col, (x, y, int(bw * max(0.0, min(1.0, ratio))), bh), border_radius=2)
+        lbl = self.font_xs.render("ЗАМЕНА: F + 1–4" if ratio >= 1.0 else "удерживай F", True, fill_col)
+        surf.blit(lbl, (sx - lbl.get_width() // 2, y + bh + 4))
 
     def draw_menu(self, surf: pygame.Surface, mouse_pos: Tuple[int, int]) -> None:
         """Главное меню: фон-арена (assets["menu_background"]) с затемнением, заголовок, панель управления, кнопки."""
@@ -659,11 +708,11 @@ class HUD:
         panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
         panel_surf.fill((10, 12, 18, 150))
         surf.blit(panel_surf, panel.topleft)
-        pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
+        pygame.draw.rect(surf, self._theme()["frame"], panel, 2, border_radius=10)
 
         controls = [
             "WASD — движение   |   Мышь — прицел   |   ЛКМ — стрельба",
-            "1–9, 0 или колесо мыши — смена оружия   |   Space — рывок (двойной)",
+            "1–4 или колесо мыши — оружие   |   F + 1–4 — замена у дропа   |   Space — рывок",
             "Q — орбитальный удар   |   E — замедление времени   |   Esc / P — пауза",
         ]
         for i, line in enumerate(controls):
@@ -700,17 +749,22 @@ class HUD:
     ) -> None:
         """Кнопка главного меню. При наведении: золотая рамка, акцентная полоса слева, сдвиг текста вправо."""
         hovered = rect.collidepoint(mouse_pos)
+        th = self._theme()
         fill = tuple(min(255, c + 24) for c in base_color) if hovered else base_color
         pygame.draw.rect(surf, fill, rect, border_radius=8)
         if hovered:
-            pygame.draw.rect(surf, (255, 215, 85), rect, 3, border_radius=8)
-            pygame.draw.rect(surf, (255, 215, 85), (rect.x + 6, rect.y + 9, 5, rect.h - 18), border_radius=2)
+            pygame.draw.rect(surf, th["accent"], rect, 3, border_radius=8)
+            pygame.draw.rect(surf, th["accent"], (rect.x + 6, rect.y + 9, 5, rect.h - 18), border_radius=2)
         else:
             edge = (235, 240, 250) if primary else (150, 160, 182)
             pygame.draw.rect(surf, edge, rect, 2, border_radius=8)
-        txt = self.font_md.render(label, True, (255, 235, 170) if hovered else (255, 255, 255))
+        txt = self.font_md.render(label, True, th["accent_text"] if hovered else (255, 255, 255))
         shift = 8 if hovered else 0
         surf.blit(txt, (rect.centerx - txt.get_width() // 2 + shift, rect.centery - txt.get_height() // 2))
+
+    def _theme(self) -> Dict[str, Tuple[int, int, int]]:
+        """Палитра рамок и акцентов: обычная или альтернативная (пасхалка, шаг 27 F)."""
+        return THEME_ALT if self.alt_theme else THEME_DEFAULT
 
     def draw_pause(self, surf: pygame.Surface) -> None:
         """Оверлей паузы с кнопками «Настройки» и «В главное меню» (rect — pause_settings_rect, pause_menu_rect)."""
@@ -995,48 +1049,135 @@ class HUD:
 
     def draw_game_over(
         self, surf: pygame.Surface, player: Player, level_num: int, victory: bool,
-        mouse_pos: Tuple[int, int], entries=None,
+        mouse_pos: Tuple[int, int], entries=None, run: Optional[Dict[str, object]] = None,
     ) -> None:
-        """Экран смерти или полной победы."""
+        """Экран итогов забега (шаг 27 C): смерть или победа.
+
+        Читает словарь телеметрии забега run (RunTelemetry.to_dict(), тот же, что сохраняется в progress.json).
+        Слева — сводка и урон по источникам, справа — топ-5 и убийства по типам; внизу кнопки и версия.
+        """
         overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
         overlay.fill((14, 10, 14, 215))
         surf.blit(overlay, (0, 0))
+        run = run or {}
 
         title_text = "ПОБЕДА!" if victory else "ВЫ ПОГИБЛИ"
         title_col = (255, 215, 80) if victory else (235, 65, 70)
         t1 = self.font_xl.render(title_text, True, title_col)
         sub = "Владыка повержен — арена зачищена!" if victory else f"Вы пали на уровне {level_num}"
         t2 = self.font_md.render(sub, True, (230, 230, 240))
-        t3 = self.font_sm.render(
-            f"Итоговый счёт: {player.score}   |   Убито: {player.kills}   |   Уровень героя: {player.level}",
-            True,
-            (195, 205, 220),
-        )
-        surf.blit(t1, (self.w // 2 - t1.get_width() // 2, 165))
-        surf.blit(t2, (self.w // 2 - t2.get_width() // 2, 245))
-        surf.blit(t3, (self.w // 2 - t3.get_width() // 2, 295))
+        surf.blit(t1, (self.w // 2 - t1.get_width() // 2, 22))
+        surf.blit(t2, (self.w // 2 - t2.get_width() // 2, 96))
 
-        self.restart_rect.center = (self.w // 2, 390)
-        self._draw_button(surf, self.restart_rect, "ИГРАТЬ СНОВА", mouse_pos, (195, 52, 65))
+        # --- левая панель: сводка ---
+        left = pygame.Rect(40, 140, 560, 500)
+        self._panel(surf, left)
+        x0, x1 = left.x + 18, left.right - 18
+        head = self.font_md.render("ИТОГИ ЗАБЕГА", True, (235, 170, 90))
+        surf.blit(head, (x0, left.y + 10))
+        run_time = float(run.get("run_time", 0.0) or 0.0)
+        surf.blit(self.font_sm.render(f"Уровень: {level_num}     Время: {_fmt_mmss(run_time)}", True, (200, 210, 225)), (x0, left.y + 48))
+        surf.blit(self.font_sm.render(
+            f"Счёт: {player.score}     Убито: {player.kills}     Уровень героя: {player.level}",
+            True, (200, 210, 225)), (x0, left.y + 72))
 
-        self.gameover_menu_rect.center = (self.w // 2, 455)
-        self._draw_button(surf, self.gameover_menu_rect, "В МЕНЮ", mouse_pos, (55, 62, 78))
+        death = run.get("death")
+        if victory or not death:
+            line, col = ("Смертей в забеге не было", (120, 230, 160)) if not death else ("", (0, 0, 0))
+        else:
+            killer = death.get("killer") or ""
+            spec = MONSTER_SPECS.get(killer)
+            who = spec.name if spec is not None else (killer or str(death.get("source", "неизвестно")))
+            t_death = f"{float(death.get('time', 0.0)):.1f}".replace(".", ",")  # запятая, как в HUD («17,4»)
+            line = f"Погиб: {who} ({death.get('source', 'неизвестно')}), ур. {death.get('level', level_num)}, {t_death} с"
+            col = (235, 110, 110)
+        if line:
+            surf.blit(self.font_xs.render(line, True, col), (x0, left.y + 98))
+        cur = WEAPONS.get(death.get("weapon")) if death and not victory else None
+        if cur is not None:
+            surf.blit(self.font_xs.render(f"В руках в момент смерти: {cur.name}", True, (170, 178, 195)), (x0, left.y + 116))
 
-        # Топ-5 забегов прямо на экране результата
+        # урон по источникам: доли от суммы
+        dmg = run.get("damage", {}) or {}
+        surf.blit(self.font_xs.render("УРОН ПО ИСТОЧНИКАМ", True, (235, 170, 90)), (x0, left.y + 144))
+        total = sum(float(dmg.get(g, 0.0)) for g in DAMAGE_GROUP_ORDER) or 1.0
+        for i, g in enumerate(DAMAGE_GROUP_ORDER):
+            v = float(dmg.get(g, 0.0))
+            y = left.y + 166 + i * 24
+            surf.blit(self.font_xs.render(GROUP_LABEL_RU[g], True, (215, 222, 235)), (x0, y + 2))
+            bx, bw = x0 + 96, 280
+            pygame.draw.rect(surf, (30, 34, 44), (bx, y + 4, bw, 10), border_radius=3)
+            frac = v / total
+            if frac > 0.0:
+                pygame.draw.rect(surf, DAMAGE_GROUP_COL[g], (bx, y + 4, max(3, int(bw * frac)), 10), border_radius=3)
+            vt = self.font_xs.render(f"{int(round(v))}  ({int(round(100 * frac))}%)", True, (220, 226, 240))
+            surf.blit(vt, (x1 - vt.get_width(), y + 2))
+
+        # носил / стрелял по каждому оружию
+        carry = run.get("carry_time", {}) or {}
+        fire = run.get("fire_time", {}) or {}
+        surf.blit(self.font_xs.render("НОСИЛ / СТРЕЛЯЛ", True, (235, 170, 90)), (x0, left.y + 294))
+        order = sorted(carry.keys(), key=lambda w: -float(carry[w]))[:6]
+        if not order:
+            surf.blit(self.font_xs.render("оружие не использовалось", True, (130, 138, 155)), (x0, left.y + 316))
+        for i, wid in enumerate(order):
+            spec = WEAPONS.get(wid)
+            name = spec.name if spec is not None else wid
+            y = left.y + 316 + i * 22
+            surf.blit(self.font_xs.render(name, True, (230, 232, 240)), (x0, y))
+            rt = self.font_xs.render(
+                f"носил {_fmt_mmss(float(carry[wid]))}   стрелял {_fmt_mmss(float(fire.get(wid, 0.0)))}",
+                True, (170, 178, 195))
+            surf.blit(rt, (x1 - rt.get_width(), y))
+
+        ver = self.font_xs.render(f"версия {VERSION}", True, (110, 118, 135))
+        surf.blit(ver, (x1 - ver.get_width(), left.bottom - 22))
+
+        # --- правая колонка: топ-5 и убийства ---
         if entries:
-            panel = pygame.Rect(self.w - 345, 110, 315, 260)
-            pygame.draw.rect(surf, (24, 28, 40), panel, border_radius=10)
-            pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
-            head = self.font_md.render("ТОП-5 ЗАБЕГОВ", True, (235, 170, 90))
-            surf.blit(head, (panel.centerx - head.get_width() // 2, panel.y + 12))
+            panel = pygame.Rect(self.w - 345, 140, 315, 250)
+            self._panel(surf, panel)
+            head5 = self.font_md.render("ТОП-5 ЗАБЕГОВ", True, (235, 170, 90))
+            surf.blit(head5, (panel.centerx - head5.get_width() // 2, panel.y + 12))
             for i, e in enumerate(entries[:5]):
-                y = panel.y + 62 + i * 36
+                y = panel.y + 56 + i * 36
                 is_current = e.score == player.score and e.kills == player.kills
                 col = (255, 210, 80) if is_current else (220, 226, 240)
                 surf.blit(self.font_sm.render(f"{i + 1}.", True, col), (panel.x + 16, y))
                 surf.blit(self.font_sm.render(str(e.score), True, col), (panel.x + 55, y))
                 info = self.font_xs.render(f"герой ур.{e.hero_level} • лв.{e.reached_level}", True, (150, 160, 185))
                 surf.blit(info, (panel.x + 150, y + 3))
+
+        kills_top = 402 if entries else 140  # без топ-5 блок убийств поднимается, без дыры справа
+        kills_panel = pygame.Rect(self.w - 345, kills_top, 315, 238 if entries else 500)
+        self._panel(surf, kills_panel)
+        surf.blit(self.font_xs.render("УБИЙСТВА ПО ТИПАМ", True, (235, 170, 90)), (kills_panel.x + 16, kills_panel.y + 12))
+        kills = run.get("kills", {}) or {}
+        ranked = sorted(kills.items(), key=lambda kv: (-int(kv[1]), kv[0]))[:7]
+        if not ranked:
+            surf.blit(self.font_xs.render("убийств нет", True, (130, 138, 155)), (kills_panel.x + 16, kills_panel.y + 40))
+        for i, (mtype, cnt) in enumerate(ranked):
+            spec = MONSTER_SPECS.get(mtype)
+            name = spec.name if spec is not None else mtype
+            y = kills_panel.y + 36 + i * 22
+            surf.blit(self.font_xs.render(name, True, (220, 226, 240)), (kills_panel.x + 16, y))
+            ct = self.font_xs.render(str(cnt), True, (255, 210, 80))
+            surf.blit(ct, (kills_panel.right - 16 - ct.get_width(), y))
+        shield_kills = int(run.get("shield_homing_kills", 0) or 0)
+        surf.blit(self.font_xs.render(f"щитоносцы, сбитые наводкой: {shield_kills}", True, (150, 160, 185)),
+                  (kills_panel.x + 16, kills_panel.bottom - 24))
+
+        # --- кнопки ---
+        self.restart_rect.center = (self.w // 2 - 160, 676)
+        self._draw_button(surf, self.restart_rect, "ЗАНОВО", mouse_pos, (195, 52, 65))
+        self.gameover_menu_rect.center = (self.w // 2 + 160, 676)
+        self._draw_button(surf, self.gameover_menu_rect, "В МЕНЮ", mouse_pos, (55, 62, 78))
+
+    @staticmethod
+    def _panel(surf: pygame.Surface, rect: pygame.Rect) -> None:
+        """Панель в стиле главного меню: тёмная заливка, тонкая рамка, скругление."""
+        pygame.draw.rect(surf, (24, 28, 40), rect, border_radius=10)
+        pygame.draw.rect(surf, (60, 68, 86), rect, 2, border_radius=10)
 
     def draw_shop_screen(self, surf, player, shop_state, mouse_pos) -> None:
         """

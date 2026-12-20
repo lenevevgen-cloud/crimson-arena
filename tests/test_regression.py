@@ -82,7 +82,7 @@ def test_playing_with_new_content() -> None:
     g = _new_game()
     g.player.owned_weapons.append("acid")
     g.player.ammo["acid"] = 12
-    g.player.switch_weapon_slot(10)
+    g.player.switch_weapon_slot(len(g.player.owned_weapons))  # слот инвентаря (шаг 27 E)
     g.level_rt.obstacles = []
     px, py = g.player.x, g.player.y
     g.monsters = [
