@@ -159,6 +159,7 @@ from shop import (
 import leaderboard
 import music
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
+from juice import Hitstop  # hitstop через мировой time_scale (шаг 29 A, п.3)
 import player as player_module
 from player import (
     BERSERK_KILL_HEAL,
@@ -392,6 +393,7 @@ class Game:
         self._fade_t = 0.0           # короткий фейд перехода, с
         self.music = music.MusicManager()
         self.particles = ParticleSystem()
+        self.hitstop = Hitstop()  # замирание мира на 25/50/90 мс при попадании (шаг 29 A)
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.save = SaveManager()  # один экземпляр на игру: читает progress.json при создании
         self.particles.trauma.enabled = self.save.screen_shake  # настройка «Тряска экрана» (шаг 29 A)
@@ -1031,6 +1033,8 @@ class Game:
         """Сок попадания (шаг 29 A): направленные искры от места удара (назад, к стрелку);
         если щит принял удар спереди — отдельная дуга и звон. Ничего не влияет на урон."""
         back = math.atan2(-b.vy, -b.vx)  # искры летят назад, против направления пули
+        kind = "boss" if m.mtype == "boss" else ("elite" if m.elite else "normal")
+        self.hitstop.request(kind)  # 25 мс обычное, 50 мс элитка, 90 мс босс; не чаще раза в 120 мс
         color = (255, 90, 70) if b.is_crit else (255, 236, 170)
         self.particles.sparks.emit(b.x, b.y, back, color)
         if m.mtype == "shield" and m.directional_mult(kx, ky) < 1.0:
@@ -2189,6 +2193,7 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
+        self.hitstop.update(dt)  # таймеры замирания идут в реальном времени (шаг 29 A)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
         if self.synergy_banner is not None:
@@ -2219,6 +2224,7 @@ class Game:
         self.player.ensure_weapon_ready()
 
         time_scale = 0.35 if self.player.slowmo_timer > 0.0 else 1.0
+        time_scale *= self.hitstop.world_scale()  # попадание: мир замирает на 25/50/90 мс; игрок не замирает
 
         # Стрельба («Ярость боли» и «Фугас» применяются внутри try_shoot)
         fired_now = False
