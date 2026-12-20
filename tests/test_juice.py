@@ -151,6 +151,44 @@ def test_shake_moves_world_only_and_hud_rect_is_fixed():
     assert ps.get_shake_offset() == (0, 0), "выключенная тряска не сдвигает мир"
 
 
+def _game_level():
+    import test_corpses as T
+    return T._game()
+
+
+def test_floor_is_prerendered_once_per_level():
+    g = _game_level()
+    assert g.floor_surf is not None
+    cols, rows = len(g.floor_map[0]), len(g.floor_map)
+    assert g.floor_surf.get_size() == (cols * 64, rows * 64), "пол — один пререндер на уровень"
+    assert g.particles.floor_sink is not None
+
+
+def test_blood_stamps_into_floor_not_a_decal_list():
+    g = _game_level()
+    x, y = 400.0, 300.0
+    before = pygame.image.tostring(g.floor_surf.subsurface(pygame.Rect(300, 200, 200, 200)), "RGB")
+    n_before = len(g.particles.decals)
+    g.particles.spawn_blood(x, y, 0.0, count=8, is_kill=True)
+    after = pygame.image.tostring(g.floor_surf.subsurface(pygame.Rect(300, 200, 200, 200)), "RGB")
+    assert before != after, "кровь штампуется в пол"
+    assert len(g.particles.decals) == n_before, "декали не копятся списком"
+
+
+def test_explosion_crater_and_blend_flash():
+    g = _game_level()
+    g.particles.spawn_explosion(500.0, 400.0, 60.0)
+    assert len(g.particles.flashes) == 1
+    assert abs(g.particles.flashes[0][3] - J.FLASH_BLEND_S) < 1e-9 and 0.03 <= J.FLASH_BLEND_S <= 0.05
+    g.particles.update(0.06)
+    assert g.particles.flashes == [], "вспышка BLEND_ADD ~40 мс"
+
+
+def test_decal_sprites_are_cached():
+    a = J.decal_sprite("blood", 6)
+    assert J.decal_sprite("blood", 6) is a and J.radial_blob(8, (1, 2, 3), 100) is J.radial_blob(8, (1, 2, 3), 100)
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     fails = 0

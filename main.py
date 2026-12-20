@@ -33,6 +33,7 @@ from assets import (
     toxic_puddle_surface,
     generate_all_assets,
     level_tileset,
+    theme_for_level,
 )
 import hud as hud_module
 import bestiary
@@ -159,7 +160,7 @@ from shop import (
 import leaderboard
 import music
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
-from juice import Hitstop  # hitstop через мировой time_scale (шаг 29 A, п.3)
+from juice import Ambient, Hitstop, bake_floor, decal_sprite  # hitstop (п.3), пол, декали, фон (шаг 29 A, п.4–5)
 import player as player_module
 from player import (
     BERSERK_KILL_HEAL,
@@ -422,6 +423,8 @@ class Game:
         self.settings_drag: Optional[int] = None   # ряд, за который тянут мышью
         self.state = STATE_MENU
         self.level_idx = 0
+        self.floor_surf: Optional[pygame.Surface] = None  # пререндер пола текущего уровня (шаг 29 A)
+        self.ambient: Optional[Ambient] = None            # фоновые объекты биома: 20–30 штук (шаг 29 A, п.5)
         self.diff_idx = 0          # сложность текущего забега (индекс в DIFFICULTIES)
         self.run_level = 0         # уровень, с которого начат текущий забег
         self.run_diff = 0
@@ -572,7 +575,22 @@ class Game:
         cols = aw // 64 + 2
         rows = ah // 64 + 2
         self.floor_map = [[1 if random.random() < 0.22 else 0 for _ in range(cols)] for _ in range(rows)]
+        self._bake_level_floor()
         self._update_camera()
+
+    def _bake_level_floor(self) -> None:
+        """Пол уровня пререндерится один раз (шаг 29 A): плитки по хэшу клетки; декали штампуются сюда же."""
+        lvl = self.level_idx + 1
+        tiles = level_tileset(self.assets, lvl)
+        rows, cols = len(self.floor_map), len(self.floor_map[0])
+        self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
+        self.particles.floor_sink = self._stamp_floor
+        self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl)  # фон биома, сид — номер уровня
+
+    def _stamp_floor(self, x: float, y: float, radius: float, kind: str) -> None:
+        """Штамп декали в пререндеренный пол (кровь, кислота, воронка)."""
+        spr = decal_sprite(kind, max(3, int(radius)))
+        self.floor_surf.blit(spr, (int(x) - spr.get_width() // 2, int(y) - spr.get_height() // 2))
 
     def _update_camera(self) -> None:
         assert self.player is not None and self.level_rt is not None
@@ -1163,6 +1181,8 @@ class Game:
                 "period": period, "kind": kind, "target": target, "owner": owner,
             }
         )
+        if kind == "acid":
+            self.particles.stamp(x, y, radius * 0.8, "acid")  # след кислоты остаётся на полу (шаг 29 A)
 
     def _update_puddles(self, dt: float) -> None:
         """Лужи живут t секунд; внутри каждые period секунд — урон цели (игроку или монстрам)."""
@@ -2194,6 +2214,8 @@ class Game:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
         self.hitstop.update(dt)  # таймеры замирания идут в реальном времени (шаг 29 A)
+        if self.ambient is not None:
+            self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
         if self.synergy_banner is not None:
@@ -2629,15 +2651,15 @@ class Game:
         cy = self.cam_y + shake_y
 
         self.screen.fill((22, 25, 32))
-        tiles = level_tileset(self.assets, self.level_idx + 1)
-        start_col = max(0, int(cx // 64))
-        end_col = min(len(self.floor_map[0]), int((cx + SCREEN_W) // 64) + 2)
-        start_row = max(0, int(cy // 64))
-        end_row = min(len(self.floor_map), int((cy + SCREEN_H) // 64) + 2)
-        for r in range(start_row, end_row):
-            for c in range(start_col, end_col):
-                variant = floor_variant_index(c, r, self.level_idx + 1)
-                self.screen.blit(tiles[f"floor_{variant}"], (int(c * 64 - cx), int(r * 64 - cy)))
+        # пол — пререндер уровня (шаг 29 A): вырезаем видимую часть, без покадровой сборки плиток
+        ix, iy = int(cx), int(cy)
+        if self.floor_surf is not None:
+            view = pygame.Rect(ix, iy, SCREEN_W, SCREEN_H).clip(self.floor_surf.get_rect())
+            if view.w > 0 and view.h > 0:
+                self.screen.blit(self.floor_surf, (view.x - ix, view.y - iy), area=view)
+        if self.ambient is not None:
+            self.ambient.draw(self.screen, cx, cy, pygame.Rect(ix, iy, SCREEN_W, SCREEN_H))
+        tiles = level_tileset(self.assets, self.level_idx + 1)  # препятствия уровня (тайлы темы)
 
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
