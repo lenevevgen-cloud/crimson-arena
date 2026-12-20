@@ -1629,8 +1629,51 @@ def _generate_shop_frame() -> pygame.Surface:
     return _save_and_return(surf, "shop_frame.png")
 
 
+_ALL_ASSETS: Optional[Dict[str, object]] = None  # результат генерации на процесс (шаг 29б)
+
+
 def generate_all_assets() -> Dict[str, object]:
-    """Генерирует все спрайты, сохраняет их в assets/ и возвращает словарь."""
+    """Генерирует все спрайты, сохраняет их в assets/ и возвращает словарь.
+
+    Генерация детерминирована и занимает ~0.7 с. Результат кешируется на процесс (шаг 29б): каждый
+    вызов возвращает копию поверхностей с теми же пикселями, так что объекты между экземплярами Game
+    не разделяются. Игра создаёт один Game на процесс, поэтому для игрока разницы нет; тесты (сотни
+    вызовов Game()) перестают платить за генерацию каждый раз.
+    """
+    global _ALL_ASSETS
+    if _ALL_ASSETS is None:
+        _ALL_ASSETS = _build_all_assets()
+    return _copy_tree(_ALL_ASSETS, {})
+
+
+def _copy_tree(obj: object, memo: Dict[int, object]) -> object:
+    """Копия дерева словарей/списков/кортежей с поверхностями; общие ссылки сохраняются через memo."""
+    key = id(obj)
+    if key in memo:
+        return memo[key]
+    if isinstance(obj, pygame.Surface):
+        out: object = obj.copy()
+    elif isinstance(obj, dict):
+        out = {}
+        memo[key] = out
+        for k, v in obj.items():
+            out[k] = _copy_tree(v, memo)  # type: ignore[index]
+        return out
+    elif isinstance(obj, list):
+        out = []
+        memo[key] = out
+        out.extend(_copy_tree(v, memo) for v in obj)  # type: ignore[union-attr]
+        return out
+    elif isinstance(obj, tuple):
+        out = tuple(_copy_tree(v, memo) for v in obj)
+    else:
+        return obj  # числа, строки и прочее неизменяемое
+    memo[key] = out
+    return out
+
+
+def _build_all_assets() -> Dict[str, object]:
+    """Сама генерация (без кеша); см. generate_all_assets."""
     try:
         os.makedirs(ASSETS_DIR, exist_ok=True)
     except OSError:

@@ -207,6 +207,10 @@ def _blip(freqs: Tuple[float, ...], step: float = 0.055, decay: float = 0.09) ->
 # ---------------------------------------------------------------------------
 # Менеджер звуков
 # ---------------------------------------------------------------------------
+# Кеш сырых буферов SFX: (формат микшера, {имя: bytes}, {имя: [bytes]}) — см. SoundManager._load_or_generate
+_SFX_CACHE = None
+
+
 class SoundManager:
     """Хранит готовые буферы и играет их на свободном (не музыкальном) канале."""
 
@@ -241,11 +245,26 @@ class SoundManager:
         # 16 каналов: музыкальные 0..3 без изменений, эффектных 12.
         pygame.mixer.set_num_channels(max(pygame.mixer.get_num_channels(), MIXER_CHANNELS_TOTAL))
         try:
-            self._generate_all()
+            self._load_or_generate()
         except pygame.error:
             self.sounds.clear()  # звук не критичен: игра работает и без аудиоустройства
 
     # --- генерация ---
+    def _load_or_generate(self) -> None:
+        """Синтез SFX один раз на процесс и на формат микшера (шаг 29б): буферы кешируются, а объекты Sound
+        создаются заново для каждого менеджера (громкость у Sound меняется при игре, поэтому их не делим)."""
+        global _SFX_CACHE
+        fmt = pygame.mixer.get_init()
+        if _SFX_CACHE is None or _SFX_CACHE[0] != fmt:
+            self._generate_all()
+            _SFX_CACHE = (fmt,
+                          {k: v.get_raw() for k, v in self.sounds.items()},
+                          {k: [x.get_raw() for x in v] for k, v in self.variants.items()})
+            return
+        _, raw, raw_variants = _SFX_CACHE
+        self.sounds = {k: pygame.mixer.Sound(buffer=b) for k, b in raw.items()}
+        self.variants = {k: [pygame.mixer.Sound(buffer=b) for b in bufs] for k, bufs in raw_variants.items()}
+
     def _generate_all(self) -> None:
         for wid, (gain, tone, noise_amt, decay, bright) in self.SHOT_PARAMS.items():
             self.sounds[f"shoot_{wid}"] = _to_sound(_shot(gain, tone, noise_amt, decay, bright), 0.55)

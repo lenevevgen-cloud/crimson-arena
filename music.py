@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Dict, List, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pygame
@@ -260,6 +260,21 @@ def _riser(dur: float) -> np.ndarray:
     hp = np.diff(noise, prepend=0.0)
     ramp = np.linspace(0.0, 1.0, n, dtype=np.float32) ** 2.0
     return (hp * ramp * 0.14).astype(np.float32)
+
+
+_SOUND_CACHE: Dict[str, "pygame.mixer.Sound"] = {}  # синтез один раз на процесс (шаг 29б)
+
+
+def _cached_sound(key: str, build: Callable[[], np.ndarray], level: Optional[float] = None) -> "pygame.mixer.Sound":
+    """Синтез и конвертация в Sound один раз на процесс: Sound не меняется после создания (громкость — у каналов).
+
+    В игре MusicManager создаётся один раз; в тестах Game() создаётся сотни раз, а синтез стоит ~1.9 с."""
+    snd = _SOUND_CACHE.get(key)
+    if snd is None:
+        mono = build()
+        snd = _to_sound(mono) if level is None else _to_sound(mono, level)
+        _SOUND_CACHE[key] = snd
+    return snd
 
 
 def _to_sound(mono: np.ndarray, level: float = 0.85) -> "pygame.mixer.Sound":
@@ -571,9 +586,9 @@ class MusicManager:
         try:
             pygame.mixer.set_reserved(RESERVED_CHANNELS)
             sounds = {
-                CH_MENU: _to_sound(_build_menu_mono(), MENU_LEVEL),
-                CH_COMBAT: _to_sound(_build_combat_mono()),
-                CH_TENSION: _to_sound(_build_tension_mono()),
+                CH_MENU: _cached_sound("menu", _build_menu_mono, MENU_LEVEL),
+                CH_COMBAT: _cached_sound("combat", _build_combat_mono),
+                CH_TENSION: _cached_sound("tension", _build_tension_mono),
             }
             for ch, snd in sounds.items():
                 channel = pygame.mixer.Channel(ch)
@@ -586,7 +601,7 @@ class MusicManager:
             self._stem_ch = [pygame.mixer.Channel(CH_STEM0 + i) for i in range(len(STEM_NAMES))]
             for ch in self._stem_ch:
                 ch.set_volume(0.0)
-            self._fin_sounds = {k: _to_sound(b(), FINALE_LEVEL) for k, b in FINALE_BUILDERS.items()}
+            self._fin_sounds = {k: _cached_sound("fin_" + k, b, FINALE_LEVEL) for k, b in FINALE_BUILDERS.items()}
             self.enabled = True
             self.set_state("menu")
         except pygame.error:
