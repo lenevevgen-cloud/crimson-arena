@@ -1393,7 +1393,8 @@ class Game:
             if self.player.upgrades.is_banished(chosen.uid):
                 return  # исключённая карточка перечёркнута и не выбирается
             if is_evolution(chosen):
-                self.player.evolve(chosen.uid)  # эволюции в Кодекс не пишутся (шаг 24)
+                self.player.evolve(chosen.uid)
+                self.save.record_evolution_taken(chosen.uid)  # Кодекс, раздел эволюций (шаг 26 D)
                 self.particles.spawn_damage_text(
                     self.player.x, self.player.y - 40, f"ЭВОЛЮЦИЯ: {chosen.name}", color=(255, 226, 110)
                 )

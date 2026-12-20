@@ -54,6 +54,7 @@ BEST_COLS, BEST_CARD_W, BEST_CARD_H = 2, 536, 96
 BEST_SPRITE = 60
 # карточки «Оружие и классы» (шаг 23 E): оружие — строка, класс — с описанием стартового оружия и правила
 ARSENAL_W_H, ARSENAL_C_H = 56, 84
+ARSENAL_E_H = 84   # карточка эволюции: описание эффекта в две строки (шаг 26 D)
 ARSENAL_LABEL = {"open": "ОТКРЫТО", "closed": "ЗАКРЫТО"}
 SKILL_NODE_H = 56
 SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
@@ -1731,12 +1732,15 @@ class HUD:
                                    True, (150, 165, 190))
         surf.blit(hint, (self.codex_toggle_rect.right + 14, self.codex_toggle_rect.centery - hint.get_height() // 2))
 
+        evs = codex.evolution_arsenal_entries(save)
         paint = lambda s, r, e: self._paint_arsenal_card(s, r, e)
         sections = [
             (f"Оружие: открыто {codex.count_arsenal_open(wes)} из {len(wes)}",
              wes, paint, 2, BEST_CARD_W, ARSENAL_W_H),
             (f"Классы: открыто {codex.count_arsenal_open(ces)} из {len(ces)}",
              ces, paint, 2, BEST_CARD_W, ARSENAL_C_H),
+            (f"Эволюции: открыто {codex.count_arsenal_open(evs)} из {len(evs)}",
+             evs, paint, 2, BEST_CARD_W, ARSENAL_E_H),
         ]
         self._draw_codex_grid(surf, panel, sections, scroll, top_pad=56)
 
