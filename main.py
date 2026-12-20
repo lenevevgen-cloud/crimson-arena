@@ -27,6 +27,7 @@ from appdir import data_path
 from assets import (
     FLOOR_CLEAN_VARIANTS,
     FLOOR_VARIANTS,
+    PUDDLE_VARIANTS,
     acid_puddle_surface,
     fire_puddle_surface,
     toxic_puddle_surface,
@@ -1214,20 +1215,41 @@ class Game:
         for pud in self.puddles:
             radius = int(pud["r"])
             kind = pud["kind"]
+            px, py = float(pud["x"]), float(pud["y"])
+            t = float(pud["t"])
+            # вариант формы по позиции лужи (шаг 28 A): детерминированно, без RNG боя
+            variant = (int(px) // 7 + int(py) // 13) % PUDDLE_VARIANTS
             if kind == "acid":
-                surf = acid_puddle_surface(radius)
+                surf = acid_puddle_surface(radius, variant)
             elif kind == "toxic":
-                surf = toxic_puddle_surface(radius)
+                surf = toxic_puddle_surface(radius, variant)
             else:
-                surf = fire_puddle_surface(radius)
-            fade = min(1.0, float(pud["t"]) / 0.6)
-            pulse = 0.85 + 0.15 * math.sin(float(pud["t"]) * 9.0)
+                surf = fire_puddle_surface(radius, variant)
+            fade = min(1.0, t / 0.6)
+            if kind == "fire":
+                pulse = 0.72 + 0.28 * math.sin(t * 7.0 + variant * 0.9)  # огонь: заметная пульсация, фаза по сиду
+            else:
+                pulse = 0.85 + 0.15 * math.sin(t * 9.0)
             surf.set_alpha(int(255 * fade * pulse))
             self.screen.blit(
                 surf,
-                (int(float(pud["x"]) - cx - surf.get_width() / 2), int(float(pud["y"]) - cy - surf.get_height() / 2)),
+                (int(px - cx - surf.get_width() / 2), int(py - cy - surf.get_height() / 2)),
             )
             surf.set_alpha(255)
+            if kind == "acid" and fade > 0.0:
+                self._draw_acid_sparkles(px - cx, py - cy, radius, t, variant, fade)
+
+    def _draw_acid_sparkles(self, sx: float, sy: float, radius: int, t: float, variant: int, fade: float) -> None:
+        """Искры кислотной лужи (шаг 28 A): три точки по сиду, вспыхивают по фазе. Только маленькие круги, без поверхностей."""
+        for k in range(3):
+            ang = variant * 2.399 + k * 2.094
+            dist = radius * (0.35 + 0.35 * ((variant * 0.37 + k * 0.61) % 1.0))
+            bright = math.sin(t * 11.0 + k * 2.1 + variant)
+            if bright < 0.55 or fade < 0.5:
+                continue  # искра гаснет — не рисуем (экономия кадра)
+            x = int(sx + math.cos(ang) * dist)
+            y = int(sy + math.sin(ang) * dist)
+            pygame.draw.circle(self.screen, (255, 255, 210), (x, y), 2)
 
     def _spawn_toxic_puddle(self, x: float, y: float) -> None:
         """Кислотная лужа Отравителя: вред игроку, живёт TOXIC_PUDDLE_S секунд."""

@@ -1624,45 +1624,70 @@ def elite_aura_surface(color: Tuple[int, int, int], radius: int) -> pygame.Surfa
     return surf
 
 
-_PUDDLE_CACHE: Dict[Tuple[str, int], pygame.Surface] = {}
 
 
-def fire_puddle_surface(radius: int) -> pygame.Surface:
-    """Огненная лужа от Пылающей элиты: кэш по радиусу, яркость меняется через set_alpha при отрисовке."""
-    return _puddle_surface("fire", radius)
+# Лужи (шаг 28 A): процедурная клякса с неровным контуром. Вариант формы (сид) — от 0 до PUDDLE_VARIANTS-1,
+# выбирается по позиции лужи в main.py (детерминированно, без random: боевой RNG не трогаем, эталон не сдвигается).
+# Кэш ограничен: тип × радиус × вариант, поверхность создаётся один раз.
+PUDDLE_VARIANTS = 8
+PUDDLE_EDGE_POINTS = 28   # точек контура; больше — ровнее край, дороже генерация (один раз на вариант)
+PUDDLE_EDGE_JITTER = 0.28 # доля радиуса, на которую контур вдавливается по сиду (0.28 → от 72% до 100% радиуса)
 
 
-def acid_puddle_surface(radius: int) -> pygame.Surface:
+def fire_puddle_surface(radius: int, variant: int = 0) -> pygame.Surface:
+    """Огненная лужа от Пылающей элиты: кэш по (радиус, вариант); яркость пульсирует в main.py."""
+    return _puddle_surface("fire", radius, variant)
+
+
+def acid_puddle_surface(radius: int, variant: int = 0) -> pygame.Surface:
     """Кислотная лужа (Отравитель и кислотный плеватель): та же схема, что у огненной."""
-    return _puddle_surface("acid", radius)
+    return _puddle_surface("acid", radius, variant)
 
 
-def toxic_puddle_surface(radius: int) -> pygame.Surface:
+def toxic_puddle_surface(radius: int, variant: int = 0) -> pygame.Surface:
     """Токсичная лужа Отравителя: тёмная болотная, отдельный вид от кислотной лужи оружия."""
-    return _puddle_surface("toxic", radius)
+    return _puddle_surface("toxic", radius, variant)
 
 
-def _puddle_surface(kind: str, radius: int) -> pygame.Surface:
-    key = (kind, radius)
+_PUDDLE_CACHE: Dict[Tuple[str, int, int], pygame.Surface] = {}
+
+
+def _puddle_surface(kind: str, radius: int, variant: int = 0) -> pygame.Surface:
+    variant = variant % PUDDLE_VARIANTS
+    key = (kind, radius, variant)
     cached = _PUDDLE_CACHE.get(key)
     if cached is not None:
         return cached
     size = radius * 2 + 6
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
+    # Контур: один набор радиусов по сиду, слои — те же радиусы с небольшим сдвигом (органичнее, чем три круга)
+    rng = random.Random(f"puddle-{kind}-{radius}-{variant}")  # локальный генератор: боевой RNG не трогается
+    edge = [1.0 - PUDDLE_EDGE_JITTER * rng.random() for _ in range(PUDDLE_EDGE_POINTS)]
+    mid = [min(1.0, max(0.5, e * (0.92 + 0.12 * rng.random()))) for e in edge]
+    core = [min(1.0, max(0.3, e * (0.85 + 0.2 * rng.random()))) for e in edge]
+
+    def blob(layer: List[float], scale: float, color: Tuple[int, int, int, int]) -> None:
+        pts = []
+        for i, k in enumerate(layer):
+            ang = 2.0 * math.pi * i / PUDDLE_EDGE_POINTS
+            r = radius * scale * k
+            pts.append((c + r * math.cos(ang), c + r * math.sin(ang)))
+        pygame.draw.polygon(surf, color, pts)
+
     if kind == "acid":
         # кислотная лужа игрока (плеватель): яркий жёлто-зелёный
-        pygame.draw.circle(surf, (150, 210, 20, 130), (c, c), radius)
-        pygame.draw.circle(surf, (205, 255, 40, 175), (c, c), int(radius * 0.7))
-        pygame.draw.circle(surf, (250, 255, 170, 205), (c, c), int(radius * 0.36))
+        blob(edge, 1.0, (150, 210, 20, 130))
+        blob(mid, 0.7, (205, 255, 40, 175))
+        blob(core, 0.36, (250, 255, 170, 205))
     elif kind == "toxic":
         # токсичная лужа Отравителя: тёмная болотная, читается отдельно от кислоты
-        pygame.draw.circle(surf, (20, 30, 18, 150), (c, c), radius)
-        pygame.draw.circle(surf, (45, 62, 34, 185), (c, c), int(radius * 0.7))
-        pygame.draw.circle(surf, (78, 96, 52, 200), (c, c), int(radius * 0.36))
+        blob(edge, 1.0, (20, 30, 18, 150))
+        blob(mid, 0.7, (45, 62, 34, 185))
+        blob(core, 0.36, (78, 96, 52, 200))
     else:
-        pygame.draw.circle(surf, (210, 70, 20, 120), (c, c), radius)
-        pygame.draw.circle(surf, (255, 140, 40, 170), (c, c), int(radius * 0.7))
-        pygame.draw.circle(surf, (255, 225, 110, 200), (c, c), int(radius * 0.38))
+        blob(edge, 1.0, (210, 70, 20, 120))
+        blob(mid, 0.7, (255, 140, 40, 170))
+        blob(core, 0.38, (255, 225, 110, 200))
     _PUDDLE_CACHE[key] = surf
     return surf
