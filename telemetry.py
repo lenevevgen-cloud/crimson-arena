@@ -63,6 +63,9 @@ class RunTelemetry:
         self.kills: Dict[str, int] = {}
         self.damage: Dict[str, float] = {g: 0.0 for g in GROUPS}
         self.shield_homing_kills = 0          # смерти щитоносцев от наводящихся пуль (для решения по наведению)
+        self.shield_hits = 0                  # попадания по щитоносцам (подсказка D, шаг 29)
+        self.shield_dmg_total = 0.0           # урон по щитоносцам до щита, всего
+        self.shield_dmg_blocked = 0.0         # часть урона, которую щит принял (спереди/сбоку по directional_mult)
         self.carry_time: Dict[str, float] = {}  # секунды в руках по каждому оружию
         self.fire_time: Dict[str, float] = {}   # секунды стрельбы по каждому оружию (кадры с выстрелом)
         self.weapon_pickups = 0               # подборы в пустой слот
@@ -76,6 +79,12 @@ class RunTelemetry:
         self.carry_time[wid] = self.carry_time.get(wid, 0.0) + dt
         if firing:
             self.fire_time[wid] = self.fire_time.get(wid, 0.0) + dt
+
+    def add_shield_hit(self, amount: float, blocked: float) -> None:
+        """Попадание по щитоносцу: amount — урон до щита, blocked — часть, принятая щитом (шаг 29 D)."""
+        self.shield_hits += 1
+        self.shield_dmg_total += max(0.0, amount)
+        self.shield_dmg_blocked += max(0.0, min(amount, blocked))
 
     def add_kill(self, mtype: str) -> None:
         self.kills[mtype] = self.kills.get(mtype, 0) + 1
@@ -104,6 +113,9 @@ class RunTelemetry:
             "kills": dict(sorted(self.kills.items())),
             "damage": {g: round(self.damage.get(g, 0.0), 1) for g in GROUPS},
             "shield_homing_kills": self.shield_homing_kills,
+            "shield_hits": self.shield_hits,
+            "shield_dmg_total": round(self.shield_dmg_total, 1),
+            "shield_dmg_blocked": round(self.shield_dmg_blocked, 1),
             "carry_time": {k: round(v, 1) for k, v in sorted(self.carry_time.items())},
             "fire_time": {k: round(v, 1) for k, v in sorted(self.fire_time.items())},
             "weapon_pickups": self.weapon_pickups,

@@ -133,6 +133,7 @@ LEVEL_FADE_S = 0.16
 LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка вверх/вниз — на 5 карточек (как LEVEL_GRID_COLS в hud)
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
+    MONSTER_SPECS,  # имена монстров для подсказки итогов (шаг 29 D)
     CORPSE_CAP,
     Corpse,
     ELITE_AFFIX_COLORS,
@@ -159,6 +160,7 @@ from shop import (
 )
 import leaderboard
 import music
+import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
     VIGNETTE_COLOR, Ambient, Hitstop, bake_floor, decal_sprite, vignette_alpha, vignette_sprite,
@@ -1060,9 +1062,12 @@ class Game:
         self.hitstop.request(kind)  # 25 мс обычное, 50 мс элитка, 90 мс босс; не чаще раза в 120 мс
         color = (255, 90, 70) if b.is_crit else (255, 236, 170)
         self.particles.sparks.emit(b.x, b.y, back, color)
-        if m.mtype == "shield" and m.directional_mult(kx, ky) < 1.0:
-            self.particles.arcs.emit(m.x, m.y, back)   # дуга на стороне щита
-            self.sound.play_fx("shield_block", 0.5)     # звон заблокированного удара
+        if m.mtype == "shield":
+            mult = m.directional_mult(kx, ky)
+            self.telemetry.add_shield_hit(b.damage, b.damage * (1.0 - min(1.0, mult)))  # подсказка D (шаг 29)
+            if mult < 1.0:
+                self.particles.arcs.emit(m.x, m.y, back)   # дуга на стороне щита
+                self.sound.play_fx("shield_block", 0.5)     # звон заблокированного удара
 
     def _update_music_intensity(self) -> None:
         """Раз в кадр: интенсивность для стемов музыки (шаг 29 E). Без аллокаций: окно урона — короткий список."""
@@ -1590,10 +1595,23 @@ class Game:
             self.player.x, self.player.y - 40, "ПЕРЕБРОС", color=(130, 230, 255)
         )
 
+    def _results_hint(self) -> Optional[Dict[str, str]]:
+        """Подсказка итогов (шаг 29 D): по данным забега; имена монстров — из спецификаций."""
+        names = {k: spec.name for k, spec in MONSTER_SPECS.items()}
+        return hints.pick_hint(self.results_run or {}, names)
+
+    def _codex_to_card(self, key: str) -> None:
+        """Переход из подсказки: вкладка «Бестиарий», карточка обведена (шаг 29 D)."""
+        self.hud.bestiary_focus = key
+        self.codex_tab = CODEX_TABS.index("Бестиарий")
+        self.codex_scroll = 0
+        self.state = STATE_CODEX
+
     def _codex_switch_tab(self, tab: int) -> None:
         """Кодекс: переход на вкладку (по кругу для Tab и стрелок); прокрутка сбрасывается."""
         self.codex_tab = tab % len(CODEX_TABS)
         self.codex_scroll = 0
+        self.hud.bestiary_focus = ""  # выделение из подсказки живёт до смены вкладки (шаг 29 D)
 
     def _codex_scroll_by(self, delta: int) -> None:
         """Кодекс: прокрутка вкладки, зажата в пределах содержимого (максимум сообщает hud)."""
@@ -2170,6 +2188,10 @@ class Game:
                     ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_r)
                 ):
                     self.start_new_run()
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.hint_rect.w > 0 and self.hud.hint_rect.collidepoint(mouse_pos):
+                    hint = self._results_hint()  # подсказка → карточка врага в Кодексе (шаг 29 D)
+                    if hint is not None:
+                        self._codex_to_card(hint["key"])
                 elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.gameover_menu_rect.collidepoint(mouse_pos)) or (
                     ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE
                 ):
@@ -2814,9 +2836,9 @@ class Game:
             self.run_seen_shop.update(s.uid for s in SHOP_POOL)  # Кодекс (C): магазин показан в забеге
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
         elif self.state == STATE_GAME_OVER:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries, self.results_run)
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries, self.results_run, self._results_hint())
         elif self.state == STATE_VICTORY:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries, self.results_run)
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries, self.results_run, self._results_hint())
         elif self.state == STATE_NAME_ENTRY:
             self.hud.draw_name_entry(self.screen, self.name_buf, self.pending_record or {}, mouse_pos)
 

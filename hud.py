@@ -379,6 +379,8 @@ class HUD:
         self.menu_quit_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ВЫХОД", 260), 48)
         self.restart_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ИГРАТЬ СНОВА", 260), 54)
         self.gameover_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В МЕНЮ", 260), 48)
+        self.hint_rect = pygame.Rect(0, 0, 0, 0)   # строка подсказки на итогах: клик ведёт в Кодекс (шаг 29 D)
+        self.bestiary_focus = ""                   # карточка Бестиария, выделенная переходом из подсказки (шаг 29 D)
         self.next_level_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", 340), 54)
         self.upgrade_rects: List[pygame.Rect] = []
         self.menu_records_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "РЕКОРДЫ", 260), 48)
@@ -1088,6 +1090,7 @@ class HUD:
     def draw_game_over(
         self, surf: pygame.Surface, player: Player, level_num: int, victory: bool,
         mouse_pos: Tuple[int, int], entries=None, run: Optional[Dict[str, object]] = None,
+        hint: Optional[Dict[str, str]] = None,
     ) -> None:
         """Экран итогов забега (шаг 27 C): смерть или победа.
 
@@ -1106,6 +1109,17 @@ class HUD:
         t2 = self.font_md.render(sub, True, (230, 230, 240))
         surf.blit(t1, (self.w // 2 - t1.get_width() // 2, 22))
         surf.blit(t2, (self.w // 2 - t2.get_width() // 2, 96))
+
+        # подсказка по данным забега (шаг 29 D): одна строка, клик ведёт на карточку врага в Кодексе
+        self.hint_rect = pygame.Rect(0, 0, 0, 0)
+        if hint:
+            line = f"{hint['text']}   — открыть в Кодексе"  # без «→»: в шрифте нет глифа (шаг 29 D)
+            ht = self.font_xs.render(line, True, (255, 210, 120))
+            hx, hy = self.w // 2 - ht.get_width() // 2, 118
+            self.hint_rect = pygame.Rect(hx - 8, hy - 4, ht.get_width() + 16, ht.get_height() + 8)
+            if self.hint_rect.collidepoint(mouse_pos):
+                pygame.draw.rect(surf, (42, 34, 30), self.hint_rect, border_radius=6)
+            surf.blit(ht, (hx, hy))
 
         # --- левая панель: сводка ---
         left = pygame.Rect(40, 140, 560, 500)
@@ -1963,6 +1977,12 @@ class HUD:
             cache[entry.key] = self._codex_silhouette(sprite)
         return cache[entry.key]
 
+    def _paint_bestiary_card_focus(self, surf, rect: pygame.Rect, entry, sprites) -> None:
+        """Карточка бестиария; карточка из подсказки итогов обведена (шаг 29 D)."""
+        self._paint_bestiary_card(surf, rect, entry, self._bestiary_sprite(entry, sprites))
+        if self.bestiary_focus and entry.key == self.bestiary_focus:
+            pygame.draw.rect(surf, (255, 210, 120), rect.inflate(8, 8), 3, border_radius=10)
+
     def _paint_bestiary_card(self, surf, rect: pygame.Rect, entry, sprite: pygame.Surface) -> None:
         met = entry.status == MET
         status_col = (120, 225, 150) if met else (105, 112, 128)
@@ -2002,7 +2022,7 @@ class HUD:
             (f"Обычные монстры: встречено {met(mons)} из {len(mons)}", mons),
             (f"Боссы: встречено {met(bosses)} из {len(bosses)}", bosses),
         ]
-        paint = lambda s, r, e: self._paint_bestiary_card(s, r, e, self._bestiary_sprite(e, sprites))
+        paint = lambda s, r, e: self._paint_bestiary_card_focus(s, r, e, sprites)
         self._draw_codex_grid(surf, panel, [
             (sections[0][0], mons, paint, BEST_COLS, BEST_CARD_W, BEST_CARD_H),
             (sections[1][0], bosses, paint, BEST_COLS, BEST_CARD_W, BEST_CARD_H),
