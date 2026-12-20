@@ -21,6 +21,11 @@ from music import RESERVED_CHANNELS, SAMPLE_RATE  # каналы 0..3 — муз
 SR = SAMPLE_RATE
 MIXER_CHANNELS_TOTAL = 16  # RESERVED_CHANNELS музыкальных + 12 эффектных
 
+# Шаг 28 D: звуки подбора и таймера. Всё синтезируется заранее (в память), в кадре ничего не считается.
+EQUIP_VARIANTS = 5          # вариантов клацанья подбора: высота разная, выбирается случайно
+EQUIP_PITCH_SPREAD = 0.05   # «рандом высоты ±5%»: крайние варианты на ±5% от базовой частоты
+DROP_TICK_LAST_S = 5.0      # тихий тик таймера дропа раз в секунду, только в последние 5 с
+
 
 # ---------------------------------------------------------------------------
 # Базовые осцилляторы и огибающие
@@ -103,6 +108,91 @@ def _explosion(deep: bool = False) -> np.ndarray:
     return (body + rumble) * _env(n, 0.002, 0.32 if deep else 0.2)
 
 
+def _highpass(sig: np.ndarray, cutoff: float) -> np.ndarray:
+    """Высокие частоты: исходный сигнал минус низкочастотная часть (для сухих клацов)."""
+    return sig - _lowpass(sig, cutoff)
+
+
+def _bell(freq: float, dur: float, decay: float) -> np.ndarray:
+    """Короткий колокольчик: основной тон и негармоническая верхняя (2.76×) — звон монеты."""
+    n = int(SR * dur)
+    return (_sine(freq, n) + 0.4 * _sine(freq * 2.76, n)) * _env(n, 0.001, decay)
+
+
+def _fade_end(sig: np.ndarray, ms: float) -> np.ndarray:
+    """Линейный спад последних ms миллисекунд: обрыв на ненулевой амплитуде слышится щелчком."""
+    k = min(sig.shape[0], int(SR * ms / 1000.0))
+    if k > 0:
+        sig[-k:] *= np.linspace(1.0, 0.0, k)
+    return sig
+
+
+def _place(out: np.ndarray, sig: np.ndarray, t0: float) -> None:
+    """Добавляет сигнал в буфер со смещением t0 (с); хвост, не влезающий в буфер, обрезается."""
+    start = int(t0 * SR)
+    end = min(out.shape[0], start + sig.shape[0])
+    if end > start:
+        out[start:end] += sig[:end - start]
+
+
+def _equip(pitch: float) -> np.ndarray:
+    """Подбор оружия в пустой слот: скрип ствола (пила 300→230 Гц) и два клацка (щелчок и глухой отзвук).
+    pitch — множитель высоты (±5%), длительность не меняется."""
+    total = int(SR * 0.34)
+    out = np.zeros(total, dtype=np.float64)
+    n = int(SR * 0.16)
+    f = np.linspace(300.0, 230.0, n) * pitch
+    creak = (_sine(f, n) * 0.5 + _saw(f, n) * 0.12) * _env(n, 0.03, 0.09)
+    _place(out, creak, 0.0)
+    n_click = int(SR * 0.03)
+    click = (_highpass(_noise(n_click), 1800.0) * 0.9 + _sine(1400.0 * pitch, n_click) * 0.5) * _env(n_click, 0.0005, 0.008)
+    _place(out, click, 0.15)
+    n_clack = int(SR * 0.10)
+    clack = (_sine(900.0 * pitch, n_clack) * 0.6 + _lowpass(_noise(n_clack), 2400.0) * 0.4) * _env(n_clack, 0.0005, 0.02)
+    _place(out, clack, 0.23)
+    return out
+
+
+def _dup_convert() -> np.ndarray:
+    """Конвертация дубликата в патроны и монеты: звон монеты и мягкий щелчок после него."""
+    out = np.zeros(int(SR * 0.22), dtype=np.float64)
+    _place(out, _bell(1760.0, 0.20, 0.06), 0.0)
+    _place(out, _bell(2637.0, 0.15, 0.04) * 0.6, 0.02)
+    n = int(SR * 0.025)
+    _place(out, (_sine(700.0, n) * 0.7 + _lowpass(_noise(n), 900.0) * 0.3) * _env(n, 0.0005, 0.008), 0.14)
+    return out
+
+
+def _coin() -> np.ndarray:
+    """Монета: короткий двойной звон (два колокольчика с разницей в квинту)."""
+    out = np.zeros(int(SR * 0.30), dtype=np.float64)
+    _place(out, _bell(1568.0, 0.28, 0.09), 0.0)
+    _place(out, _bell(2093.0, 0.22, 0.08) * 0.8, 0.06)
+    return out
+
+
+def _medkit() -> np.ndarray:
+    """Аптечка: мягкий восстанавливающий аккорд (до-ми-соль), ноты чуть разнесены, затухают плавно."""
+    out = np.zeros(int(SR * 1.0), dtype=np.float64)
+    for i, freq in enumerate((523.25, 659.25, 783.99)):
+        n = int(SR * 0.9)  # длиннее затухания (decay 0.25 с) — ноты не обрываются на ненулевой амплитуде
+        note = (_sine(freq, n) + 0.25 * _sine(freq * 2.0, n)) * _env(n, 0.04, 0.25)
+        _place(out, _fade_end(note, 40.0), 0.06 * i)
+    return out
+
+
+def _ammo() -> np.ndarray:
+    """Патроны: сухой клац — короткий высокочастотный щелчок без тона."""
+    n = int(SR * 0.03)
+    return _fade_end((_highpass(_noise(n), 2200.0) * 0.8 + _sine(2200.0, n) * 0.2) * _env(n, 0.0002, 0.004), 4.0)
+
+
+def _drop_tick() -> np.ndarray:
+    """Тик таймера дропа: очень короткий тихий щелчок (вызывается раз в секунду)."""
+    n = int(SR * 0.03)
+    return _fade_end(_sine(1800.0, n) * _env(n, 0.0005, 0.008), 8.0)
+
+
 def _blip(freqs: Tuple[float, ...], step: float = 0.055, decay: float = 0.09) -> np.ndarray:
     n = int(SR * (step * len(freqs) + 0.12))
     out = np.zeros(n, dtype=np.float64)
@@ -139,6 +229,10 @@ class SoundManager:
         self.master_volume = master_volume
         self._sfx_rr = 0  # круговой выбор канала, когда все эффектные каналы заняты
         self.sounds: Dict[str, pygame.mixer.Sound] = {}
+        # Варианты звука (шаг 28 D): name -> несколько буферов; выбор случайный локальным RNG,
+        # не боевым (боевой RNG по кадру влияет на эталон).
+        self.variants: Dict[str, list] = {}
+        self._rng = random.Random(0x5EED)
         # Без аудиоустройства микшер не поднят: эффекты не создаём, play() тихо ничего не делает
         if pygame.mixer.get_init() is None:
             return
@@ -177,7 +271,14 @@ class SoundManager:
             * _env(int(SR * 0.22), 0.001, 0.08), 0.55
         )
         self.sounds["pickup"] = _to_sound(_blip((660.0, 990.0)), 0.42)
-        self.sounds["coin"] = _to_sound(_blip((920.0, 1240.0, 1560.0), 0.04, 0.07), 0.34)
+        self.sounds["coin"] = _to_sound(_coin(), 0.34)  # шаг 28 D: короткий звон монеты
+        self.sounds["dup_convert"] = _to_sound(_dup_convert(), 0.40)
+        self.sounds["medkit"] = _to_sound(_medkit(), 0.40)
+        self.sounds["ammo"] = _to_sound(_ammo(), 0.42)
+        self.sounds["drop_tick"] = _to_sound(_drop_tick(), 0.16)
+        spread = EQUIP_PITCH_SPREAD
+        factors = [1.0 - spread + 2.0 * spread * i / (EQUIP_VARIANTS - 1) for i in range(EQUIP_VARIANTS)]
+        self.variants["equip"] = [_to_sound(_equip(k), 0.42) for k in factors]
         self.sounds["level_up"] = _to_sound(_blip((523.0, 659.0, 784.0, 1046.0), 0.07, 0.16), 0.5)
         self.sounds["dash"] = _to_sound(
             _lowpass(_noise(int(SR * 0.3)), 1200.0) * _env(int(SR * 0.3), 0.01, 0.09), 0.4
@@ -219,6 +320,32 @@ class SoundManager:
                 channel.play(snd)
         except pygame.error:
             pass  # звук не критичен: игра работает и без аудиоустройства
+
+    def _free_sfx_channel(self) -> "pygame.mixer.Channel | None":
+        """Только свободный эффектный канал; занятые не трогаем. None — все заняты."""
+        total = pygame.mixer.get_num_channels()
+        for i in range(RESERVED_CHANNELS, total):
+            ch = pygame.mixer.Channel(i)
+            if not ch.get_busy():
+                return ch
+        return None
+
+    def play_fx(self, name: str, volume: float = 1.0) -> None:
+        """Звуки подбора и таймера (шаг 28 D). Играют только на свободном канале и никогда не забирают
+        занятый: выстрелы и взрывы (play) не прерываются. Если все каналы заняты — звук пропускается.
+        Для имён с вариантами (equip) берётся случайный вариант высоты."""
+        pool = self.variants.get(name)
+        snd = self._rng.choice(pool) if pool else self.sounds.get(name)
+        if snd is None:
+            return
+        try:
+            channel = self._free_sfx_channel()
+            if channel is None:
+                return
+            snd.set_volume(max(0.0, min(1.0, volume * self.master_volume)))
+            channel.play(snd)
+        except pygame.error:
+            pass  # звук не критичен
 
     def set_master_volume(self, value: float) -> None:
         self.master_volume = max(0.0, min(1.0, value))

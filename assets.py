@@ -299,6 +299,49 @@ def _generate_player_sprites() -> Dict[str, List[pygame.Surface]]:
     return result
 
 
+# Скины классов (шаг 28 C): перекраска базового кадра игрока. Рядовой — базовый синий (без перекраски).
+# suit / dark / shade / hi — цвета корпуса (PLAYER_SUIT, PLAYER_SUIT_DARK, PLAYER_SUIT_SHADE, PLAYER_SUIT_HI);
+# belt — акцент пояса (PLAYER_BELT), по нему класс читается с одного взгляда. Палитры подобраны так, чтобы не
+# совпадать с врагами и полом арены: зомби/плевун — зелёные, танк — лавандовый, взрыватель — красный. Подбор по скриншотам.
+CLASS_SKINS: Dict[str, Optional[Dict[str, Tuple[int, int, int]]]] = {
+    "rifleman": None,
+    "saboteur": {"suit": (196, 206, 218), "dark": (128, 138, 152), "shade": (84, 92, 106), "hi": (236, 242, 250),
+                 "belt": (255, 196, 60)},   # стальной светлый, жёлтый пояс (Автомат). Зелёный сливался с зомби и плевуном
+    "drummer": {"suit": (222, 92, 170), "dark": (170, 58, 128), "shade": (120, 36, 90), "hi": (250, 150, 210),
+                "belt": (120, 240, 230)},   # маджента, бирюзовый пояс (Дрон). Фиолетовый сливался с танком
+    "berserker": {"suit": (226, 128, 44), "dark": (170, 88, 26), "shade": (118, 58, 18), "hi": (255, 176, 96),
+                  "belt": (255, 240, 140)},  # янтарный, светлый пояс (Ярость)
+}
+
+
+def _recolor_player_frames(base: Dict[str, List[pygame.Surface]], skin: Dict[str, Tuple[int, int, int]]) -> Dict[str, List[pygame.Surface]]:
+    """Копия кадров игрока с заменой цветов корпуса и пояса. Точная замена цвета (PixelArray.replace) — дёшево, один раз."""
+    mapping = [
+        (PLAYER_SUIT, skin["suit"]), (PLAYER_SUIT_DARK, skin["dark"]), (PLAYER_SUIT_SHADE, skin["shade"]),
+        (PLAYER_SUIT_HI, skin["hi"]), (PLAYER_BELT, skin["belt"]),
+    ]
+    out: Dict[str, List[pygame.Surface]] = {}
+    for d, frames in base.items():
+        new_frames = []
+        for fr in frames:
+            surf = fr.copy()
+            pa = pygame.PixelArray(surf)
+            for old, new in mapping:
+                pa.replace(old, new, distance=0)
+            pa.close()
+            new_frames.append(surf)
+        out[d] = new_frames
+    return out
+
+
+def _generate_player_class_sprites(base: Dict[str, List[pygame.Surface]]) -> Dict[str, Dict[str, List[pygame.Surface]]]:
+    """Кадры игрока по классам: {cid: {direction: [кадры]}}. Рядовой — базовые кадры без копии."""
+    result: Dict[str, Dict[str, List[pygame.Surface]]] = {}
+    for cid, skin in CLASS_SKINS.items():
+        result[cid] = base if skin is None else _recolor_player_frames(base, skin)
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Монстры: 6 типов x 4 направления x 4 кадра
 # ---------------------------------------------------------------------------
@@ -1596,8 +1639,10 @@ def generate_all_assets() -> Dict[str, object]:
     default_tiles = _generate_tiles_and_obstacles(decor)
     theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}
     theme_tiles.update(_generate_theme_tiles(decor))
+    _player_base = _generate_player_sprites()  # базовые кадры игрока: один раз, классы — перекраской
     return {
-        "player": _generate_player_sprites(),
+        "player": _player_base,
+        "player_classes": _generate_player_class_sprites(_player_base),  # шаг 28 C: скины классов
         "monsters": _generate_monster_sprites(),
         "weapons": _generate_weapon_sprites(),
         "muzzle": _generate_muzzle_flashes(),
@@ -1624,45 +1669,70 @@ def elite_aura_surface(color: Tuple[int, int, int], radius: int) -> pygame.Surfa
     return surf
 
 
-_PUDDLE_CACHE: Dict[Tuple[str, int], pygame.Surface] = {}
 
 
-def fire_puddle_surface(radius: int) -> pygame.Surface:
-    """Огненная лужа от Пылающей элиты: кэш по радиусу, яркость меняется через set_alpha при отрисовке."""
-    return _puddle_surface("fire", radius)
+# Лужи (шаг 28 A): процедурная клякса с неровным контуром. Вариант формы (сид) — от 0 до PUDDLE_VARIANTS-1,
+# выбирается по позиции лужи в main.py (детерминированно, без random: боевой RNG не трогаем, эталон не сдвигается).
+# Кэш ограничен: тип × радиус × вариант, поверхность создаётся один раз.
+PUDDLE_VARIANTS = 8
+PUDDLE_EDGE_POINTS = 28   # точек контура; больше — ровнее край, дороже генерация (один раз на вариант)
+PUDDLE_EDGE_JITTER = 0.28 # доля радиуса, на которую контур вдавливается по сиду (0.28 → от 72% до 100% радиуса)
 
 
-def acid_puddle_surface(radius: int) -> pygame.Surface:
+def fire_puddle_surface(radius: int, variant: int = 0) -> pygame.Surface:
+    """Огненная лужа от Пылающей элиты: кэш по (радиус, вариант); яркость пульсирует в main.py."""
+    return _puddle_surface("fire", radius, variant)
+
+
+def acid_puddle_surface(radius: int, variant: int = 0) -> pygame.Surface:
     """Кислотная лужа (Отравитель и кислотный плеватель): та же схема, что у огненной."""
-    return _puddle_surface("acid", radius)
+    return _puddle_surface("acid", radius, variant)
 
 
-def toxic_puddle_surface(radius: int) -> pygame.Surface:
+def toxic_puddle_surface(radius: int, variant: int = 0) -> pygame.Surface:
     """Токсичная лужа Отравителя: тёмная болотная, отдельный вид от кислотной лужи оружия."""
-    return _puddle_surface("toxic", radius)
+    return _puddle_surface("toxic", radius, variant)
 
 
-def _puddle_surface(kind: str, radius: int) -> pygame.Surface:
-    key = (kind, radius)
+_PUDDLE_CACHE: Dict[Tuple[str, int, int], pygame.Surface] = {}
+
+
+def _puddle_surface(kind: str, radius: int, variant: int = 0) -> pygame.Surface:
+    variant = variant % PUDDLE_VARIANTS
+    key = (kind, radius, variant)
     cached = _PUDDLE_CACHE.get(key)
     if cached is not None:
         return cached
     size = radius * 2 + 6
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
+    # Контур: один набор радиусов по сиду, слои — те же радиусы с небольшим сдвигом (органичнее, чем три круга)
+    rng = random.Random(f"puddle-{kind}-{radius}-{variant}")  # локальный генератор: боевой RNG не трогается
+    edge = [1.0 - PUDDLE_EDGE_JITTER * rng.random() for _ in range(PUDDLE_EDGE_POINTS)]
+    mid = [min(1.0, max(0.5, e * (0.92 + 0.12 * rng.random()))) for e in edge]
+    core = [min(1.0, max(0.3, e * (0.85 + 0.2 * rng.random()))) for e in edge]
+
+    def blob(layer: List[float], scale: float, color: Tuple[int, int, int, int]) -> None:
+        pts = []
+        for i, k in enumerate(layer):
+            ang = 2.0 * math.pi * i / PUDDLE_EDGE_POINTS
+            r = radius * scale * k
+            pts.append((c + r * math.cos(ang), c + r * math.sin(ang)))
+        pygame.draw.polygon(surf, color, pts)
+
     if kind == "acid":
         # кислотная лужа игрока (плеватель): яркий жёлто-зелёный
-        pygame.draw.circle(surf, (150, 210, 20, 130), (c, c), radius)
-        pygame.draw.circle(surf, (205, 255, 40, 175), (c, c), int(radius * 0.7))
-        pygame.draw.circle(surf, (250, 255, 170, 205), (c, c), int(radius * 0.36))
+        blob(edge, 1.0, (150, 210, 20, 130))
+        blob(mid, 0.7, (205, 255, 40, 175))
+        blob(core, 0.36, (250, 255, 170, 205))
     elif kind == "toxic":
         # токсичная лужа Отравителя: тёмная болотная, читается отдельно от кислоты
-        pygame.draw.circle(surf, (20, 30, 18, 150), (c, c), radius)
-        pygame.draw.circle(surf, (45, 62, 34, 185), (c, c), int(radius * 0.7))
-        pygame.draw.circle(surf, (78, 96, 52, 200), (c, c), int(radius * 0.36))
+        blob(edge, 1.0, (20, 30, 18, 150))
+        blob(mid, 0.7, (45, 62, 34, 185))
+        blob(core, 0.36, (78, 96, 52, 200))
     else:
-        pygame.draw.circle(surf, (210, 70, 20, 120), (c, c), radius)
-        pygame.draw.circle(surf, (255, 140, 40, 170), (c, c), int(radius * 0.7))
-        pygame.draw.circle(surf, (255, 225, 110, 200), (c, c), int(radius * 0.38))
+        blob(edge, 1.0, (210, 70, 20, 120))
+        blob(mid, 0.7, (255, 140, 40, 170))
+        blob(core, 0.38, (255, 225, 110, 200))
     _PUDDLE_CACHE[key] = surf
     return surf

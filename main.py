@@ -27,6 +27,7 @@ from appdir import data_path
 from assets import (
     FLOOR_CLEAN_VARIANTS,
     FLOOR_VARIANTS,
+    PUDDLE_VARIANTS,
     acid_puddle_surface,
     fire_puddle_surface,
     toxic_puddle_surface,
@@ -127,6 +128,8 @@ from evolutions import (
 from hud import CODEX_TABS, HUD
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
 from monsters import (
+    CORPSE_CAP,
+    Corpse,
     ELITE_AFFIX_COLORS,
     ELITE_AFFIX_XP_MULT,
     TOXIC_PUDDLE_DAMAGE,
@@ -166,7 +169,7 @@ from player import (
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, PROGRESS_VERSION, SaveManager, is_name_char, sanitize_name
 from version import VERSION
 from telemetry import GROUP_LABEL, RunTelemetry
-from sound import SoundManager
+from sound import SoundManager, DROP_TICK_LAST_S
 from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
     ACID_PUDDLE_DAMAGE,
@@ -410,6 +413,7 @@ class Game:
         self.player: Optional[Player] = None
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
+        self.corpses: List[Corpse] = []  # трупы (шаг 28 B): без хитбокса, вне self.monsters
         self.player_bullets: List[Bullet] = []
         self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
         self._replace_hold = 0.0                 # сколько секунд удержан F рядом с дропом (шаг 27 E)
@@ -534,6 +538,7 @@ class Game:
         # Лечение в начале уровня: доля макс. HP из дерева (поверх восстановления reset_for_new_level)
         self.player.heal(self.player.max_hp * self.tree_bonuses["level_start_heal_add"])
         self.monsters.clear()
+        self.corpses.clear()
         self.player_bullets.clear()
         self.hitstop_frames = 0
         self.combo.reset()
@@ -1210,20 +1215,41 @@ class Game:
         for pud in self.puddles:
             radius = int(pud["r"])
             kind = pud["kind"]
+            px, py = float(pud["x"]), float(pud["y"])
+            t = float(pud["t"])
+            # вариант формы по позиции лужи (шаг 28 A): детерминированно, без RNG боя
+            variant = (int(px) // 7 + int(py) // 13) % PUDDLE_VARIANTS
             if kind == "acid":
-                surf = acid_puddle_surface(radius)
+                surf = acid_puddle_surface(radius, variant)
             elif kind == "toxic":
-                surf = toxic_puddle_surface(radius)
+                surf = toxic_puddle_surface(radius, variant)
             else:
-                surf = fire_puddle_surface(radius)
-            fade = min(1.0, float(pud["t"]) / 0.6)
-            pulse = 0.85 + 0.15 * math.sin(float(pud["t"]) * 9.0)
+                surf = fire_puddle_surface(radius, variant)
+            fade = min(1.0, t / 0.6)
+            if kind == "fire":
+                pulse = 0.72 + 0.28 * math.sin(t * 7.0 + variant * 0.9)  # огонь: заметная пульсация, фаза по сиду
+            else:
+                pulse = 0.85 + 0.15 * math.sin(t * 9.0)
             surf.set_alpha(int(255 * fade * pulse))
             self.screen.blit(
                 surf,
-                (int(float(pud["x"]) - cx - surf.get_width() / 2), int(float(pud["y"]) - cy - surf.get_height() / 2)),
+                (int(px - cx - surf.get_width() / 2), int(py - cy - surf.get_height() / 2)),
             )
             surf.set_alpha(255)
+            if kind == "acid" and fade > 0.0:
+                self._draw_acid_sparkles(px - cx, py - cy, radius, t, variant, fade)
+
+    def _draw_acid_sparkles(self, sx: float, sy: float, radius: int, t: float, variant: int, fade: float) -> None:
+        """Искры кислотной лужи (шаг 28 A): три точки по сиду, вспыхивают по фазе. Только маленькие круги, без поверхностей."""
+        for k in range(3):
+            ang = variant * 2.399 + k * 2.094
+            dist = radius * (0.35 + 0.35 * ((variant * 0.37 + k * 0.61) % 1.0))
+            bright = math.sin(t * 11.0 + k * 2.1 + variant)
+            if bright < 0.55 or fade < 0.5:
+                continue  # искра гаснет — не рисуем (экономия кадра)
+            x = int(sx + math.cos(ang) * dist)
+            y = int(sy + math.sin(ang) * dist)
+            pygame.draw.circle(self.screen, (255, 255, 210), (x, y), 2)
 
     def _spawn_toxic_puddle(self, x: float, y: float) -> None:
         """Кислотная лужа Отравителя: вред игроку, живёт TOXIC_PUDDLE_S секунд."""
@@ -1235,6 +1261,14 @@ class Game:
             x, y, "acid", "monsters", ACID_PUDDLE_S, ACID_PUDDLE_R, ACID_PUDDLE_DAMAGE, ACID_PUDDLE_TICK,
             owner=owner, cap=ACID_PUDDLE_MAX,
         )
+
+    def _spawn_corpses(self, dead: List[Monster]) -> None:
+        """Создаёт трупы для погибших монстров (шаг 28 B). Кап CORPSE_CAP: лишние — самые старые."""
+        sprites = self.assets["monsters"]
+        for m in dead:
+            self.corpses.append(Corpse(m.x, m.y, m.sprite_frame(sprites), m.radius))
+        if len(self.corpses) > CORPSE_CAP:
+            del self.corpses[:len(self.corpses) - CORPSE_CAP]
 
     def _on_monster_killed(self, m: Monster, lifesteal: bool = True) -> None:
         """Награда, дроп и вампиризм при смерти монстра. lifesteal=False — без лечения."""
@@ -1312,19 +1346,21 @@ class Game:
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
 
-    def _take_weapon_pickup(self, p: Pickup) -> bool:
-        """Подбор оружия (шаг 27 E). True — предмет взят или пропал; False — слоты полные, дроп остаётся на полу.
+    def _take_weapon_pickup(self, p: Pickup) -> Optional[str]:
+        """Подбор оружия (шаг 27 E). Возвращает звук события (шаг 28 D): «equip» — в пустой слот,
+        «dup» — дубликат конвертирован, «coin» — берсерк, «gone» — закрытое пропало (молча);
+        None — слоты полные, дроп остаётся на полу и звука нет.
         Закрытое в прогрессе пропадает (как раньше). Берсерк: оружие превращается в монеты — цена × 5.
         Дубликат (тот же тип в инвентаре) конвертируется в патроны и монеты даже при полных слотах."""
         assert self.player is not None
         wid = p.weapon_id
         if not self.save.weapon_open(wid):
-            return True
+            return "gone"
         if self.player.char_class == "berserker":
             value = BERSERK_WEAPON_COIN_MULT * WEAPON_DROP_PRICE.get(wid, 0)
             self.player.coins += value
             self.particles.spawn_damage_text(self.player.x, self.player.y, f"Берсерк: +{value} монет", color=(255, 210, 80))
-            return True
+            return "coin"
         name = WEAPONS[wid].name
         if wid in self.player.owned_weapons:
             ammo, coins = self.player.convert_duplicate(wid)
@@ -1334,12 +1370,12 @@ class Game:
             self.particles.spawn_damage_text(
                 self.player.x, self.player.y, f"+{ammo} снарядов, +{coins} монет", color=(255, 220, 110)
             )
-            return True
+            return "dup"
         if self.player.acquire_weapon(wid):
             self.telemetry.weapon_pickups += 1
             self.particles.spawn_damage_text(self.player.x, self.player.y, f"Оружие: {name}", color=(255, 220, 120))
-            return True
-        return False
+            return "equip"
+        return None
 
     def _floor_weapon(self, p: Pickup) -> None:
         """Оружие не взято (полные слоты): запускает таймер на полу и один раз показывает подсказку."""
@@ -1649,10 +1685,10 @@ class Game:
         self.pending_record = None
         if self.pending_victory:
             self.state = STATE_VICTORY
-            self.music.play_victory()  # слои глохнут, звучит аккорд
+            self.music.play_finale("victory")  # слои глохнут кроссфейдом, тема победы (шаг 28 E)
         else:
             self.state = STATE_GAME_OVER
-            self.music.set_state("silence")  # экран результата — без музыки
+            self.music.play_finale("death")  # тема смерти, один проход (шаг 28 E)
 
     def _handle_name_key(self, ev: pygame.event.Event) -> None:
         """Клавиши экрана ввода имени: печать, Backspace, Enter — записать, Esc — записать «Без имени»."""
@@ -1725,6 +1761,7 @@ class Game:
         self._spore_queue = []
         self.ice_slow_timer = 0.0
         self.monsters = []
+        self.corpses = []
         self.player_bullets = []
         self.enemy_bullets = []
         self.pickups = []
@@ -1948,6 +1985,65 @@ class Game:
                     self.records_open = False
 
     # ------------------------------------------------------------------
+    def _update_pickup_items(self, dt: float) -> None:
+        """Подбор пикапов, магнит опыта/монет, таймер дропа оружия (шаг 28 D: звуки)."""
+        assert self.player is not None
+        mag_rad = self.player.upgrades.magnet_radius()
+        coin_rad = mag_rad + 60.0
+        alive_pickups: List[Pickup] = []
+        drop_tick = False  # шаг 28 D: тик таймера дропа — не больше одного за кадр
+        for p in self.pickups:
+            p.bob_phase += dt * 4.5
+            if p.ttl is not None:
+                prev_ttl = p.ttl
+                p.ttl -= dt  # оружие на полу при полных слотах: таймер «20, 19, 18…» (шаг 27 E)
+                if p.ttl <= 0.0:
+                    continue
+                # тик раз в целую секунду в последние DROP_TICK_LAST_S с (шаг 28 D)
+                if p.ttl <= DROP_TICK_LAST_S and math.ceil(prev_ttl) != math.ceil(p.ttl):
+                    drop_tick = True
+            dx = self.player.x - p.x
+            dy = self.player.y - p.y
+            d = math.hypot(dx, dy) or 1.0
+            if (p.kind.startswith("xp_") or p.kind == "coin") and d < coin_rad:
+                rad = coin_rad if p.kind == "coin" else mag_rad
+                if d < rad:
+                    pull = 360.0 * (1.0 - d / rad + 0.35)
+                    p.x += (dx / d) * pull * dt
+                    p.y += (dy / d) * pull * dt
+                    d = math.hypot(self.player.x - p.x, self.player.y - p.y)
+            if d <= self.player.radius + p.radius + 4 and p.kind.startswith("weapon:"):
+                got = self._take_weapon_pickup(p)
+                if got is None:
+                    self._floor_weapon(p)  # слоты полные: дроп остаётся на полу, звука нет (шаг 28 D)
+                    alive_pickups.append(p)
+                elif got == "equip":
+                    self.sound.play_fx("equip")  # скрип/клац, высота ±5% (шаг 28 D)
+                elif got in ("dup", "coin"):
+                    self.sound.play_fx("dup_convert" if got == "dup" else "coin")
+                # "gone": закрытое оружие пропадает молча
+            elif d <= self.player.radius + p.radius + 4:
+                if p.kind == "medkit":
+                    self.sound.play_fx("medkit")
+                    self.player.heal(30.0)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, "+30 HP", color=(120, 250, 140))
+                elif p.kind == "ammo":
+                    self.sound.play_fx("ammo")
+                    msg = self.player.add_ammo_pickup()
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, msg, color=(255, 220, 110))
+                elif p.kind == "coin":
+                    self.player.coins += p.value
+                    self.sound.play_fx("coin")  # один звук монеты (раньше играли и pickup, и coin)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
+                else:
+                    self.sound.play_fx("pickup")
+                    self.player.gain_xp(p.xp_amount)
+            else:
+                alive_pickups.append(p)
+        self.pickups = alive_pickups
+        if drop_tick:
+            self.sound.play_fx("drop_tick")
+
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
@@ -2281,51 +2377,16 @@ class Game:
             alive_ebullets.append(b)
         self.enemy_bullets = alive_ebullets
 
+        # Трупы (шаг 28 B): мёртвые уходят из боя сразу, визуально остаются коротким следом
+        dead_now = [m for m in self.monsters if m.dead]
+        if dead_now:
+            self._spawn_corpses(dead_now)
         self.monsters = [m for m in self.monsters if not m.dead]
+        if self.corpses:
+            self.corpses = [c for c in self.corpses if c.update(dt)]
 
-        # Подбор пикапов и магнит опыта/монет
-        mag_rad = self.player.upgrades.magnet_radius()
-        coin_rad = mag_rad + 60.0
-        alive_pickups: List[Pickup] = []
-        for p in self.pickups:
-            p.bob_phase += dt * 4.5
-            if p.ttl is not None:
-                p.ttl -= dt  # оружие на полу при полных слотах: таймер «20, 19, 18…» (шаг 27 E)
-                if p.ttl <= 0.0:
-                    continue
-            dx = self.player.x - p.x
-            dy = self.player.y - p.y
-            d = math.hypot(dx, dy) or 1.0
-            if (p.kind.startswith("xp_") or p.kind == "coin") and d < coin_rad:
-                rad = coin_rad if p.kind == "coin" else mag_rad
-                if d < rad:
-                    pull = 360.0 * (1.0 - d / rad + 0.35)
-                    p.x += (dx / d) * pull * dt
-                    p.y += (dy / d) * pull * dt
-                    d = math.hypot(self.player.x - p.x, self.player.y - p.y)
-            if d <= self.player.radius + p.radius + 4 and p.kind.startswith("weapon:"):
-                if self._take_weapon_pickup(p):
-                    self.sound.play("pickup")
-                else:
-                    self._floor_weapon(p)  # слоты полные: дроп остаётся на полу
-                    alive_pickups.append(p)
-            elif d <= self.player.radius + p.radius + 4:
-                self.sound.play("pickup")
-                if p.kind == "medkit":
-                    self.player.heal(30.0)
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, "+30 HP", color=(120, 250, 140))
-                elif p.kind == "ammo":
-                    msg = self.player.add_ammo_pickup()
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, msg, color=(255, 220, 110))
-                elif p.kind == "coin":
-                    self.player.coins += p.value
-                    self.sound.play("coin")
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
-                else:
-                    self.player.gain_xp(p.xp_amount)
-            else:
-                alive_pickups.append(p)
-        self.pickups = alive_pickups
+        # Подбор пикапов и магнит опыта/монет (вынесено в _update_pickup_items, шаг 28 D)
+        self._update_pickup_items(dt)
 
         self.particles.update(dt)
 
@@ -2368,7 +2429,7 @@ class Game:
             else:
                 self.shop.open_for(self.player, self.player.coins)
                 self.state = STATE_LEVEL_CLEAR
-                self.music.set_state("silence")  # экран результата и магазина — без музыки
+                self.music.play_finale("level_clear")  # тема конца уровня, один проход (шаг 28 E)
 
     # ------------------------------------------------------------------
     def draw(self) -> None:
@@ -2467,6 +2528,8 @@ class Game:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
 
         self._draw_puddles(cx, cy)
+        for c in self.corpses:  # трупы под живыми монстрами (шаг 28 B)
+            c.draw(self.screen, cx, cy)
 
         boss_ref: Optional[Monster] = None
         for m in self.monsters:
@@ -2475,7 +2538,10 @@ class Game:
             m.draw(self.screen, cx, cy, self.assets["monsters"])
 
         self._draw_evo_world(cx, cy)
-        self.player.draw(self.screen, cx, cy, self.assets["player"], self.assets["weapons"], self.assets["muzzle"])
+        # скин класса (шаг 28 C): кадры по char_class; неизвестный класс — базовые
+        skins = self.assets.get("player_classes", {})
+        self.player.draw(self.screen, cx, cy, skins.get(self.player.char_class, self.assets["player"]),
+                         self.assets["weapons"], self.assets["muzzle"])
 
         # Дрон поверх арены
         if self.player.shop_rank("combat_drone") > 0:

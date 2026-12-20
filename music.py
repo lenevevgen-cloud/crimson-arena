@@ -94,7 +94,19 @@ TENSION_DRONE = ["A1", "E2", "Ds3"]
 VICTORY_ARP = ["A3", "Cs4", "E4", "A4"]
 VICTORY_CHORD = ["A2", "A3", "Cs4", "E4", "A4"]
 
+# --- Финалы (шаг 28 E): одноразовые темы на существующих условиях завершения ---
+# victory — победа (последний уровень), death — смерть (GAME_OVER), level_clear — конец уровня (LEVEL_CLEAR).
+# Новых условий нет. Длительность 10–20 с по ТЗ; «один проход», без зацикливания.
+FINALE_DUR = {"victory": 14.0, "death": 13.0, "level_clear": 11.0}
+# Пик темы финала до мастер-громкости музыки. 0.25 (боевой слой — 0.85): эффективный RMS темы
+# (×0.55 мастер музыки) ≈ 40–48 % от RMS пистолетного выстрела (≈0.074), как у меню (~40 % от SFX).
+# Замер: s25/finale_measure_28e.py; проверка в tests/test_finale_music.py. Подбирать по RMS, не на глаз.
+FINALE_LEVEL = 0.25
+# Спад в конце темы: плавный, без обрыва на ненулевой амплитуде
+FINALE_TAIL_S = 2.5
+
 # --- Каналы микшера: музыка 0..3, боевые звуки — все остальные ---
+# Канал CH_STING (3) — финалы; старый одноразовый стинг победы заменён темой victory.
 CH_MENU, CH_COMBAT, CH_TENSION, CH_STING = 0, 1, 2, 3
 RESERVED_CHANNELS = 4
 
@@ -366,18 +378,56 @@ def _build_tension_mono() -> np.ndarray:
     return _seam_fade(buf)
 
 
-def _build_victory_mono() -> np.ndarray:
-    """Финальный аккорд победы: восходящее арпеджио -> A-мажорный пэд."""
-    dur = 3.6
-    buf = np.zeros(_sr(dur), dtype=np.float32)
-    _mix(buf, 0.0, _tom(55.0), 1.0)  # удар «в грудь»
-    for i, note in enumerate(VICTORY_ARP):  # восходящий мажорный ход
-        _mix(buf, 0.06 + i * 0.16, _bell(N[note], 1.2), 0.55)
-    _mix(buf, 0.70, _pad([N[n] for n in VICTORY_CHORD], 2.7, 0.6), 1.0)
-    _mix(buf, 1.05, _bell(N["E5"], 1.4), 0.3)
-    _mix(buf, 1.35, _bell(N["Cs5"], 1.4), 0.24)
-    _mix(buf, 1.65, _bell(N["A5"], 1.8), 0.18)
+def _fade_tail(buf: np.ndarray, secs: float) -> np.ndarray:
+    """Линейный спад последних secs секунд: тема заканчивается мягко, а не обрывом."""
+    f = min(len(buf), _sr(secs))
+    buf[-f:] *= np.linspace(1.0, 0.0, f, dtype=np.float32)
     return buf
+
+
+def _build_finale_victory_mono() -> np.ndarray:
+    """Победа, 14 с: удар и восходящий мажорный ход (старый мотив), пэды A–F–A, колокольчики, мягкий хвост."""
+    buf = np.zeros(_sr(FINALE_DUR["victory"]), dtype=np.float32)
+    _mix(buf, 0.0, _tom(55.0), 1.0)                       # удар «в грудь»
+    for i, note in enumerate(VICTORY_ARP):                # восходящий ход
+        _mix(buf, 0.06 + i * 0.16, _bell(N[note], 1.2), 0.55)
+    _mix(buf, 0.70, _pad([N[n] for n in VICTORY_CHORD], 3.2, 0.6), 1.0)   # A
+    _mix(buf, 3.90, _pad([N[n] for n in ("F3", "A3", "C4", "F4")], 3.2, 0.55), 1.0)  # F (iv)
+    _mix(buf, 7.10, _tom(73.42), 0.7)
+    _mix(buf, 7.10, _pad([N[n] for n in VICTORY_CHORD], 4.2, 0.6), 1.0)   # A, финальный
+    _mix(buf, 7.40, _bell(N["E5"], 1.6), 0.3)
+    _mix(buf, 8.10, _bell(N["Cs5"], 1.6), 0.24)
+    _mix(buf, 8.90, _bell(N["A5"], 2.0), 0.2)
+    return _fade_tail(buf, FINALE_TAIL_S)
+
+
+def _build_finale_death_mono() -> np.ndarray:
+    """Смерть, 13 с: низкий дрон, минорные пэды Am → Dm, нисходящие колокольчики, тихий спад."""
+    buf = np.zeros(_sr(FINALE_DUR["death"]), dtype=np.float32)
+    _mix(buf, 0.0, _drone([N["A1"], N["E2"]], FINALE_DUR["death"]), 0.5)
+    _mix(buf, 0.0, _pad([N[n] for n in MENU_CHORD_AM], 6.5, 0.5), 1.0)   # Am
+    _mix(buf, 6.5, _pad([N[n] for n in ("D3", "F3", "A3")], 6.5, 0.5), 1.0)  # Dm
+    for t, note, vol in ((0.5, "E4", 0.4), (2.6, "C4", 0.36), (4.6, "A3", 0.32), (7.2, "E3", 0.3)):
+        _mix(buf, t, _bell(N[note], 2.2), vol)
+    return _fade_tail(buf, FINALE_TAIL_S)
+
+
+def _build_finale_level_clear_mono() -> np.ndarray:
+    """Конец уровня, 11 с: светлый до-мажор (C → G → C), восходящие колокольчики, мягкий спад."""
+    buf = np.zeros(_sr(FINALE_DUR["level_clear"]), dtype=np.float32)
+    _mix(buf, 0.0, _pad([N[n] for n in ("C3", "G3", "C4", "E4")], 4.6, 0.5), 1.0)   # C
+    _mix(buf, 4.6, _pad([N[n] for n in ("G3", "B3", "D4", "G4")], 3.4, 0.5), 1.0)   # G
+    _mix(buf, 8.0, _pad([N[n] for n in ("C3", "G3", "C4", "E4")], 3.2, 0.5), 1.0)   # C
+    for i, note in enumerate(("C4", "E4", "G4", "C5")):
+        _mix(buf, 0.1 + i * 0.2, _bell(N[note], 1.0), 0.42)
+    return _fade_tail(buf, FINALE_TAIL_S)
+
+
+FINALE_BUILDERS = {
+    "victory": _build_finale_victory_mono,
+    "death": _build_finale_death_mono,
+    "level_clear": _build_finale_level_clear_mono,
+}
 
 
 # ----------------------------------------------------------------------
@@ -404,8 +454,10 @@ class MusicManager:
         self._cur: Dict[int, float] = {CH_MENU: 0.0, CH_COMBAT: 0.0, CH_TENSION: 0.0}
         self._target: Dict[int, float] = dict(STATE_TARGETS["menu"])
         self._channels: Dict[int, "pygame.mixer.Channel"] = {}
-        self._sting_ch: "pygame.mixer.Channel | None" = None
-        self._sting: "pygame.mixer.Sound | None" = None
+        self._fin_ch: "pygame.mixer.Channel | None" = None   # канал финалов (CH_STING)
+        self._fin_sounds: Dict[str, "pygame.mixer.Sound"] = {}
+        self._fin_cur = 0.0      # текущая громкость финала (кроссфейд)
+        self._fin_target = 0.0   # цель: 1 — финал звучит, 0 — глушим
         mixer_ok = pygame.mixer.get_init() is not None
         if not mixer_ok or not _NUMPY_OK or _sndarray is None:
             return  # без звука/numpy игра работает тихо
@@ -421,27 +473,38 @@ class MusicManager:
                 channel.set_volume(0.0)
                 channel.play(snd, loops=-1)
                 self._channels[ch] = channel
-            self._sting_ch = pygame.mixer.Channel(CH_STING)
-            self._sting_ch.set_volume(1.0)
-            self._sting = _to_sound(_build_victory_mono())
+            # Финалы синтезируются заранее, при старте (не во время перехода на экран результата)
+            self._fin_ch = pygame.mixer.Channel(CH_STING)
+            self._fin_ch.set_volume(0.0)
+            self._fin_sounds = {k: _to_sound(b(), FINALE_LEVEL) for k, b in FINALE_BUILDERS.items()}
             self.enabled = True
             self.set_state("menu")
         except pygame.error:
             self.enabled = False
 
     def set_state(self, name: str) -> None:
-        """Переключает целевые громкости слоёв (menu/combat/tension/silence)."""
+        """Переключает целевые громкости слоёв (menu/combat/tension/silence).
+        Любое обычное состояние глушит финал кроссфейдом (≈0.45 с), как и слои."""
         self.music_state = name
         targets = STATE_TARGETS.get(name, STATE_TARGETS["menu"])
         for ch in (CH_MENU, CH_COMBAT, CH_TENSION):
             self._target[ch] = targets.get(ch, 0.0)
+        self._fin_target = 0.0
+
+    def play_finale(self, kind: str) -> None:
+        """Одноразовая тема финала (victory/death/level_clear): слои глохнут кроссфейдом, тема нарастает.
+        Не в середине перехода: только запуск канала и цели громкости, без синтеза."""
+        if not self.enabled or self._fin_ch is None or kind not in self._fin_sounds:
+            return
+        self.music_state = "finale:" + kind
+        for ch in (CH_MENU, CH_COMBAT, CH_TENSION):
+            self._target[ch] = 0.0
+        self._fin_target = 1.0
+        self._fin_ch.play(self._fin_sounds[kind])
 
     def play_victory(self) -> None:
-        """Финальный аккорд: глушим слои и играем одноразовый стингер."""
-        if not self.enabled or self._sting is None or self._sting_ch is None:
-            return
-        self.set_state("silence")
-        self._sting_ch.play(self._sting)
+        """Совместимость: победа — тема victory (шаг 28 E)."""
+        self.play_finale("victory")
 
     def set_ducked(self, ducked: bool) -> None:
         """Приглушение музыки на паузе (боевые звуки не трогаем)."""
@@ -460,6 +523,9 @@ class MusicManager:
             goal = self._target[ch] * self.master * self.duck
             self._cur[ch] += (goal - self._cur[ch]) * k
             channel.set_volume(max(0.0, min(1.0, self._cur[ch])))
+        if self._fin_ch is not None:
+            self._fin_cur += (self._fin_target - self._fin_cur) * k
+            self._fin_ch.set_volume(max(0.0, min(1.0, self._fin_cur * self.master * self.duck)))
 
     def stop_all(self) -> None:
         """Останавливает все слои (выход из игры)."""
@@ -467,8 +533,8 @@ class MusicManager:
             return
         for channel in self._channels.values():
             channel.stop()
-        if self._sting_ch is not None:
-            self._sting_ch.stop()
+        if self._fin_ch is not None:
+            self._fin_ch.stop()
 
 
 def pre_init() -> None:
