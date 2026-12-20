@@ -169,7 +169,7 @@ from player import (
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, PROGRESS_VERSION, SaveManager, is_name_char, sanitize_name
 from version import VERSION
 from telemetry import GROUP_LABEL, RunTelemetry
-from sound import SoundManager
+from sound import SoundManager, DROP_TICK_LAST_S
 from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
     ACID_PUDDLE_DAMAGE,
@@ -1346,19 +1346,21 @@ class Game:
         elif roll < 0.19 * luck:
             self.pickups.append(Pickup(x=m.x - 8, y=m.y, kind="ammo"))
 
-    def _take_weapon_pickup(self, p: Pickup) -> bool:
-        """Подбор оружия (шаг 27 E). True — предмет взят или пропал; False — слоты полные, дроп остаётся на полу.
+    def _take_weapon_pickup(self, p: Pickup) -> Optional[str]:
+        """Подбор оружия (шаг 27 E). Возвращает звук события (шаг 28 D): «equip» — в пустой слот,
+        «dup» — дубликат конвертирован, «coin» — берсерк, «gone» — закрытое пропало (молча);
+        None — слоты полные, дроп остаётся на полу и звука нет.
         Закрытое в прогрессе пропадает (как раньше). Берсерк: оружие превращается в монеты — цена × 5.
         Дубликат (тот же тип в инвентаре) конвертируется в патроны и монеты даже при полных слотах."""
         assert self.player is not None
         wid = p.weapon_id
         if not self.save.weapon_open(wid):
-            return True
+            return "gone"
         if self.player.char_class == "berserker":
             value = BERSERK_WEAPON_COIN_MULT * WEAPON_DROP_PRICE.get(wid, 0)
             self.player.coins += value
             self.particles.spawn_damage_text(self.player.x, self.player.y, f"Берсерк: +{value} монет", color=(255, 210, 80))
-            return True
+            return "coin"
         name = WEAPONS[wid].name
         if wid in self.player.owned_weapons:
             ammo, coins = self.player.convert_duplicate(wid)
@@ -1368,12 +1370,12 @@ class Game:
             self.particles.spawn_damage_text(
                 self.player.x, self.player.y, f"+{ammo} снарядов, +{coins} монет", color=(255, 220, 110)
             )
-            return True
+            return "dup"
         if self.player.acquire_weapon(wid):
             self.telemetry.weapon_pickups += 1
             self.particles.spawn_damage_text(self.player.x, self.player.y, f"Оружие: {name}", color=(255, 220, 120))
-            return True
-        return False
+            return "equip"
+        return None
 
     def _floor_weapon(self, p: Pickup) -> None:
         """Оружие не взято (полные слоты): запускает таймер на полу и один раз показывает подсказку."""
@@ -1983,6 +1985,65 @@ class Game:
                     self.records_open = False
 
     # ------------------------------------------------------------------
+    def _update_pickup_items(self, dt: float) -> None:
+        """Подбор пикапов, магнит опыта/монет, таймер дропа оружия (шаг 28 D: звуки)."""
+        assert self.player is not None
+        mag_rad = self.player.upgrades.magnet_radius()
+        coin_rad = mag_rad + 60.0
+        alive_pickups: List[Pickup] = []
+        drop_tick = False  # шаг 28 D: тик таймера дропа — не больше одного за кадр
+        for p in self.pickups:
+            p.bob_phase += dt * 4.5
+            if p.ttl is not None:
+                prev_ttl = p.ttl
+                p.ttl -= dt  # оружие на полу при полных слотах: таймер «20, 19, 18…» (шаг 27 E)
+                if p.ttl <= 0.0:
+                    continue
+                # тик раз в целую секунду в последние DROP_TICK_LAST_S с (шаг 28 D)
+                if p.ttl <= DROP_TICK_LAST_S and math.ceil(prev_ttl) != math.ceil(p.ttl):
+                    drop_tick = True
+            dx = self.player.x - p.x
+            dy = self.player.y - p.y
+            d = math.hypot(dx, dy) or 1.0
+            if (p.kind.startswith("xp_") or p.kind == "coin") and d < coin_rad:
+                rad = coin_rad if p.kind == "coin" else mag_rad
+                if d < rad:
+                    pull = 360.0 * (1.0 - d / rad + 0.35)
+                    p.x += (dx / d) * pull * dt
+                    p.y += (dy / d) * pull * dt
+                    d = math.hypot(self.player.x - p.x, self.player.y - p.y)
+            if d <= self.player.radius + p.radius + 4 and p.kind.startswith("weapon:"):
+                got = self._take_weapon_pickup(p)
+                if got is None:
+                    self._floor_weapon(p)  # слоты полные: дроп остаётся на полу, звука нет (шаг 28 D)
+                    alive_pickups.append(p)
+                elif got == "equip":
+                    self.sound.play_fx("equip")  # скрип/клац, высота ±5% (шаг 28 D)
+                elif got in ("dup", "coin"):
+                    self.sound.play_fx("dup_convert" if got == "dup" else "coin")
+                # "gone": закрытое оружие пропадает молча
+            elif d <= self.player.radius + p.radius + 4:
+                if p.kind == "medkit":
+                    self.sound.play_fx("medkit")
+                    self.player.heal(30.0)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, "+30 HP", color=(120, 250, 140))
+                elif p.kind == "ammo":
+                    self.sound.play_fx("ammo")
+                    msg = self.player.add_ammo_pickup()
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, msg, color=(255, 220, 110))
+                elif p.kind == "coin":
+                    self.player.coins += p.value
+                    self.sound.play_fx("coin")  # один звук монеты (раньше играли и pickup, и coin)
+                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
+                else:
+                    self.sound.play_fx("pickup")
+                    self.player.gain_xp(p.xp_amount)
+            else:
+                alive_pickups.append(p)
+        self.pickups = alive_pickups
+        if drop_tick:
+            self.sound.play_fx("drop_tick")
+
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
@@ -2324,49 +2385,8 @@ class Game:
         if self.corpses:
             self.corpses = [c for c in self.corpses if c.update(dt)]
 
-        # Подбор пикапов и магнит опыта/монет
-        mag_rad = self.player.upgrades.magnet_radius()
-        coin_rad = mag_rad + 60.0
-        alive_pickups: List[Pickup] = []
-        for p in self.pickups:
-            p.bob_phase += dt * 4.5
-            if p.ttl is not None:
-                p.ttl -= dt  # оружие на полу при полных слотах: таймер «20, 19, 18…» (шаг 27 E)
-                if p.ttl <= 0.0:
-                    continue
-            dx = self.player.x - p.x
-            dy = self.player.y - p.y
-            d = math.hypot(dx, dy) or 1.0
-            if (p.kind.startswith("xp_") or p.kind == "coin") and d < coin_rad:
-                rad = coin_rad if p.kind == "coin" else mag_rad
-                if d < rad:
-                    pull = 360.0 * (1.0 - d / rad + 0.35)
-                    p.x += (dx / d) * pull * dt
-                    p.y += (dy / d) * pull * dt
-                    d = math.hypot(self.player.x - p.x, self.player.y - p.y)
-            if d <= self.player.radius + p.radius + 4 and p.kind.startswith("weapon:"):
-                if self._take_weapon_pickup(p):
-                    self.sound.play("pickup")
-                else:
-                    self._floor_weapon(p)  # слоты полные: дроп остаётся на полу
-                    alive_pickups.append(p)
-            elif d <= self.player.radius + p.radius + 4:
-                self.sound.play("pickup")
-                if p.kind == "medkit":
-                    self.player.heal(30.0)
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, "+30 HP", color=(120, 250, 140))
-                elif p.kind == "ammo":
-                    msg = self.player.add_ammo_pickup()
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, msg, color=(255, 220, 110))
-                elif p.kind == "coin":
-                    self.player.coins += p.value
-                    self.sound.play("coin")
-                    self.particles.spawn_damage_text(self.player.x, self.player.y, f"+{p.value} монет", color=(255, 210, 80))
-                else:
-                    self.player.gain_xp(p.xp_amount)
-            else:
-                alive_pickups.append(p)
-        self.pickups = alive_pickups
+        # Подбор пикапов и магнит опыта/монет (вынесено в _update_pickup_items, шаг 28 D)
+        self._update_pickup_items(dt)
 
         self.particles.update(dt)
 
