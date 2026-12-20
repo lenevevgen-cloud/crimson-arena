@@ -160,7 +160,9 @@ from shop import (
 import leaderboard
 import music
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
-from juice import Ambient, Hitstop, bake_floor, decal_sprite  # hitstop (п.3), пол, декали, фон (шаг 29 A, п.4–5)
+from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
+    VIGNETTE_COLOR, Ambient, Hitstop, bake_floor, decal_sprite, vignette_alpha, vignette_sprite,
+)
 import player as player_module
 from player import (
     BERSERK_KILL_HEAL,
@@ -425,6 +427,7 @@ class Game:
         self.level_idx = 0
         self.floor_surf: Optional[pygame.Surface] = None  # пререндер пола текущего уровня (шаг 29 A)
         self.ambient: Optional[Ambient] = None            # фоновые объекты биома: 20–30 штук (шаг 29 A, п.5)
+        self.vignette_t = 0.0                             # таймер пульсации красной виньетки (шаг 29 A, п.6)
         self.diff_idx = 0          # сложность текущего забега (индекс в DIFFICULTIES)
         self.run_level = 0         # уровень, с которого начат текущий забег
         self.run_diff = 0
@@ -2216,6 +2219,7 @@ class Game:
         self.hitstop.update(dt)  # таймеры замирания идут в реальном времени (шаг 29 A)
         if self.ambient is not None:
             self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
+        self.vignette_t += dt  # время пульсации виньетки при низком HP (шаг 29 A, п.6)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
         if self.synergy_banner is not None:
@@ -2743,6 +2747,14 @@ class Game:
             mx, my = mouse_pos
             pygame.draw.circle(self.screen, (255, 230, 120), (mx, my), 9, 2)
             pygame.draw.circle(self.screen, (255, 85, 85), (mx, my), 2)
+
+        # виньетка при HP < 30% — мировой слой, HUD рисуется поверх без неё (шаг 29 A, п.6)
+        if self.player is not None:
+            v_alpha = vignette_alpha(self.player.hp / max(1, self.player.max_hp), self.vignette_t)
+            if v_alpha > 0:
+                vig = vignette_sprite(SCREEN_W, SCREEN_H, VIGNETTE_COLOR)
+                vig.set_alpha(v_alpha)
+                self.screen.blit(vig, (0, 0))
 
         self.hud.draw_hud(
             self.screen,

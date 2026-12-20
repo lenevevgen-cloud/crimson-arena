@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import random
 from functools import lru_cache
-from typing import Callable, List, Tuple
+from typing import Callable, Dict, List, Tuple
 
 import pygame
 
@@ -49,6 +49,7 @@ TRACER_LEN = 14.0              # длина трассера-линии, px (с�
 VIGNETTE_HP = 0.30
 VIGNETTE_PULSE_HZ = 1.2        # частота пульсации, Гц (спокойный ритм, не мигает)
 VIGNETTE_MAX_ALPHA = 150       # максимальная прозрачность красной виньетки (0..255)
+VIGNETTE_COLOR = (200, 22, 28) # цвет краёв при низком HP: приглушённый красный, как у вспышки урона (шаг 29 A)
 
 # Фоновые объекты по биому (ТЗ 20–30 штук на уровень)
 AMBIENT_COUNT = 24
@@ -237,16 +238,25 @@ def flash_sprite(radius: int, color: Tuple[int, int, int]) -> pygame.Surface:
     return radial_blob(max(2, int(radius)), color, 255)
 
 
-@lru_cache(maxsize=4)
+_VIGNETTE_CACHE: Dict[Tuple[int, int, Tuple[int, int, int]], pygame.Surface] = {}
+
+
 def vignette_sprite(w: int, h: int, color: Tuple[int, int, int]) -> pygame.Surface:
     """Виньетка: края окрашены в color, центр прозрачен. Кэш по размеру экрана и цвету (шаг 29 A)."""
+    key = (w, h, color)
+    cached = _VIGNETTE_CACHE.get(key)
+    if cached is not None:
+        return cached
     surf = pygame.Surface((w, h), pygame.SRCALPHA)
     steps = 24
     for i in range(steps):
         k = i / steps
         inset = int(min(w, h) * 0.5 * k * 0.9)
         alpha = int(255 * (1.0 - k) ** 2.2)
-        pygame.draw.rect(surf, (*color, alpha), (inset, inset, w - 2 * inset, h - 2 * inset), max(2, int(min(w, h) * 0.5 / steps) + 2))
+        # толщина кольца = шаг смещения: кольца не перекрываются, альфа не суммируется по полю (шаг 29 A)
+        ring = max(1, int(min(w, h) * 0.5 * 0.9 / steps))
+        pygame.draw.rect(surf, (*color, alpha), (inset, inset, w - 2 * inset, h - 2 * inset), ring)
+    _VIGNETTE_CACHE[key] = surf
     return surf
 
 
