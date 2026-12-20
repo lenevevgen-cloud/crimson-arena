@@ -94,7 +94,7 @@ def test_kill_key_and_migration() -> None:
     sm.record_monster_killed("tank")
     with open(p, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["version"] == PROGRESS_VERSION == 4
+    assert data["version"] == PROGRESS_VERSION == 5
     assert data["codex_monsters"] == ["tank"] and data["codex_upgrades"] == ["crit"]
     assert data["bosses_defeated"] == [4], "существующие поля не меняются"
     print("  миграция v2 → v3: codex_monsters дефолтом, остальные поля не тронуты")

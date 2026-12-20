@@ -165,6 +165,7 @@ from player import (
 )
 from save_manager import DEFAULT_PLAYER_NAME, MAX_NAME_LEN, PROGRESS_VERSION, SaveManager, is_name_char, sanitize_name
 from version import VERSION
+from telemetry import GROUP_LABEL, RunTelemetry
 from sound import SoundManager
 from upgrades import UpgradeDef, UpgradeManager
 from weapons import (
@@ -398,6 +399,8 @@ class Game:
         self.level_rt: Optional[LevelRuntime] = None
         self.monsters: List[Monster] = []
         self.player_bullets: List[Bullet] = []
+        self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
+        self._last_hit: Tuple[str, str] = ("", "")  # (mtype атакующего или "", source) последнего удара по игроку
         self._evo_pending: List[Bullet] = []  # пули эволюций, созданные во время цикла пуль (флашатся после него)
         self._evo_weapon = ""                # оружие прошлого кадра: смена сбрасывает серию Последнего слова
         self.evo_clock = 0.0                 # игровые секунды эволюций (окна попаданий, задержки)
@@ -486,6 +489,8 @@ class Game:
         # выставляем значение модуля на время забега (столкновения с препятствиями не меняются)
         player_module.DASH_SPEED = _BASE_DASH_SPEED * self.tree_bonuses["dash_speed_mult"]
         self.shop = ShopState()
+        self.telemetry = RunTelemetry()   # телеметрия нового забега (шаг 27 A/B)
+        self._last_hit = ("", "")
         self.run_seen_upgrades = set()    # Кодекс (C): новый забег — новое «встречено»
         self.run_seen_shop = set()
         self.records_open = False
@@ -579,6 +584,8 @@ class Game:
     def _hit_monster(self, m: Monster, dmg: Damage, fx: HitFx = HitFx()) -> bool:
         """Единая точка урона по монстру (шаг 24 B). Возвращает True, если монстр погиб."""
         d = dmg.effective(m.mtype == "boss")
+        if d.owner != OWNER_MONSTER:
+            self.telemetry.add_damage(d.source, d.amount)  # телеметрия: урон по группам (шаг 27 B)
         killed = m.take_damage(d.amount, d.kx, d.ky, d.crit)
         if fx.blood > 0:
             bx, by = fx.blood_pos if fx.blood_pos is not None else (m.x, m.y)
@@ -982,11 +989,13 @@ class Game:
         self.particles.spawn_explosion(m.x, m.y, 36.0)
         self.sound.play("explosion", 0.5)
 
-    def _hit_player(self, dmg: Damage, shake: Tuple[float, float]) -> bool:
-        """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл."""
+    def _hit_player(self, dmg: Damage, shake: Tuple[float, float], attacker: str = "") -> bool:
+        """Единая точка урона по игроку (шаг 24 B). Возвращает True, если урон прошёл.
+        attacker — mtype монстра-стрелка, если известен (телеметрия смерти, шаг 27 A)."""
         if self.player is None:
             return False
         if self.player.take_damage(dmg.amount, dmg.kx, dmg.ky):
+            self._last_hit = (attacker, dmg.source)
             self.sound.play("player_hurt")
             self.particles.add_shake(shake[0], shake[1])
             return True
@@ -1022,6 +1031,7 @@ class Game:
                     Damage(BOMBER_BLAST_DAMAGE, owner=OWNER_MONSTER, source=SOURCE_EXPLOSION, kind=KIND_BLAST,
                            kx=(dx / d) * 360.0, ky=(dy / d) * 360.0),
                     shake=(12.0, 0.25),
+                    attacker="bomber",
                 )
 
     def _cast_orbital(self) -> None:
@@ -1120,6 +1130,7 @@ class Game:
                         self._hit_player(
                             Damage(dmg, owner=OWNER_MONSTER, source=SOURCE_PUDDLE, kind=KIND_ZONE),
                             shake=(4.0, 0.12),
+                            attacker="toxic" if pud.get("kind") == "toxic" else "",
                         )
             elif pud["tick"] <= 0.0:
                 pud["tick"] = float(pud["period"])
@@ -1218,6 +1229,7 @@ class Game:
             self.save.register_boss_kill(self.level_idx)  # открывает Берсерка на уровне 7 (шаг 22 D)
         # бестиарий (D): накопитель «встречен» — тип или босс уровня пишутся при первом убийстве
         self.save.record_monster_killed(bestiary.kill_key(m.mtype, self.level_rt.level_def.level_num))
+        self.telemetry.add_kill(m.mtype)  # телеметрия: убийства по типам (шаг 27 B)
         milestone = self.combo.register_kill()
         self.player.score += int(m.spec.score * (1.6 if m.elite else 1.0) * self.combo.mult)
         self.player.kills += 1
@@ -1500,6 +1512,11 @@ class Game:
     def _finish_run(self, victory: bool, reached_level: int) -> None:
         """Конец забега. Если счёт попадает в топ-10 — сначала экран ввода имени, иначе запись сразу."""
         self._save_best()
+        if not victory:
+            attacker, source = self._last_hit
+            self.telemetry.set_death(attacker, source, self.player.current_weapon, reached_level)  # шаг 27 A
+        self.save.set_last_run(self.telemetry.to_dict())  # телеметрия забега — в progress.json (шаг 27 A)
+        self.save.save()
         self.pending_record = {
             "score": self.player.score,
             "kills": self.player.kills,
@@ -1826,6 +1843,7 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
+        self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         if self.synergy_banner is not None:
             self.synergy_banner["t"] = float(self.synergy_banner["t"]) - dt
             if float(self.synergy_banner["t"]) <= 0.0:
@@ -1856,6 +1874,7 @@ class Game:
         time_scale = 0.35 if self.player.slowmo_timer > 0.0 else 1.0
 
         # Стрельба («Ярость боли» и «Фугас» применяются внутри try_shoot)
+        fired_now = False
         if pygame.mouse.get_pressed()[0]:
             new_bullets, wid, muzzle = self.player.try_shoot()
             # crit_damage_mult дерева: player.py задаёт крит x2.0 константой, докручиваем разницу
@@ -1865,9 +1884,12 @@ class Game:
                     if nb.is_crit:
                         nb.damage *= 1.0 + crit_extra
             if new_bullets:
+                fired_now = True
                 self.player_bullets.extend(new_bullets)
                 self.sound.play(f"shoot_{wid}")
                 self.particles.spawn_muzzle_flash(muzzle[0], muzzle[1], self.player.aim_angle, new_bullets[0].color)
+        # телеметрия: время ношения и стрельбы по текущему оружию (шаг 27 B, задача E п.7)
+        self.telemetry.add_time(self.player.current_weapon, dt, fired_now)
 
         self._update_camera()
 
@@ -1992,6 +2014,7 @@ class Game:
                         kx=nx * m.spec.push_force, ky=ny * m.spec.push_force,
                     ),
                     shake=(6.0, 0.16),
+                    attacker=m.mtype,
                 ):
                     if m.elite and m.affix == "ice":
                         if self.ice_slow_timer <= 0.0:
@@ -2084,6 +2107,8 @@ class Game:
                             m.apply_slow(b.slow_factor, b.slow_duration)  # криопушка
                         if b.attack is not None:
                             b.attack["ids"].add(id(m))
+                        if killed and m.mtype == "shield" and b.homing > 0.0:
+                            self.telemetry.shield_homing_kills += 1  # смерть щитоносца от наводящейся пули (шаг 27 B)
                         self._evo_on_hit(b, m, killed)
                         # «Цепная молния»: дуга на 2 ближайших монстра (вторичный удар цепей не запускает)
                         chain_rank = self.player.shop_rank("chain_lightning")
@@ -2137,6 +2162,7 @@ class Game:
                     Damage(b.damage, owner=OWNER_MONSTER, source=SOURCE_PROJECTILE,
                            kx=(b.vx / ln) * b.knockback, ky=(b.vy / ln) * b.knockback),
                     shake=(5.0, 0.14),
+                    attacker=b.src,
                 )
                 if b.acid_puddle:
                     self._spawn_toxic_puddle(b.x, b.y)

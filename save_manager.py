@@ -112,7 +112,7 @@ def sanitize_name(raw: str) -> str:
     return clean_name(raw) or DEFAULT_PLAYER_NAME
 
 
-PROGRESS_VERSION = 4          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D)
+PROGRESS_VERSION = 5          # текущая версия формата progress.json (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -133,6 +133,8 @@ def _default_data() -> Dict[str, object]:
         "codex_skills": [],
         "codex_monsters": [],   # бестиарий (D): типы монстров и боссы (boss:N), убитые хоть раз
         "codex_evolutions": [], # эволюции (шаг 26 D): uid рецептов, активированных хоть раз; миграция v3 -> v4 — пусто
+        # Телеметрия последнего забега (шаг 27 A/B): словарь telemetry.RunTelemetry.to_dict(); миграция v4 -> v5 — пусто
+        "last_run": {},
         "settings": {
             "music_volume": DEFAULT_MUSIC_VOLUME,
             "sound_volume": DEFAULT_SOUND_VOLUME,
@@ -255,6 +257,8 @@ class SaveManager:
         self.music_volume = _as_unit(settings_raw.get("music_volume"), DEFAULT_MUSIC_VOLUME)
         self.sound_volume = _as_unit(settings_raw.get("sound_volume"), DEFAULT_SOUND_VOLUME)
         self.all_weapons_open = settings_raw.get("all_weapons_open") is True
+        last_run_raw = data.get("last_run")
+        self.last_run = dict(last_run_raw) if isinstance(last_run_raw, dict) else {}
         self.bosses_defeated = set()
         bosses_raw = data.get("bosses_defeated")
         if isinstance(bosses_raw, list):
@@ -290,6 +294,7 @@ class SaveManager:
             "codex_skills": sorted(self.codex_skills),
             "codex_monsters": sorted(self.codex_monsters),
             "codex_evolutions": sorted(self.codex_evolutions),
+            "last_run": self.last_run,
             "settings": {
                 "music_volume": self.music_volume,
                 "sound_volume": self.sound_volume,
@@ -486,6 +491,10 @@ class SaveManager:
 
     def record_shop_bought(self, uid: str) -> bool:
         return self._record_codex(self.codex_shop, uid)
+
+    def set_last_run(self, data: Dict[str, object]) -> None:
+        """Телеметрия конца забега (шаг 27 A): попадает в файл при ближайшем save()."""
+        self.last_run = dict(data)
 
     def record_evolution_taken(self, uid: str) -> bool:
         """Эволюции (шаг 26 D): факт первой активации рецепта; пишется один раз, раскрывает запись в Кодексе навсегда."""
