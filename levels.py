@@ -21,6 +21,7 @@ WAVE_PAUSE_NEXT = 1.4
 WAVE_INTERVAL_MIN = 20.0   # интервал выпуска таймерных волн, с
 WAVE_INTERVAL_MAX = 35.0
 MAX_ACTIVE_WAVES = 3      # одновременно активных волн
+RES_MAX_ALIVE = 2  # шаг 30 M2: резонаторов одновременно на поле (ТЗ: максимум 2 на уровне до конца игры)
 PRESENT_SPAWN_INTERVAL = 0.5  # шаг 30 V: интервал спавна в презентационной волне (одна фигура; не ТЗ, взято как у обычных волн)
 MAX_ALIVE_MONSTERS = 40   # кап живых монстров на поле (лишние спавны ждут)
 CLEAR_RELEASE_MIN = 1.5  # поле зачищено — следующая таймерная волна через 1.5–2.0 с, не по интервалу
@@ -217,6 +218,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 6, "sprinter": 5, "spitter": 3}, 0.44),
             WaveDef({"zombie": 6, "sprinter": 6, "bomber": 3}, 0.41),
             WaveDef({"zombie": 5, "sprinter": 6, "spitter": 3, "tank": 2, "shield": 2, "burrower": 1}, 0.38),
+            WaveDef({"resonator": 1}, PRESENT_SPAWN_INTERVAL, present="resonator"),  # V(M2): соло, первое появление
             WaveDef({"sprinter": 5, "spitter": 3, "bomber": 4, "tank": 3, "toxic": 1}, 0.36, has_boss=True),
         ],
     ),
@@ -241,7 +243,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 7, "sprinter": 6, "spitter": 3, "toxic": 1}, 0.34),
             WaveDef({"zombie": 6, "sprinter": 7, "bomber": 4}, 0.32),
-            WaveDef({"zombie": 6, "sprinter": 6, "spitter": 3, "tank": 4, "shield": 2, "burrower": 2}, 0.30),
+            WaveDef({"zombie": 6, "sprinter": 6, "spitter": 3, "tank": 4, "shield": 2, "burrower": 2, "resonator": 1}, 0.30),
             WaveDef({"sprinter": 6, "spitter": 4, "bomber": 3, "tank": 3, "buffer": 1}, 0.29, has_boss=True),
         ],
     ),
@@ -267,7 +269,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 7, "sprinter": 6, "spitter": 3, "buffer": 1}, 0.31),
             WaveDef({"zombie": 6, "sprinter": 6, "bomber": 4}, 0.29),
             WaveDef({"zombie": 6, "sprinter": 7, "spitter": 3, "tank": 3, "toxic": 1, "burrower": 1}, 0.28),
-            WaveDef({"sprinter": 6, "spitter": 4, "bomber": 4, "tank": 3, "shield": 1, "burrower": 1}, 0.27),
+            WaveDef({"sprinter": 6, "spitter": 4, "bomber": 4, "tank": 3, "shield": 1, "burrower": 1, "resonator": 1}, 0.27),
             WaveDef({"zombie": 5, "sprinter": 4, "spitter": 3}, 0.26, has_boss=True),
         ],
     ),
@@ -292,7 +294,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 9, "sprinter": 8, "spitter": 3, "toxic": 2}, 0.30),
             WaveDef({"zombie": 8, "sprinter": 8, "bomber": 3, "buffer": 2}, 0.28),
-            WaveDef({"zombie": 7, "sprinter": 9, "spitter": 3, "tank": 4, "shield": 2, "burrower": 2}, 0.27),
+            WaveDef({"zombie": 7, "sprinter": 9, "spitter": 3, "tank": 4, "shield": 2, "burrower": 2, "resonator": 1}, 0.27),
             WaveDef({"zombie": 8, "sprinter": 8, "spitter": 2, "toxic": 2}, 0.26, has_boss=True),
         ],
     ),
@@ -506,7 +508,15 @@ class LevelRuntime:
             if alive_total >= MAX_ALIVE_MONSTERS:
                 break
             self.wave_spawn_timers[k] = self.level_def.waves[k].spawn_interval
-            mtype = self.wave_queues[k].pop()
+            # Резонаторов на поле не больше RES_MAX_ALIVE (шаг 30 M2): лишний пропускаем, берём другой вид из очереди
+            alive_res = sum(1 for m in monsters if m.mtype == "resonator" and not m.dead)
+            q = self.wave_queues[k]
+            idx = len(q) - 1
+            while idx >= 0 and q[idx] == "resonator" and alive_res >= RES_MAX_ALIVE:
+                idx -= 1
+            if idx < 0:
+                continue
+            mtype = q.pop(idx)
             sx, sy = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
             elite = self._roll_elite(k, monsters)
             mon = Monster(

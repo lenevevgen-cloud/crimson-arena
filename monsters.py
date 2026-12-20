@@ -120,6 +120,7 @@ MONSTER_BURST_COLORS: Dict[str, Tuple[int, int, int]] = {
     "toxic": (110, 214, 150),
     "buffer": (236, 160, 210),
     "burrower": (150, 115, 85),  # шаг 30 M1: земляной оттенок
+    "resonator": (95, 190, 215),  # шаг 30 M2: бирюзовый оттенок
 }
 
 
@@ -256,6 +257,20 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
         xp_value=32,         # не ТЗ: xp_med, как у танка по ступени
         xp_tier="xp_med",
         knockback_resist=0.6,  # не ТЗ: тяжёлый, но не как танк (0.75)
+        push_force=120.0,
+    ),
+    # Шаг 30 M2. HP, скорость и контакт — из monsters_new (ТЗ: зомби ×1.2 по HP, танк ×0.6 по скорости, зомби ×0.5 по контакту)
+    "resonator": MonsterSpec(
+        mtype="resonator",
+        name="Резонатор",
+        hp=MN.RES_HP,
+        speed=MN.RES_SPEED,
+        radius=MN.RES_RADIUS,
+        contact_damage=MN.RES_CONTACT,
+        score=24,            # не ТЗ: между зомби (20) и щитоносцем (42)
+        xp_value=14,         # не ТЗ: xp_small, как у зомби
+        xp_tier="xp_small",
+        knockback_resist=0.0,  # не ТЗ
         push_force=120.0,
     ),
 }
@@ -649,6 +664,8 @@ class Monster:
         self.buff_t = 0.0
         self.buff_speed = 1.0
         self.buff_dmg = 1.0
+        # Импульс Резонатора (шаг 30 M2): секунд ускорения осталось; множитель — RES_SPEED_MULT
+        self.res_t = 0.0
         # Раздуватель: отсчёт импульса и вспышка импульса (только для рисования)
         self.pulse_cd = random.uniform(0.5, BUFFER_PULSE_S)
         self.pulse_flash = 0.0
@@ -774,6 +791,10 @@ class Monster:
                 self.buff_speed = 1.0
                 self.buff_dmg = 1.0
             speed_mult *= self.buff_speed
+        # Импульс Резонатора (шаг 30 M2): ускорение на RES_EFFECT_S, без продления
+        if self.res_t > 0.0:
+            self.res_t = max(0.0, self.res_t - dt)
+            speed_mult *= MN.RES_SPEED_MULT
         if self.pulse_flash > 0.0:
             self.pulse_flash = max(0.0, self.pulse_flash - dt)
 
@@ -909,6 +930,10 @@ class Monster:
                     if on_bomber_explode_cb is not None:
                         on_bomber_explode_cb(self)
                     return
+
+        elif self.mtype == "resonator":
+            # Резонатор (шаг 30 M2): идёт к группе-цели (её считает update_resonators), без группы — к игроку
+            move_x, move_y = MN.resonator_move(self, dt, px, py, nx, ny, dist)
 
         elif self.mtype == "burrower":
             # Рыхлитель (шаг 30 M1): подземный цикл BURROW → WARN → LEAP → VULN (см. monsters_new)
@@ -1130,6 +1155,9 @@ class Monster:
             pygame.draw.circle(surf, (236, 160, 210), (sx, sy), max(4, grow), 2)
         if self.buff_t > 0.0 and self.mtype != "buffer":
             pygame.draw.circle(surf, (236, 160, 210), (sx, sy), int(self.radius + 5), 2)
+        # Ускоренный импульсом Резонатора — цветной ободок (шаг 30 M2)
+        if self.res_t > 0.0 and self.mtype not in ("resonator", "boss"):
+            pygame.draw.circle(surf, MN.RES_RING_RGB, (sx, sy), int(self.radius + 5), 2)
 
         # Аура 2-й фазы босса или мигание взрывателя
         if self.mtype == "boss" and self.phase == 2:
@@ -1144,9 +1172,11 @@ class Monster:
             self._draw_telegraph(surf, sx, sy)
 
         # Спрайт: кадр выбирает sprite_frame (оба формата хранилища); фолбэк — цветной круг
-        frame = None if self.mtype == "burrower" else self.sprite_frame(monster_sprites)
+        frame = None if self.mtype in ("burrower", "resonator") else self.sprite_frame(monster_sprites)
         if self.mtype == "burrower":
             MN.draw_burrower(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M1: холмик/силуэт рисует модуль
+        elif self.mtype == "resonator":
+            MN.draw_resonator(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M2: корпус, заряд и круг импульса
         elif frame is None:
             # Фолбэк: цветной круг, если спрайт не найден — игра не падает
             pygame.draw.circle(surf, (200, 70, 80), (sx, sy), int(self.radius))
@@ -1252,6 +1282,8 @@ def update_buffers(monsters: Sequence[Monster], dt: float) -> None:
         for a in monsters:
             if a is b or a.dead or a.mtype == "boss":
                 continue
+            if a.res_t > 0.0:
+                continue  # один эффект скорости на врага: уже ускорен Резонатором (шаг 30 M2)
             d = math.hypot(a.x - b.x, a.y - b.y)
             if d <= BUFFER_RADIUS:
                 near.append((d, a))

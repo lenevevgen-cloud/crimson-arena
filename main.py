@@ -151,6 +151,7 @@ from monsters import (
     separate_monsters,
     update_buffers,
 )
+from monsters_new import update_resonators  # шаг 30 M2: импульсы Резонатора
 from shop import (
     GRENADE_BELT_RADIUS,
     SHOP_POOL,
@@ -2441,6 +2442,7 @@ class Game:
             self.particles.spawn_damage_text(self.player.x, self.player.y - 30, "ФАЗА II: ЯРОСТЬ", color=(255, 120, 60))
 
         update_buffers(self.monsters, dt * time_scale)
+        update_resonators(self.monsters, dt * time_scale)  # импульсы Резонатора (шаг 30 M2)
         for m in self.monsters:
             m.update(
                 dt=dt * time_scale,
