@@ -1,0 +1,40 @@
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:228: UserWarning: 'fc-list' is missing, system fonts cannot be loaded on your platform
+  warnings.warn(
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:500: UserWarning: The system font 'arial' couldn't be found. Verify your font name input. Using the default font instead.
+  warnings.warn(
+t=5s upd=0.14 drw=1.66 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=10s upd=0.17 drw=1.81 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=15s upd=0.17 drw=1.92 mons=2 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=20s upd=0.16 drw=1.91 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=25s upd=0.17 drw=1.94 mons=9 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=30s upd=0.18 drw=1.97 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=35s upd=0.18 drw=1.97 mons=6 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=40s upd=0.18 drw=1.99 mons=4 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=45s upd=0.19 drw=1.99 mons=9 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=50s upd=0.19 drw=2.02 mons=13 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=55s upd=0.21 drw=2.09 mons=10 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=60s upd=0.21 drw=2.11 mons=7 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=65s upd=0.21 drw=2.12 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=70s upd=0.21 drw=2.14 mons=3 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=75s upd=0.20 drw=2.12 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=80s upd=0.20 drw=2.09 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=85s upd=0.19 drw=2.07 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=90s upd=0.18 drw=2.01 mons=1 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+t=95s upd=0.18 drw=1.99 mons=5 beams=0 mines=0 evo={'missile': 'doom', 'plasma': 'corona'} state=PLAYING
+HUE {'calls': 440, 'miss': 8, 'miss_frames': [5560, 5567, 5577, 5587, 5879, 5889, 5899, 5909], 'ms': 53.191295999567956} cache size 8
+SPIKES(f,total,upd,drw,mons,level,state,puddles): [(0, 6.3, 0.33, 5.97, 0, 5, 'PLAYING', 0), (700, 7.24, 0.23, 7.01, 4, 5, 'UPGRADE', 2), (854, 12.0, 0.13, 11.87, 2, 5, 'PLAYING', 4), (1443, 6.55, 0.75, 5.81, 10, 5, 'UPGRADE', 1), (1764, 7.62, 0.2, 7.42, 6, 5, 'PLAYING', 4), (2641, 6.42, 0.31, 6.11, 8, 5, 'UPGRADE', 2), (5560, 9.36, 0.29, 9.07, 1, 5, 'PLAYING', 3), (5567, 8.5, 0.11, 8.38, 1, 5, 'PLAYING', 3), (5577, 8.33, 0.13, 8.2, 2, 5, 'PLAYING', 3), (5587, 8.22, 0.13, 8.09, 2, 5, 'PLAYING', 2), (5879, 9.73, 0.27, 9.46, 10, 5, 'PLAYING', 4), (5889, 10.24, 0.49, 9.75, 9, 5, 'PLAYING', 4), (5899, 9.47, 0.25, 9.21, 10, 5, 'PLAYING', 4), (5909, 9.34, 0.23, 9.11, 10, 5, 'PLAYING', 4)]
+GC>0.5ms (кадр,поколение,мс): []
+RUN_STARTS: []
+кадров 6000; средний кадр 2.19 мс; p99 3.15 мс; max 12.00 мс
+ошибок 0; клики-сбросы 0; выборов улучшений 4
+рывков принято 67, отказано 0
+горящих участков одновременно max 6; дуги разряда (новые) 9; прыжковые участки на кадрах 1089
+эволюция потеряна 0 раз, оружие переоткрыто 0, переключено обратно 0
+ПРОГОН: забегов 1 суммарно убийств 45 урон по группам {'weapon': 5868.6, 'evolution': 261.1, 'consumable': 0.0, 'other': 516.7}
+ПРОГОН: время ношения {'missile': 51.0, 'plasma': 49.0} стрельбы {'missile': 51.0, 'plasma': 49.0}
+ИТОГИ run_time 100.0 kills 45 dmg {'weapon': 5868.6, 'evolution': 261.1, 'consumable': 0.0, 'other': 516.7}
+носил {'missile': 51.0, 'plasma': 49.0} стрелял {'missile': 51.0, 'plasma': 49.0} death {'killer': 'zombie', 'source': 'контакт', 'weapon': 'plasma', 'level': 6, 'time': 100.0, 'x': 1270.4, 'y': 29.3}
+dup 0 0 0 replace 0 pick 0
+СНИМОК: самый длинный забег 100.0 с, убийств 45
+снимок итогов: /home/user/s25/results_soak27.png
