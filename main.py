@@ -2050,7 +2050,7 @@ class Game:
         """Прямоугольник кнопки главного меню по ключу MENU_ORDER (hitbox не зависит от повреждений)."""
         return {
             "start": self.hud.menu_start_rect, "skills": self.hud.menu_skills_rect,
-            "records": self.hud.menu_records_rect, "settings": self.hud.menu_settings_rect,
+            "settings": self.hud.menu_settings_rect,
             "quit": self.hud.menu_quit_rect, "codex": self.hud.menu_codex_rect,
         }[key]
 
@@ -2080,8 +2080,6 @@ class Game:
             self.state = STATE_SKILL_TREE
         elif key == "codex":
             self.state = STATE_CODEX
-        elif key == "records":
-            self.records_open = True
         elif key == "settings":
             self._open_settings()
         elif key == "quit":
@@ -2914,9 +2912,6 @@ class Game:
             else:
                 focus = self._menu_focus if self._menu_keyboard else None
                 self.hud.draw_menu(self.screen, mouse_pos, fx=self.menu_fire, focus=focus)
-            if self.best > 0:
-                rec = self.hud.font_sm.render(f"Рекорд: {self.best}", True, (255, 215, 110))
-                self.screen.blit(rec, (SCREEN_W // 2 - rec.get_width() // 2, 542))
             self._present()
             return
 

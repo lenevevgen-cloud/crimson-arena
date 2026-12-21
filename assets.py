@@ -1426,6 +1426,58 @@ def _generate_pickups() -> Dict[str, pygame.Surface]:
     return result
 
 
+def _shade_icon(src: pygame.Surface) -> pygame.Surface:
+    """Объём иконки эволюции (шаг 30.1, п.3в, правка по ревью): светлая кромка сверху-слева, тень снизу-справа
+    внутри объекта и светлый контур по внешнему краю. Состав и размер не меняются. Читает исходный кадр, пишет копию."""
+    w, h = src.get_size()
+    out = src.copy()
+
+    def a(x: int, y: int) -> int:
+        return src.get_at((x, y)).a if 0 <= x < w and 0 <= y < h else 0
+
+    for y in range(h):
+        for x in range(w):
+            c = src.get_at((x, y))
+            if c.a == 0:
+                continue
+            open_tl = a(x - 1, y - 1) == 0 or a(x - 1, y) == 0 or a(x, y - 1) == 0
+            open_br = a(x + 1, y + 1) == 0 or a(x + 1, y) == 0 or a(x, y + 1) == 0
+            r, g, b = c.r, c.g, c.b
+            if open_tl and not open_br:
+                r, g, b = min(255, r + 40), min(255, g + 40), min(255, b + 40)  # блик сверху-слева
+            elif open_br and not open_tl:
+                r, g, b = max(0, r - 45), max(0, g - 45), max(0, b - 45)  # тень снизу-справа
+            if open_tl or open_br:  # внешний край объекта: светлая кромка
+                r, g, b = min(255, r + 70), min(255, g + 70), min(255, b + 70)
+            out.set_at((x, y), (r, g, b, c.a))
+    return out
+
+
+def _generate_evolution_icons(icons: Dict[str, pygame.Surface], weapons: Dict[str, pygame.Surface]) -> Dict[str, pygame.Surface]:
+    """Иконка каждой эволюции по рецепту «оружие + предмет» (шаг 30.1, п.3в): иконка предмета в том же
+    боксе 40×40, что у улучшений, и бейдж со спрайтом базового оружия в углу (золотое кольцо = эволюция).
+    Ключ — "evo:<uid>". Нет иконки предмета или спрайта оружия — KeyError: ошибка сборки, без фолбэка."""
+    from evolutions import EVOLUTIONS  # локально: evolutions не тянет assets, цикла нет
+
+    box, badge_d = 40, 22
+    out: Dict[str, pygame.Surface] = {}
+    for evo in EVOLUTIONS:
+        base = _shade_icon(icons[evo.item])
+        wsrc = weapons[evo.weapon]
+        surf = pygame.Surface((box, box), pygame.SRCALPHA)
+        pygame.draw.circle(surf, (20, 16, 28, 210), (box // 2, box // 2), box // 2)  # тёмная подложка-круг
+        surf.blit(base, (0, 0))
+        k = min((badge_d - 6) / max(1, wsrc.get_width()), (badge_d - 6) / max(1, wsrc.get_height()))
+        ws = pygame.transform.smoothscale(wsrc, (max(1, round(wsrc.get_width() * k)), max(1, round(wsrc.get_height() * k))))
+        badge = _make_surface((badge_d, badge_d))
+        pygame.draw.circle(badge, (20, 22, 30), (badge_d // 2, badge_d // 2), badge_d // 2)
+        pygame.draw.circle(badge, (255, 226, 110), (badge_d // 2, badge_d // 2), badge_d // 2, 2)
+        badge.blit(ws, ws.get_rect(center=(badge_d // 2, badge_d // 2)))
+        surf.blit(badge, (box - badge_d, box - badge_d))
+        out[f"evo:{evo.uid}"] = surf
+    return out
+
+
 def _generate_upgrade_icons() -> Dict[str, pygame.Surface]:
     specs = {
         "damage": ((235, 75, 75), "sword"),
@@ -1683,17 +1735,20 @@ def _build_all_assets() -> Dict[str, object]:
     theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}
     theme_tiles.update(_generate_theme_tiles(decor))
     _player_base = _generate_player_sprites()  # базовые кадры игрока: один раз, классы — перекраской
+    _weapons = _generate_weapon_sprites()
+    _icons = _generate_upgrade_icons()
+    _icons.update(_generate_evolution_icons(_icons, _weapons))  # шаг 30.1, п.3в: иконка эволюции по рецепту
     return {
         "player": _player_base,
         "player_classes": _generate_player_class_sprites(_player_base),  # шаг 28 C: скины классов
         "monsters": _generate_monster_sprites(),
-        "weapons": _generate_weapon_sprites(),
+        "weapons": _weapons,
         "muzzle": _generate_muzzle_flashes(),
         "bullets": _generate_bullet_sprites(),
         "tiles": default_tiles,
         "theme_tiles": theme_tiles,
         "pickups": _generate_pickups(),
-        "icons": _generate_upgrade_icons(),
+        "icons": _icons,
         "menu_background": _generate_menu_background(),   # 1280x720
         "shop_panel": _generate_shop_panel(),             # 256x256, тайлируется
         "shop_frame": _generate_shop_frame(),             # 96x96, 9-slice, border=SHOP_FRAME_BORDER

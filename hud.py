@@ -57,7 +57,7 @@ CODEX_HEAD_H = 30
 # сетка «Бестиария»: две колонки широких карточек (шаг 23 D)
 BEST_COLS, BEST_CARD_W, BEST_CARD_H = 2, 536, 96
 BEST_SPRITE = 60
-NEW_ICON_BOX = 84  # силуэт нового вида в карточке (шаг 30 K), квадрат, в который вписывается ×3
+BEST_ICON_BOX = 68  # единый бокс иконки вида в карточке бестиария (шаг 30.1, п.3а): contain, одинаковый для всех видов
 # карточки «Оружие и классы» (шаг 23 E): оружие — строка, класс — с описанием стартового оружия и правила
 ARSENAL_W_H, ARSENAL_C_H = 56, 84
 ARSENAL_E_H = 84   # карточка эволюции: описание эффекта в две строки (шаг 26 D)
@@ -389,7 +389,6 @@ class HUD:
         self.bestiary_focus = ""                   # карточка Бестиария, выделенная переходом из подсказки (шаг 29 D)
         self.next_level_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", 340), 54)
         self.upgrade_rects: List[pygame.Rect] = []
-        self.menu_records_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "РЕКОРДЫ", 260), 48)
         self.shop_rects: List[pygame.Rect] = []
         # Экраны дерева умений и выбора уровня
         self.menu_skills_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ДЕРЕВО УМЕНИЙ", 260), 48)
@@ -738,8 +737,7 @@ class HUD:
             surf.blit(t, (self.w // 2 - t.get_width() // 2, MENU_PANEL_Y + 13 + i * 26))
 
         self.menu_start_rect.center = (self.w // 2, 356)
-        self.menu_skills_rect.center = (self.w // 2 - 150, 428)
-        self.menu_records_rect.center = (self.w // 2 + 150, 428)
+        self.menu_skills_rect.center = (self.w // 2, 428)  # одна кнопка в ряду (шаг 30.1, п.3г)
         self.menu_settings_rect.center = (self.w // 2 - 150, 500)
         self.menu_quit_rect.center = (self.w // 2 + 150, 500)
         self.menu_codex_rect.center = (self.w // 2, 572)
@@ -748,7 +746,6 @@ class HUD:
         surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 610))
         self._draw_menu_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60), primary=True, key="start", fx=fx, focus=focus)
         self._draw_menu_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78), key="skills", fx=fx, focus=focus)
-        self._draw_menu_button(surf, self.menu_records_rect, "РЕКОРДЫ", mouse_pos, (55, 62, 78), key="records", fx=fx, focus=focus)
         self._draw_menu_button(surf, self.menu_settings_rect, "НАСТРОЙКИ", mouse_pos, (55, 62, 78), key="settings", fx=fx, focus=focus)
         self._draw_menu_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78), key="quit", fx=fx, focus=focus)
         if fx is not None:
@@ -810,17 +807,26 @@ class HUD:
         self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78))
         self._draw_button(surf, self.pause_menu_rect, "В ГЛАВНОЕ МЕНЮ", mouse, (55, 62, 78))
 
+    # Геометрия экрана настроек (шаг 30.1, п.3б): строки 40 px с шагом 50 внутри панели, подсказка — под строками,
+    # а не под ними. Панель 222..616, кнопка «Назад» 636..684 — между ними зазор.
+    def settings_panel_rect(self) -> pygame.Rect:
+        return pygame.Rect(self.w // 2 - 380, 222, 760, 394)
+
     def settings_toggle_rect(self) -> pygame.Rect:
         """Строка «Всё оружие открыто» под ползунками (ряд 2)."""
-        return pygame.Rect(self.w // 2 - 300, 452, 600, 44)
+        return pygame.Rect(self.w // 2 - 300, 438, 600, 40)
 
     def settings_shake_rect(self) -> pygame.Rect:
         """Строка «Тряска экрана» под переключателем «Всё оружие открыто» (шаг 29 A)."""
-        return pygame.Rect(self.w // 2 - 300, 508, 600, 44)
+        return pygame.Rect(self.w // 2 - 300, 488, 600, 40)
 
     def settings_display_rect(self) -> pygame.Rect:
-        """Строка «Режим экрана» под «Тряской» (ряд 4, шаг 29б): клик и Enter переключают окно / без рамки / полный."""
-        return pygame.Rect(self.w // 2 - 300, 564, 600, 44)
+        """Строка «Режим экрана» под «Тряской» (ряд 4, шаг 29б): клик и Enter переключают окно / без рамки."""
+        return pygame.Rect(self.w // 2 - 300, 538, 600, 40)
+
+    def settings_hint_rect(self) -> pygame.Rect:
+        """Подсказка управления: под последней строкой и внутри панели (шаг 30.1, п.3б)."""
+        return pygame.Rect(self.w // 2 - 380, 590, 760, 18)
 
     def settings_track_rect(self, row: int) -> pygame.Rect:
         """Шкала ползунка громкости: row 0 — «Музыка», row 1 — «Звуки»."""
@@ -855,7 +861,7 @@ class HUD:
         sub = self.font_md.render("Громкость сохраняется в прогрессе", True, (185, 195, 215))
         surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 185))
 
-        panel = pygame.Rect(self.w // 2 - 380, 232, 760, 384)  # высота +64: строка «Режим экрана» (шаг 29б) внутри рамки
+        panel = self.settings_panel_rect()
         panel_surf = pygame.Surface(panel.size, pygame.SRCALPHA)
         panel_surf.fill((10, 12, 18, 150))
         surf.blit(panel_surf, panel.topleft)
@@ -887,7 +893,8 @@ class HUD:
             True,
             (150, 165, 190),
         )
-        surf.blit(hint, (self.w // 2 - hint.get_width() // 2, panel.bottom - 30))
+        hint_rect = self.settings_hint_rect()
+        surf.blit(hint, (hint_rect.centerx - hint.get_width() // 2, hint_rect.y))
 
         toggle = self.settings_toggle_rect()
         t_active = active == 2
@@ -961,23 +968,26 @@ class HUD:
         )
 
 
-    def _paint_evolution_card(self, surf, rect: pygame.Rect, evo: EvolutionDef, hovered: bool) -> None:
-        """Карточка эволюции: золотая рамка, название, формула рецепта и что меняет."""
+    def _paint_evolution_card(self, surf, rect: pygame.Rect, evo: EvolutionDef, hovered: bool, icon=None) -> None:
+        """Карточка эволюции: золотая рамка, иконка по рецепту (шаг 30.1, п.3в — тот же бокс 40×40, что у улучшений),
+        название, формула рецепта и что меняет. Раскладка по вертикали — как у карточки улучшения."""
         bg = (66, 52, 22) if hovered else (44, 35, 16)
         border = (255, 226, 110) if hovered else (226, 186, 80)
         pygame.draw.rect(surf, bg, rect, border_radius=10)
         pygame.draw.rect(surf, border, rect, 3, border_radius=10)
         tag = self.font_xs.render("ЭВОЛЮЦИЯ", True, (255, 226, 110))
-        surf.blit(tag, (rect.centerx - tag.get_width() // 2, rect.y + 14))
+        surf.blit(tag, (rect.centerx - tag.get_width() // 2, rect.y + 6))
+        if icon is not None:
+            surf.blit(icon, (rect.centerx - 20, rect.y + 22))
         name = self.font_md.render(evo.name, True, (255, 246, 214))
-        surf.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 40))
+        surf.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 70))
         self._draw_wrapped_text(
-            surf, "Рецепт: " + evo.formula, rect.x + 16, rect.y + 84, rect.w - 32,
+            surf, "Рецепт: " + evo.formula, rect.x + 16, rect.y + 100, rect.w - 32,
             (236, 214, 150), font=self.font_xs, line_h=15, max_lines=2,
         )
-        pygame.draw.line(surf, (110, 90, 46), (rect.x + 16, rect.y + 130), (rect.right - 16, rect.y + 130))
+        pygame.draw.line(surf, (110, 90, 46), (rect.x + 16, rect.y + 138), (rect.right - 16, rect.y + 138))
         self._draw_wrapped_text(
-            surf, evo.effect, rect.x + 16, rect.y + 140, rect.w - 32, (240, 232, 210),
+            surf, evo.effect, rect.x + 16, rect.y + 146, rect.w - 32, (240, 232, 210),
             font=self.font_xs, line_h=16, max_lines=6,
         )
 
@@ -1025,7 +1035,7 @@ class HUD:
             if layer is None:
                 layer = pygame.Surface((card_w, card_h), pygame.SRCALPHA)
                 if is_evolution(upg):
-                    self._paint_evolution_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, hovered)
+                    self._paint_evolution_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, hovered, icons.get(f"evo:{upg.uid}"))
                 else:
                     self._paint_upgrade_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, cur_lvl, hovered, icons.get(upg.uid), syn_active)
                 if banished:
@@ -1985,6 +1995,16 @@ class HUD:
     # Кодекс, вкладка «Бестиарий» (шаг 23 D): спрайт, механика, уровни, статус «встречен» (убит хоть раз)
     # ------------------------------------------------------------------
     @staticmethod
+    def _icon_contain(src: pygame.Surface, box: int) -> pygame.Surface:
+        """Иконка вида (шаг 30.1, п.3а): обрезка по альфе, затем contain в квадрат box — одно правило для всех видов."""
+        r = src.get_bounding_rect()
+        if r.w > 0 and r.h > 0:
+            src = src.subsurface(r).copy()
+        w, h = src.get_size()
+        k = min(box / max(1, w), box / max(1, h))
+        return pygame.transform.smoothscale(src, (max(1, round(w * k)), max(1, round(h * k))))
+
+    @staticmethod
     def _fit_surface(src: pygame.Surface, box: int) -> pygame.Surface:
         w, h = src.get_size()
         k = min(box / max(1, w), box / max(1, h))
@@ -1992,7 +2012,7 @@ class HUD:
         return pygame.transform.smoothscale(src, size)
 
     def _bestiary_sprite(self, entry, sprites) -> pygame.Surface:
-        """Спрайт записи (масштаб в квадрат BEST_SPRITE). У боссов — оттенок профиля, как в бою."""
+        """Спрайт записи: contain в BEST_ICON_BOX (шаг 30.1, п.3а). У боссов — оттенок профиля, как в бою."""
         cache = self._bestiary_sprites
         if entry.key not in cache:
             raw = sprites.get(entry.mtype) if sprites else None
@@ -2007,7 +2027,7 @@ class HUD:
                 pygame.draw.circle(frame, (200, 70, 80), (BEST_SPRITE // 2, BEST_SPRITE // 2), BEST_SPRITE // 3)
             if entry.boss_profile is not None and entry.boss_profile.hue:
                 frame = _hue_shifted(frame, entry.boss_profile.hue)
-            cache[entry.key] = self._fit_surface(frame, BEST_SPRITE)
+            cache[entry.key] = self._icon_contain(frame, BEST_ICON_BOX)
         return cache[entry.key]
 
     def _bestiary_silhouette(self, entry, sprite: pygame.Surface) -> pygame.Surface:
@@ -2032,9 +2052,7 @@ class HUD:
             m.draw(canvas, m.x - 60, m.y - 60, {})  # монстр в центре холста
             box = canvas.get_bounding_rect()
             crop = canvas.subsurface(box).copy() if box.w > 0 and box.h > 0 else canvas
-            w, h = crop.get_size()
-            k = min(3.0, NEW_ICON_BOX / max(1, w, h))
-            cache[mtype] = pygame.transform.smoothscale(crop, (max(1, int(w * k)), max(1, int(h * k))))
+            cache[mtype] = self._icon_contain(crop, BEST_ICON_BOX)
         img = cache[mtype]
         return img if met else self._codex_silhouette(img)
 
@@ -2055,15 +2073,15 @@ class HUD:
         pygame.draw.rect(surf, status_col if met else (58, 64, 78), rect, 2, border_radius=10)
 
         tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
-        surf.blit(tag, (rect.x + NEW_ICON_BOX + 16, rect.y + 6))  # метка над текстом, не над иконкой (шаг 30 K)
+        surf.blit(tag, (rect.x + BEST_ICON_BOX + 16, rect.y + 6))  # метка над текстом, не над иконкой (шаг 30 K)
         if met:
             self._paint_appears(surf, rect, entry.levels, rect.x + 12 + tag.get_width() + 12)
 
         icon = self._new_icon(entry.mtype, met)
-        box = pygame.Rect(rect.x + 8, rect.y + 6, NEW_ICON_BOX, NEW_ICON_BOX)
+        box = pygame.Rect(rect.x + 8, rect.y + 6, BEST_ICON_BOX, BEST_ICON_BOX)
         surf.blit(icon, icon.get_rect(center=box.center))
 
-        text_x = rect.x + NEW_ICON_BOX + 16
+        text_x = rect.x + BEST_ICON_BOX + 16
         text_w = rect.right - text_x - 12
         name_col = (250, 250, 255) if met else (120, 126, 140)
         name_txt = entry.name if met else UNKNOWN_TEXT
@@ -2099,13 +2117,13 @@ class HUD:
         tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
         surf.blit(tag, (rect.x + 12, rect.y + 6))
         if met:
-            self._paint_appears(surf, rect, entry.levels, rect.x + NEW_ICON_BOX + 16 + tag.get_width() + 12)
+            self._paint_appears(surf, rect, entry.levels, rect.x + BEST_ICON_BOX + 16 + tag.get_width() + 12)
 
         img = sprite if met else self._bestiary_silhouette(entry, sprite)
-        box = pygame.Rect(rect.x + 12, rect.y + 24, BEST_SPRITE + 4, BEST_SPRITE + 4)
+        box = pygame.Rect(rect.x + 12, rect.y + 24, BEST_ICON_BOX, BEST_ICON_BOX)
         surf.blit(img, img.get_rect(center=box.center))
 
-        text_x = rect.x + BEST_SPRITE + 26
+        text_x = rect.x + BEST_ICON_BOX + 16  # та же текстовая колонка, что у карточек новых видов
         text_w = rect.right - text_x - 12
         name_col = (250, 250, 255) if met else (120, 126, 140)
         name = self.font_sm.render(self._fit_text(entry.name, self.font_sm, text_w), True, name_col)
