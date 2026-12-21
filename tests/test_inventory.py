@@ -1,6 +1,6 @@
 """
 Инвентарь оружия (шаг 27, задача E): 4 слота, автозаполнение пустого, таймер дропа на полу,
-удержание замены 0,4 с и замена цифрой, конвертация дубликата (70/30), переключение 1-4 и колесом.
+удержание замены 0,4 с и замена цифрой; шаг 30.1 п.2: замена цифрой у дропа без удержания, подсказки, конвертация дубликата (70/30), переключение 1-4 и колесом.
 Эталон боя 37/37 проверяется отдельно (tests/test_damage_regression.py).
 """
 import math
@@ -99,19 +99,59 @@ def test_full_slots_keep_drop_on_floor_with_timer() -> None:
     assert all(q is not d for q in g.pickups), "по нулю таймера дроп исчезает"
 
 
-def test_hold_is_needed_for_replacement_and_digit_without_hold_switches() -> None:
+def test_digit_away_from_drop_switches_slot() -> None:
+    """Цифра вдали от дропа — обычное переключение (шаг 27 E, сохранено)."""
+    g = _game()
+    _fill(g, ["pistol", "shotgun", "smg", "laser"])
+    g.player.current_weapon = "shotgun"
+    _drop(g, "minigun", dx=300.0)
+    g.update(DT)
+    assert g._weapon_prompt is None, "вдали от дропа подсказки нет"
+    _send_digit(g, pygame.K_3)
+    assert g.player.current_weapon == "smg", "вдали от дропа цифра переключает"
+    assert g.player.owned_weapons == ["pistol", "shotgun", "smg", "laser"]
+
+
+def test_digit_at_drop_replaces_slot_without_hold() -> None:
+    """Шаг 30.1, п.2: у дропа при полных слотах клавиша слота заменяет оружие без удержания F;
+    старое оружие падает на пол пикапом с таймером и не подбирается обратно сразу."""
     g = _game()
     _fill(g, ["pistol", "shotgun", "smg", "laser"])
     g.player.current_weapon = "shotgun"
     d = _drop(g, "minigun")
-    g.update(DT)  # отказ → таймер
-    # без удержания цифра переключает
-    g._update_replace_hold(DT, FakeKeys(None))
-    assert g._replace_pick is None
-    _send_digit(g, pygame.K_3)
-    assert g.player.current_weapon == "smg", "без удержания цифра — обычное переключение"
-    assert g.player.owned_weapons == ["pistol", "shotgun", "smg", "laser"]
-    # удержание 0,4 с → цифра заменяет
+    g.update(DT)  # отказ → дроп на полу
+    assert g._weapon_prompt is d, "рядом с дропом при полных слотах показана подсказка"
+    _send_digit(g, pygame.K_2)  # без удержания F
+    assert g.player.owned_weapons == ["pistol", "minigun", "smg", "laser"], g.player.owned_weapons
+    assert g.player.current_weapon == "minigun", "заменён активный слот — в руках новое оружие"
+    assert g.telemetry.weapon_replacements == 1
+    assert all(q is not d for q in g.pickups), "заменяющий дроп подобран"
+    fallen = [q for q in g.pickups if q.kind == "weapon:shotgun"]
+    assert len(fallen) == 1 and fallen[0].ttl is not None, "старое оружие падает на пол с таймером"
+    for _ in range(30):
+        g.update(DT)
+    assert any(q is fallen[0] for q in g.pickups), "выбитое оружие не подбирается обратно сразу"
+    assert "shotgun" not in g.player.owned_weapons
+
+
+def test_pistol_digit_at_drop_does_not_replace() -> None:
+    """Клавиша 1 у дропа: слот пистолета не меняется (подсказка [1–4] честна только так)."""
+    g = _game()
+    _fill(g, ["pistol", "shotgun", "smg", "laser"])
+    _drop(g, "minigun")
+    g.update(DT)
+    _send_digit(g, pygame.K_1)
+    assert g.player.owned_weapons == ["pistol", "shotgun", "smg", "laser"], "слот пистолета не меняется"
+    assert g.telemetry.weapon_replacements == 0
+
+
+def test_hold_replacement_still_works() -> None:
+    """Старый путь (удержание F 0,4 с + цифра) работает и после шага 30.1."""
+    g = _game()
+    _fill(g, ["pistol", "shotgun", "smg", "laser"])
+    g.player.current_weapon = "shotgun"
+    d = _drop(g, "minigun")
+    g.update(DT)
     t = 0.0
     while t < M.REPLACE_HOLD_S - 1e-9:
         g._update_replace_hold(DT, FakeKeys(M.REPLACE_KEY))
@@ -123,9 +163,25 @@ def test_hold_is_needed_for_replacement_and_digit_without_hold_switches() -> Non
     _send_digit(g, pygame.K_2)
     assert g.player.owned_weapons == ["pistol", "minigun", "smg", "laser"], g.player.owned_weapons
     assert g.telemetry.weapon_replacements == 1
-    fallen = [q for q in g.pickups if q.kind == "weapon:shotgun"]
-    assert len(fallen) == 1 and fallen[0].ttl is not None, "выбитое оружие падает на пол с таймером"
-    assert all(q is not d for q in g.pickups), "заменяющий дроп подобран"
+
+
+def test_blind_pickup_shows_slots_full_hint() -> None:
+    """Шаг 30.1, п.2: слепой подбор при полных слотах (ход по дропу без выбора) — подсказка «Слоты заняты: жми [1–4], чтобы заменить»."""
+    g = _game()
+    _fill(g, ["pistol", "shotgun", "smg", "laser"])
+    d = _drop(g, "minigun")
+    g.update(DT)
+    texts = [t.text for t in g.particles.texts]
+    assert M.SLOTS_FULL_TEXT in texts, texts
+    assert M.SLOTS_FULL_TEXT == "Слоты заняты: жми [1–4], чтобы заменить"
+    assert g.save.hint_count("replace") == 1
+    assert d.hinted
+    g.update(DT)
+    assert [t.text for t in g.particles.texts].count(M.SLOTS_FULL_TEXT) == 1, "на один дроп — одна подсказка"
+
+
+def test_prompt_text_on_screen_is_slot_prompt() -> None:
+    assert M.SLOT_PROMPT_TEXT == "Занять слот [1–4]"
 
 
 def test_replacing_active_slot_makes_new_weapon_active() -> None:

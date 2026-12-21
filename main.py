@@ -183,6 +183,7 @@ from player import (
     CHARACTER_CLASSES,
     CLASS_ORDER,
     DASH_CHARGES_MAX,
+    INVENTORY_SLOTS,
     WEAPON_DROP_PRICE,
     Player,
 )
@@ -296,8 +297,12 @@ _log = logging.getLogger("crimson_arena")  # старт: версия игры �
 WEAPON_FLOOR_TTL = 20.0     # оружие на полу при полных слотах: секунды до исчезновения (таймер «20, 19, 18…»)
 REPLACE_HOLD_S = 0.4        # удержание клавиши замены рядом с дропом, затем цифра 1-4 заменяет слот (ТЗ: 0,4 с)
 REPLACE_KEY = pygame.K_f    # клавиша удержания замены (свободна в бою; Q/E заняты, ТЗ: без Q/E)
+REPLACE_HINT_TIMES = 3      # подсказка «Слоты заняты» у дропа — при первых N отказах (шаг 27 E, сохранено)
 REPLACE_RANGE = 40.0        # px сверх радиуса подбора: на таком расстоянии от дропа работает удержание
-REPLACE_HINT_TIMES = 3      # подсказка «зажми [F] + 1-4» у дропа — при первых N отказах (ТЗ: «первые несколько раз»)
+# Замена по цифре у дропа при полных слотах (шаг 30.1, п.2): клавиша 1 — «Пистолет не заменяется» (слот не меняется)
+SLOT_PROMPT_TEXT = "Занять слот [1–4]"
+SLOTS_FULL_TEXT = "Слоты заняты: жми [1–4], чтобы заменить"
+REPLACED_DROP_OFFSET = 48.0  # выбитое оружие падает на 48 px по прицелу: вне радиуса подбора, сразу не подбирается
 STATE_PLAYING = "PLAYING"
 STATE_PAUSED = "PAUSED"
 STATE_UPGRADE = "UPGRADE"
@@ -460,6 +465,8 @@ class Game:
         self._replace_hold = 0.0                 # сколько секунд удержан F рядом с дропом (шаг 27 E)
         self._replace_pick: Optional[Pickup] = None  # дроп, который заменит слот по цифре (после удержания)
         self._replace_target: Optional[Pickup] = None  # ближайший дроп у игрока (полоска удержания рисуется у него)
+        self._weapon_prompt: Optional[Pickup] = None  # дроп рядом при полных слотах: подсказка «Занять слот» (шаг 30.1)
+        self._prompt_cache: Dict[str, pygame.Surface] = {}
         self._last_hit: Tuple[str, str] = ("", "")  # (mtype атакующего или "", source) последнего удара по игроку
         self._evo_pending: List[Bullet] = []  # пули эволюций, созданные во время цикла пуль (флашатся после него)
         self._evo_weapon = ""                # оружие прошлого кадра: смена сбрасывает серию Последнего слова
@@ -558,6 +565,7 @@ class Game:
         self._replace_hold = 0.0
         self._replace_pick = None
         self._replace_target = None
+        self._weapon_prompt = None
         self.results_run: Optional[Dict[str, object]] = None  # телеметрия последнего забега для экрана итогов
         self.run_seen_upgrades = set()    # Кодекс (C): новый забег — новое «встречено»
         self.run_seen_shop = set()
@@ -1600,14 +1608,28 @@ class Game:
             return "equip"
         return None
 
+    def _near_floor_weapon(self) -> Optional[Pickup]:
+        """Ближайший дроп оружия в зоне замены при полных слотах (шаг 30.1). None — слоты свободны или дропа нет."""
+        if self.player is None or len(self.player.owned_weapons) < INVENTORY_SLOTS:
+            return None
+        best: Optional[Pickup] = None
+        best_d = 0.0
+        for p in self.pickups:
+            if not p.kind.startswith("weapon:"):
+                continue
+            d = math.hypot(self.player.x - p.x, self.player.y - p.y)
+            if d <= self.player.radius + p.radius + REPLACE_RANGE and (best is None or d < best_d):
+                best, best_d = p, d
+        return best
+
     def _floor_weapon(self, p: Pickup) -> None:
         """Оружие не взято (полные слоты): запускает таймер на полу и один раз показывает подсказку."""
         if p.ttl is None:
             p.ttl = WEAPON_FLOOR_TTL
-        if not p.hinted and self.save.hint_count("replace") < REPLACE_HINT_TIMES:
+        if not p.hinted and self.save.hint_count("replace") < REPLACE_HINT_TIMES:  # «слепой» подбор (шаг 30.1)
             p.hinted = True
             self.save.bump_hint("replace")
-            self.particles.spawn_damage_text(p.x, p.y - 30, "зажми [F] + 1-4", color=(255, 225, 140))
+            self.particles.spawn_damage_text(p.x, p.y - 30, SLOTS_FULL_TEXT, color=(255, 225, 140))
 
     def _update_replace_hold(self, dt: float, keys) -> None:
         """Удержание F рядом с дропом на полу (шаг 27 E): после REPLACE_HOLD_S цифра 1-4 заменяет слот.
@@ -1644,9 +1666,9 @@ class Game:
         if old is None:
             return
         self.pickups = [q for q in self.pickups if q is not p]
-        self.pickups.append(
-            Pickup(x=self.player.x, y=self.player.y, kind=f"weapon:{old}", radius=16.0, ttl=WEAPON_FLOOR_TTL)
-        )
+        drop_x = self.player.x + math.cos(self.player.aim_angle) * REPLACED_DROP_OFFSET  # шаг 30.1: вне радиуса подбора
+        drop_y = self.player.y + math.sin(self.player.aim_angle) * REPLACED_DROP_OFFSET
+        self.pickups.append(Pickup(x=drop_x, y=drop_y, kind=f"weapon:{old}", radius=16.0, ttl=WEAPON_FLOOR_TTL))
         self.telemetry.weapon_replacements += 1
         self.sound.play("pickup")
         self.particles.spawn_damage_text(
@@ -2246,6 +2268,11 @@ class Game:
                         idx = ev.key - pygame.K_1
                         if self._replace_pick is not None:
                             self._replace_with_slot(idx)  # удержан F у дропа: замена слота (шаг 27 E)
+                        elif self._weapon_prompt is not None:
+                            # шаг 30.1: цифра у дропа при полных слотах — замена без удержания; слот 1 — пистолет
+                            self._replace_pick = self._weapon_prompt
+                            self._replace_with_slot(idx)
+                            self._replace_pick = None
                         else:
                             self.player.switch_weapon_slot(idx + 1)  # прямой доступ к слоту инвентаря
                     elif ev.key == pygame.K_h:
@@ -2442,6 +2469,7 @@ class Game:
         self._update_music_intensity()  # вход адаптивной музыки: враги, урон за 5 с, босс, HP (шаг 29 E)
         self.telemetry.run_time += dt  # телеметрия: время забега (шаг 27 A)
         self._update_replace_hold(dt, pygame.key.get_pressed())  # удержание замены у дропа (шаг 27 E)
+        self._weapon_prompt = self._near_floor_weapon()  # подсказка «Занять слот» при полных слотах (шаг 30.1)
         if self.monster_banner is not None:
             self.monster_banner["t"] = float(self.monster_banner["t"]) - dt
             if float(self.monster_banner["t"]) <= 0.0:
@@ -2944,6 +2972,14 @@ class Game:
             else:
                 spr = pickups_spr[p.kind]
                 self.screen.blit(spr, spr.get_rect(center=(sx, sy)))
+
+        if self._weapon_prompt is not None and self.state == STATE_PLAYING:  # «Занять слот [2–4]» над дропом (шаг 30.1)
+            wp = self._weapon_prompt
+            ptxt = self._prompt_cache.get(SLOT_PROMPT_TEXT)
+            if ptxt is None:
+                ptxt = self.hud.font_xs.render(SLOT_PROMPT_TEXT, True, (255, 225, 140))
+                self._prompt_cache[SLOT_PROMPT_TEXT] = ptxt
+            self.screen.blit(ptxt, ptxt.get_rect(center=(int(wp.x - cx), int(wp.y - cy) - 30)))
 
         for rect, kind in self.level_rt.obstacles:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
