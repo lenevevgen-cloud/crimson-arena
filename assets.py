@@ -1479,73 +1479,9 @@ def _generate_evolution_icons(icons: Dict[str, pygame.Surface], weapons: Dict[st
 
 
 def _generate_upgrade_icons() -> Dict[str, pygame.Surface]:
-    specs = {
-        "damage": ((235, 75, 75), "sword"),
-        "fire_rate": ((250, 175, 55), "bolts"),
-        "move_speed": ((75, 210, 245), "wing"),
-        "bullet_speed": ((255, 225, 90), "arrow"),
-        "magnet": ((185, 95, 250), "magnet"),
-        "xp_bonus": ((90, 235, 165), "star"),
-        "max_hp": ((225, 65, 95), "heart"),
-        "regen": ((100, 230, 115), "plus"),
-        "explosion": ((255, 125, 45), "burst"),
-        "crit": ((255, 235, 80), "crosshair"),
-        "multishot": ((95, 185, 255), "double"),
-        "dash_cd": ((130, 245, 255), "dash"),
-        "armor": ((150, 165, 190), "shield"),
-        "vampirism": ((190, 40, 75), "drop"),
-        "pierce": ((90, 220, 255), "pierce"),
-        "ammo_pack": ((120, 185, 95), "bullets"),  # uid апгрейда «Запасливость» (upgrades.py)
-        "accuracy": ((220, 220, 235), "scope"),
-        "knockback": ((235, 155, 80), "wave"),
-        "luck": ((245, 205, 70), "clover"),
-        "berserk": ((210, 50, 40), "flame"),
-    }
-    result: Dict[str, pygame.Surface] = {}
-    for uid, (col, symbol) in specs.items():
-        surf = _make_surface((40, 40))
-        _draw_outlined_rect(surf, (38, 43, 56), pygame.Rect(3, 3, 34, 34), 2, 7)
-        pygame.draw.rect(surf, col, (5, 5, 30, 30), 2, border_radius=5)
-        cx, cy = 20, 20
-        if symbol in ("sword", "pierce"):
-            pygame.draw.line(surf, col, (11, 29), (29, 11), 4)
-            pygame.draw.line(surf, (245, 245, 250), (13, 21), (19, 27), 3)
-        elif symbol in ("bolts", "dash"):
-            pygame.draw.polygon(surf, col, [(22, 8), (13, 21), (20, 21), (17, 32), (28, 18), (21, 18)])
-        elif symbol in ("heart", "drop"):
-            pygame.draw.circle(surf, col, (16, 17), 5)
-            pygame.draw.circle(surf, col, (24, 17), 5)
-            pygame.draw.polygon(surf, col, [(11, 19), (29, 19), (20, 30)])
-        elif symbol == "plus":
-            pygame.draw.rect(surf, col, (17, 10, 6, 20), border_radius=2)
-            pygame.draw.rect(surf, col, (10, 17, 20, 6), border_radius=2)
-        elif symbol == "shield":
-            pygame.draw.polygon(surf, col, [(11, 11), (29, 11), (28, 23), (20, 31), (12, 23)])
-        elif symbol == "burst":
-            for ang in range(0, 360, 45):
-                r = math.radians(ang)
-                pygame.draw.line(surf, col, (cx, cy), (int(cx + math.cos(r) * 11), int(cy + math.sin(r) * 11)), 3)
-            pygame.draw.circle(surf, (255, 235, 160), (cx, cy), 5)
-        elif symbol in ("crosshair", "scope"):
-            pygame.draw.circle(surf, col, (cx, cy), 9, 2)
-            pygame.draw.line(surf, col, (cx - 12, cy), (cx + 12, cy), 2)
-            pygame.draw.line(surf, col, (cx, cy - 12), (cx, cy + 12), 2)
-        elif symbol in ("double", "bullets"):
-            pygame.draw.rect(surf, col, (12, 11, 5, 18), border_radius=2)
-            pygame.draw.rect(surf, col, (23, 11, 5, 18), border_radius=2)
-        elif symbol == "magnet":
-            pygame.draw.arc(surf, col, (11, 11, 18, 18), math.pi, 2 * math.pi, 4)
-            pygame.draw.line(surf, col, (11, 11), (11, 20), 4)
-            pygame.draw.line(surf, col, (29, 11), (29, 20), 4)
-        else:
-            pts = []
-            for i in range(10):
-                ang = math.radians(i * 36 - 90)
-                rad = 11 if i % 2 == 0 else 5
-                pts.append((int(cx + math.cos(ang) * rad), int(cy + math.sin(ang) * rad)))
-            pygame.draw.polygon(surf, col, pts)
-        result[uid] = _save_and_return(surf, f"icon_{uid}.png")
-    return result
+    """Иконки Кодекса (шаг 30.1, п.4а/г): улучшения, узлы дерева, товары магазина — см. codex_icons.py."""
+    import codex_icons  # локально: модуль без зависимостей от assets
+    return codex_icons.build_upgrade_icons(codex_icons.CODEX_ICON_SPEC.keys())
 
 
 # ---------------------------------------------------------------------------
@@ -1738,6 +1674,11 @@ def _build_all_assets() -> Dict[str, object]:
     _weapons = _generate_weapon_sprites()
     _icons = _generate_upgrade_icons()
     _icons.update(_generate_evolution_icons(_icons, _weapons))  # шаг 30.1, п.3в: иконка эволюции по рецепту
+    import codex_icons  # шаг 30.1, п.4б/в: спрайты стволов и бейджи классов в том же словаре иконок
+    for _wid, _spr in _weapons.items():
+        _icons[f"wpn:{_wid}"] = codex_icons.make_weapon_icon(_spr)
+    for _cid in codex_icons.CLASS_BADGE_SPEC:
+        _icons[f"cls:{_cid}"] = codex_icons.make_class_badge(_cid)
     return {
         "player": _player_base,
         "player_classes": _generate_player_class_sprites(_player_base),  # шаг 28 C: скины классов

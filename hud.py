@@ -22,8 +22,6 @@ from bestiary import KIND_BOSS, KIND_MONSTER, MET, MET_LABEL, UNKNOWN_TEXT, UNME
 from ru_plural import deaths_line
 from codex import (
     ARSENAL_OPEN,
-    KIND_SKILL,
-    KIND_UPGRADE,
     STATUS_LABEL,
     STATUS_OPEN,
     STATUS_SEEN,
@@ -60,6 +58,8 @@ BEST_SPRITE = 60
 BEST_ICON_BOX = 68  # единый бокс иконки вида в карточке бестиария (шаг 30.1, п.3а): contain, одинаковый для всех видов
 # карточки «Оружие и классы» (шаг 23 E): оружие — строка, класс — с описанием стартового оружия и правила
 ARSENAL_W_H, ARSENAL_C_H = 56, 84
+# ключ иконки в словаре icons по виду записи (шаг 30.1, п.4б/в): спрайт ствола, бейдж класса, иконка эволюции
+ARSENAL_ICON_KEY = {"weapon": "wpn:", "class": "cls:", "evolution": "evo:"}
 ARSENAL_E_H = 84   # карточка эволюции: описание эффекта в две строки (шаг 26 D)
 ARSENAL_LABEL = {"open": "ОТКРЫТО", "closed": "ЗАКРЫТО"}
 SKILL_NODE_H = 56
@@ -403,7 +403,6 @@ class HUD:
         self.codex_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.codex_tab_rects: List[pygame.Rect] = []
         self.codex_scroll_max = 0                      # предел прокрутки вкладки «Улучшения» (пересчитывает draw)
-        self._codex_badges: Dict[tuple, pygame.Surface] = {}
         self._codex_silhouettes: Dict[str, pygame.Surface] = {}
         self._bestiary_sprites: Dict[str, pygame.Surface] = {}
         self._bestiary_silhouettes: Dict[str, pygame.Surface] = {}
@@ -1808,7 +1807,7 @@ class HUD:
     ) -> None:
         """Содержимое вкладки в панели. Вкладка 0 («Оружие и классы») — заголовок до коммита E."""
         if tab == 0:
-            self._draw_codex_arsenal(surf, save, panel, scroll)
+            self._draw_codex_arsenal(surf, save, panel, scroll, icons)
             return
         if tab == 2:
             self._draw_codex_bestiary(surf, save, panel, monster_sprites or {}, scroll)
@@ -1823,19 +1822,6 @@ class HUD:
     # ------------------------------------------------------------------
     # Кодекс, вкладка «Улучшения» (шаг 23 C): сетка с прокруткой, данные — codex.py
     # ------------------------------------------------------------------
-    def _codex_badge(self, letter: str, color: Tuple[int, int, int]) -> pygame.Surface:
-        """Иконка-заглушка для узлов дерева и товаров магазина (у них нет спрайтов): круг с буквой."""
-        cache = self._codex_badges
-        key = (letter, color)
-        if key not in cache:
-            s = pygame.Surface((40, 40), pygame.SRCALPHA)
-            pygame.draw.circle(s, tuple(c // 3 for c in color), (20, 20), 19)
-            pygame.draw.circle(s, color, (20, 20), 19, 2)
-            txt = self.font_md.render(letter, True, color)
-            s.blit(txt, (20 - txt.get_width() // 2, 20 - txt.get_height() // 2))
-            cache[key] = s
-        return cache[key]
-
     @staticmethod
     def _codex_silhouette(src: pygame.Surface) -> pygame.Surface:
         """Силуэт серым: яркость в оттенки серого, затемнение; альфа и форма сохраняются."""
@@ -1851,12 +1837,9 @@ class HUD:
         return text + "…"
 
     def _codex_icon(self, entry, icons: Dict[str, pygame.Surface]) -> pygame.Surface:
-        if entry.kind == KIND_UPGRADE and entry.uid in icons:
-            base = icons[entry.uid]
-        elif entry.kind == KIND_SKILL:
-            base = self._codex_badge(entry.name[:1].upper(), (235, 195, 95))
-        else:
-            base = self._codex_badge(entry.name[:1].upper(), (110, 215, 140))
+        # Улучшения, узлы дерева и товары магазина: иконка по uid из assets (шаг 30.1, п.4г).
+        # Нет иконки — KeyError (ошибка сборки ассетов), без буквы-заглушки.
+        base = icons[entry.uid]
         if entry.status == STATUS_UNKNOWN:
             cache = self._codex_silhouettes
             if entry.uid not in cache:
@@ -1908,7 +1891,11 @@ class HUD:
                 layout.append(("row", y, items[i:i + cols], paint, x0, card_w, card_h))
                 y += card_h + CODEX_GAP
             y += 8
-        self.codex_scroll_max = max(0, y - area.h)
+        # шаг 30.1, п.4е: при полной прокрутке нижний край последней карточки совпадает с краем клипа
+        content_bottom = max((item[1] + item[6] for item in layout if item[0] == "row"), default=0)
+        self.codex_scroll_max = max(0, content_bottom - area.h)
+        self.codex_area = area  # область клипа (экранные координаты) — для теста п.4е
+        self.codex_last_bottom = area.y + content_bottom - max(0, min(scroll, self.codex_scroll_max))  # нижний край последней карточки на экране
         off = max(0, min(scroll, self.codex_scroll_max))
 
         clip_prev = surf.get_clip()
@@ -1945,29 +1932,35 @@ class HUD:
     # ------------------------------------------------------------------
     # Кодекс, вкладка «Оружие и классы» (шаг 23 E): переключатель «Всё оружие открыто», статусы, условия
     # ------------------------------------------------------------------
-    def _paint_arsenal_card(self, surf, rect: pygame.Rect, entry) -> None:
+    def _paint_arsenal_card(self, surf, rect: pygame.Rect, entry, icon=None) -> None:
+        """Карточка оружия/класса/эволюции (шаг 30.1, п.4б/в): иконка 40×40 слева (спрайт ствола, бейдж класса,
+        иконка эволюции). Текст сдвигается вправо, когда иконка есть."""
         is_open = entry.status == ARSENAL_OPEN
         col = (120, 225, 150) if is_open else (105, 112, 128)
         pygame.draw.rect(surf, (28, 33, 46) if is_open else (20, 22, 29), rect, border_radius=10)
         pygame.draw.rect(surf, col if is_open else (58, 64, 78), rect, 2, border_radius=10)
+        tx = rect.x + 14
+        if icon is not None:
+            surf.blit(icon, (rect.x + 10, rect.y + (rect.h - icon.get_height()) // 2))
+            tx = rect.x + 10 + icon.get_width() + 8
 
         tag = self.font_xs.render(ARSENAL_LABEL[entry.status], True, col)
         surf.blit(tag, (rect.right - 12 - tag.get_width(), rect.y + 10))
-        text_w = rect.w - 28 - tag.get_width() - 12
+        text_w = rect.right - tx - 14 - tag.get_width() - 12
         name_col = (250, 250, 255) if is_open else (150, 156, 170)
         name = self.font_sm.render(self._fit_text(entry.name, self.font_sm, text_w), True, name_col)
-        surf.blit(name, (rect.x + 14, rect.y + 8))
+        surf.blit(name, (tx, rect.y + 8))
         self._draw_wrapped_text(
-            surf, entry.condition, rect.x + 14, rect.y + 30, rect.w - 28,
+            surf, entry.condition, tx, rect.y + 30, rect.right - 14 - tx,
             (130, 230, 255) if is_open else (150, 156, 170), font=self.font_xs, line_h=14, max_lines=1,
         )
         if entry.detail:
             self._draw_wrapped_text(
-                surf, entry.detail, rect.x + 14, rect.y + 48, rect.w - 28,
+                surf, entry.detail, tx, rect.y + 48, rect.right - 14 - tx,
                 (200, 210, 225) if is_open else (120, 126, 140), font=self.font_xs, line_h=14, max_lines=2,
             )
 
-    def _draw_codex_arsenal(self, surf, save, panel, scroll) -> None:
+    def _draw_codex_arsenal(self, surf, save, panel, scroll, icons=None) -> None:
         mouse = pygame.mouse.get_pos()
         wes = codex.weapon_entries(save)
         ces = codex.class_entries(save)
@@ -1980,7 +1973,8 @@ class HUD:
         surf.blit(hint, (self.codex_toggle_rect.right + 14, self.codex_toggle_rect.centery - hint.get_height() // 2))
 
         evs = codex.evolution_arsenal_entries(save)
-        paint = lambda s, r, e: self._paint_arsenal_card(s, r, e)
+        icons = icons or {}
+        paint = lambda s, r, e: self._paint_arsenal_card(s, r, e, icons.get(ARSENAL_ICON_KEY.get(e.kind, "") + e.uid))
         sections = [
             (f"Оружие: открыто {codex.count_arsenal_open(wes)} из {len(wes)}",
              wes, paint, 2, BEST_CARD_W, ARSENAL_W_H),
