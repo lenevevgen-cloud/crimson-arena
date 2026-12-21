@@ -1334,3 +1334,238 @@ GENERATORS: dict[str, Callable[..., dict[str, list[pygame.Surface]]]] = {
 }
 
 
+
+
+# ---------------------------------------------------------------------------
+# Шаг 30.3, пилот направлений: виды «вниз» (down, фронт) и «вверх» (up, тыл).
+# Игра берёт кадры по направлению и анимационному циклу, поэтому здесь только цикл walk (4 кадра).
+# Вид right — существующий walk из генератора; left — зеркало right. Существующие функции не меняются.
+# ---------------------------------------------------------------------------
+
+def _lobber_view(image: pygame.Surface, frame: int, rng: random.Random, view: str) -> None:
+    ink, hide, gold, pale, steel = (60, 41, 60), (142, 98, 79), (208, 163, 107), (240, 216, 165), (169, 190, 195)
+    walk = (0, 2, 0, -2)[frame % 4]
+    if view == "down":
+        # фронт: шлем и визор по центру, две глазные точки, ствол смотрит на зрителя
+        _poly(image, [(12, 20), (18, 12), (34, 12), (40, 20), (38, 34), (26, 38), (14, 34)], hide, pale)
+        _poly(image, [(19, 22), (26, 20), (33, 22), (31, 33), (26, 35), (21, 33)], ink, gold)
+        _rect(image, (17, 7, 18, 9), hide, pale)
+        _rect(image, (19, 9, 14, 5), ink, gold)
+        _circle(image, (22, 11), 1, pale)
+        _circle(image, (30, 11), 1, pale)
+        _circle(image, (22, 19), 1, pale)
+        _circle(image, (30, 19), 1, pale)
+        _poly(image, [(23, 22), (29, 22), (29, 30), (23, 30)], steel, pale)
+        _circle(image, (26, 31), 2, gold)
+        _circle(image, (14, 27), 2, pale)
+        _circle(image, (38, 27), 2, pale)
+        _rect(image, (13, 26, 3, 6), gold, pale)
+        _rect(image, (36, 26, 3, 6), gold, pale)
+    else:
+        # тыл: большой ранец, ряд патронных колпачков, ствол смотрит назад-вверх, лица нет
+        _poly(image, [(12, 20), (18, 12), (34, 12), (40, 20), (38, 34), (26, 38), (14, 34)], hide, pale)
+        _rect(image, (15, 13, 22, 18), hide, pale)
+        _line(image, [(15, 22), (37, 22)], gold, 2)
+        _line(image, [(15, 27), (37, 27)], gold, 1)
+        for x in (18, 24, 30):
+            _rect(image, (x, 9, 4, 6), gold, pale)
+            _rect(image, (x + 1, 8, 2, 2), pale)
+        _rect(image, (17, 9, 18, 7), hide, pale)
+        _line(image, [(26, 14), (26, 6)], steel, 3)
+        _circle(image, (26, 5), 2, gold)
+        _rect(image, (11, 22, 4, 8), gold, pale)
+        _rect(image, (37, 22, 4, 8), gold, pale)
+    _rect(image, (16, 36, 9, 8 + walk), hide, pale)
+    _rect(image, (30, 36, 9, 8 - walk), hide, pale)
+    _rect(image, (13, 43 + walk, 14, 4), ink, steel)
+    _rect(image, (29, 43 - walk, 14, 4), ink, steel)
+    _grain(image, rng, pale, 4, (10, 8, 48, 44))
+
+
+def generate_lobber_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
+    """Walk-циклы lobber по направлениям: right (канон), left (зеркало), down и up (пилот)."""
+    base = generate_lobber(seed)["walk"]
+    out: dict[str, list[pygame.Surface]] = {"right": base, "left": [pygame.transform.flip(f, True, False) for f in base]}
+    for view, offset in (("down", 7), ("up", 11)):
+        rng = random.Random(seed * 1000 + offset)
+        out[view] = _frames(52, 4, lambda s, i, r, v=view: _lobber_view(s, i, r, v), rng)
+    return out
+
+
+def _striker_view(image: pygame.Surface, frame: int, rng: random.Random, view: str) -> None:
+    ink, hide, coral, gold, pale = (53, 38, 61), (129, 75, 87), (192, 110, 101), (224, 183, 125), (241, 221, 192)
+    walk = (0, 3, 0, -3)[frame % 4]
+    _ell(image, (24, 108, 80, 12), (53, 38, 61, 145))
+    if view == "down":
+        # фронт: корона и лицо, кулаки на уровне пояса, живот в центре
+        _poly(image, [(40, 40), (52, 30), (76, 30), (88, 40), (90, 80), (78, 98), (50, 98), (38, 80)], hide, pale)
+        _poly(image, [(48, 42), (64, 38), (80, 42), (82, 70), (72, 90), (56, 90), (46, 70)], ink, coral)
+        _poly(image, [(50, 34), (64, 26), (78, 34), (76, 46), (52, 46)], coral, pale)
+        for j, x in enumerate((52, 60, 68, 76)):
+            _poly(image, [(x, 28), (x + 4, 12 + (j % 2) * 4), (x + 8, 28)], gold if j % 2 else hide, pale)
+        _rect(image, (54, 39, 5, 3), pale)
+        _rect(image, (69, 39, 5, 3), pale)
+        _line(image, [(56, 45), (72, 45)], ink, 3)
+        _poly(image, [(38, 44), (24, 48), (18, 64), (26, 80), (40, 74)], hide, pale)
+        _poly(image, [(90, 44), (104, 48), (110, 64), (102, 80), (88, 74)], hide, pale)
+        _circle(image, (24, 84), 6, coral)
+        _circle(image, (104, 84), 6, coral)
+        for x in (56, 64, 72):
+            _circle(image, (x, 60 + (x % 2) * 4), 2, gold)
+    else:
+        # тыл: пластина со шипами по спине, корона сзади без лица, руки опущены
+        _poly(image, [(40, 38), (56, 30), (72, 30), (88, 38), (92, 82), (78, 100), (50, 100), (36, 82)], hide, pale)
+        for y in (44, 56, 68, 80):
+            _poly(image, [(58, y), (64, y - 6), (70, y)], gold, pale)
+        _poly(image, [(50, 34), (64, 18), (78, 34)], coral, pale)
+        _rect(image, (52, 34, 24, 12), coral, pale)
+        _line(image, [(52, 40), (76, 40)], ink, 3)
+        _poly(image, [(38, 46), (26, 52), (20, 68), (28, 82), (40, 76)], hide, pale)
+        _poly(image, [(90, 46), (102, 52), (108, 68), (100, 82), (88, 76)], hide, pale)
+        _circle(image, (24, 86), 6, coral)
+        _circle(image, (104, 86), 6, coral)
+        _circle(image, (64, 66), 8, gold)
+        _circle(image, (64, 66), 4, coral)
+    _poly(image, [(52, 84), (64, 86), (60, 104 + walk), (48, 110 + walk), (44, 98)], hide, pale)
+    _poly(image, [(76, 84), (88, 86), (82, 104 - walk), (72, 110 - walk), (68, 98)], hide, pale)
+    _poly(image, [(46, 104 + walk), (60, 104 + walk), (62, 114 + walk), (44, 118 + walk)], ink, gold)
+    _poly(image, [(70, 104 - walk), (84, 104 - walk), (86, 114 - walk), (68, 118 - walk)], ink, gold)
+    _poly(image, [(48, 80), (80, 80), (84, 88), (44, 88)], gold, pale)
+    _grain(image, rng, pale, 10, (30, 18, 112, 114))
+
+
+def generate_boss_striker_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
+    """Walk-циклы boss_striker по направлениям: right (канон), left (зеркало), down и up (пилот)."""
+    base = generate_boss_striker(seed)["walk_right"]
+    out: dict[str, list[pygame.Surface]] = {"right": base, "left": [pygame.transform.flip(f, True, False) for f in base]}
+    for view, offset in (("down", 7), ("up", 11)):
+        rng = random.Random(seed * 1000 + offset)
+        out[view] = _frames(128, 4, lambda s, i, r, v=view: _striker_view(s, i, r, v), rng)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Шаг 30.3, вторая пара пилота: shieldbearer (ходячая + щит) и boss_final (босс).
+# Щит: три состояния по доле HP (intact / cracked / broken) для видов down и up — оверлей поверх тела.
+# ---------------------------------------------------------------------------
+
+def _shield_overlay_view(image: pygame.Surface, mode: int, view: str) -> None:
+    """Оверлей щита для вида down (щит спереди) и up (щит на спине). mode: 0 intact, 1 cracked, 2 broken."""
+    ink, steel, pale, gold, coral = (51, 38, 62), (117, 98, 134), (182, 197, 209), (216, 184, 122), (228, 140, 120)
+    if view == "down":
+        if mode == 2:
+            _poly(image, [(12, 12), (24, 10), (26, 24), (16, 26)], steel, pale)
+            _poly(image, [(30, 14), (40, 14), (38, 26), (30, 24)], steel, pale)
+            _poly(image, [(20, 34), (30, 32), (27, 44), (21, 42)], steel, pale)
+            return
+        _poly(image, [(14, 10), (38, 10), (40, 28), (33, 42), (26, 46), (19, 42), (12, 28)], steel, pale)
+        _poly(image, [(17, 13), (35, 13), (37, 27), (31, 39), (26, 42), (21, 39), (15, 27)], ink, gold)
+        _poly(image, [(19, 16), (33, 16), (34, 25), (26, 33), (18, 25)], steel, pale)
+        _line(image, [(26, 14), (26, 42)], pale)
+        _circle(image, (19, 13), 1, gold)
+        _circle(image, (33, 13), 1, gold)
+        if mode == 1:
+            _line(image, [(24, 16), (28, 24), (23, 31), (29, 38)], coral, 2)
+            _line(image, [(28, 24), (34, 22)], coral)
+    else:
+        if mode == 2:
+            _poly(image, [(14, 14), (26, 12), (25, 26), (15, 28)], steel, pale)
+            _poly(image, [(30, 16), (40, 14), (38, 28), (29, 26)], steel, pale)
+            return
+        _poly(image, [(13, 10), (39, 10), (41, 30), (34, 44), (26, 47), (18, 44), (11, 30)], steel, pale)
+        _poly(image, [(16, 13), (36, 13), (38, 29), (32, 41), (26, 44), (20, 41), (14, 29)], ink, gold)
+        _line(image, [(26, 13), (26, 44)], gold, 2)
+        _line(image, [(18, 22), (34, 22)], pale)
+        _line(image, [(18, 33), (34, 33)], gold)
+        if mode == 1:
+            _line(image, [(22, 16), (26, 26), (21, 34), (27, 41)], coral, 2)
+
+
+def _shieldbearer_view(image: pygame.Surface, frame: int, rng: random.Random, view: str) -> None:
+    ink, steel, pale, gold, coral = (51, 38, 62), (117, 98, 134), (182, 197, 209), (216, 184, 122), (228, 140, 120)
+    walk = (0, 1, 0, -1)[frame % 4]
+    if view == "down":
+        _poly(image, [(19, 11), (33, 11), (35, 22), (26, 27), (17, 22)], steel, pale)
+        _line(image, [(21, 20), (31, 20)], gold, 2)
+        _circle(image, (23, 18), 1, coral)
+        _circle(image, (29, 18), 1, coral)
+        _poly(image, [(18, 27), (34, 27), (36, 40), (16, 40)], ink, steel)
+        _poly(image, [(14, 28), (8, 36), (10, 44), (16, 42)], steel, pale)
+        _poly(image, [(38, 28), (44, 36), (42, 44), (36, 42)], steel, pale)
+        _circle(image, (11, 44), 2, coral)
+        _circle(image, (41, 44), 2, coral)
+    else:
+        _poly(image, [(19, 11), (33, 11), (35, 22), (26, 25), (17, 22)], steel, pale)
+        _line(image, [(20, 15), (32, 15)], gold, 2)
+        _poly(image, [(18, 27), (34, 27), (36, 40), (16, 40)], ink, steel)
+        _line(image, [(26, 27), (26, 40)], steel)
+        _poly(image, [(14, 28), (8, 36), (10, 44), (16, 42)], steel, pale)
+        _poly(image, [(38, 28), (44, 36), (42, 44), (36, 42)], steel, pale)
+        _circle(image, (11, 44), 2, gold)
+        _circle(image, (41, 44), 2, gold)
+    _rect(image, (18, 39, 6, 8 + walk), steel, pale)
+    _rect(image, (28, 39, 6, 8 - walk), steel, pale)
+    _rect(image, (16, 44 + walk, 10, 3), ink, pale)
+    _rect(image, (26, 44 - walk, 10, 3), ink, pale)
+    _grain(image, rng, pale, 4, (14, 13, 40, 45))
+
+
+def generate_shieldbearer_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
+    """Виды shieldbearer: right (канон), left (зеркало), down/up — тело walk + оверлей щита по 3 состояниям."""
+    base = generate_shieldbearer(seed)["walk"]
+    out: dict[str, list[pygame.Surface]] = {"right": base, "left": [pygame.transform.flip(f, True, False) for f in base]}
+    for view, offset in (("down", 7), ("up", 11)):
+        rng = random.Random(seed * 1000 + offset)
+        out[view] = _frames(52, 4, lambda s, i, r, v=view: _shieldbearer_view(s, i, r, v), rng)
+        out[f"shield_overlay_{view}"] = [_surface(52) for _ in range(3)]
+        for mode, img in enumerate(out[f"shield_overlay_{view}"]):
+            _shield_overlay_view(img, mode, view)
+    return out
+
+
+def _final_view(image: pygame.Surface, frame: int, rng: random.Random, view: str) -> None:
+    ink, violet, rose, gold, mint = (41, 37, 61), (99, 80, 127), (177, 107, 140), (226, 180, 116), (185, 228, 215)
+    walk = (0, 2, 0, -2)[frame % 4]
+    halo = 43
+    _ell(image, (30, 107, 67, 12), (41, 37, 61, 145))
+    for start, end in ((0.2, 1.45), (1.9, 3.2), (3.75, 4.65), (5.05, 6.05)):
+        _arc(image, (64 - halo, 15, halo * 2, halo * 2), start, end, violet, 2)
+    for j, angle in enumerate((-2.7, -2.0, -1.3, -0.3, 0.55, 1.2, 2.1, 2.8)):
+        x = 64 + math.cos(angle) * halo
+        y = 48 + math.sin(angle) * (halo * 0.65)
+        _poly(image, [(x, y - 7), (x + 7, y - 2), (x + 4, y + 6), (x - 5, y + 4)], rose if j % 2 else violet, mint)
+        _circle(image, (x, y), 2, gold if j % 2 else mint)
+    if view == "down":
+        _poly(image, [(53, 38), (63, 32), (75, 38), (76, 53), (65, 62), (51, 54)], ink, violet)
+        _poly(image, [(55, 39), (63, 34), (71, 39), (67, 47), (54, 47)], violet, mint)
+        _circle(image, (58, 43), 2, mint)
+        _circle(image, (72, 42), 2, gold)
+        _line(image, [(59, 52), (69, 52)], rose, 2)
+        _poly(image, [(40, 50), (88, 50), (96, 62), (32, 62)], rose, mint)
+        _circle(image, (64, 76), 12, violet, gold)
+        _circle(image, (64, 76), 4, mint)
+        _poly(image, [(40, 52), (28, 62), (26, 80), (36, 84), (44, 68)], violet, mint)
+        _poly(image, [(88, 52), (100, 62), (102, 80), (92, 84), (84, 68)], violet, mint)
+    else:
+        _poly(image, [(44, 50), (64, 46), (84, 50), (90, 88), (64, 96), (38, 88)], violet, mint)
+        _line(image, [(64, 50), (64, 92)], gold, 2)
+        _poly(image, [(53, 38), (63, 32), (75, 38), (76, 53), (65, 62), (51, 54)], ink, violet)
+        for y in (56, 66, 76, 86):
+            _circle(image, (64, y), 3, gold if (y // 10) % 2 else mint)
+        _poly(image, [(40, 52), (28, 62), (26, 80), (36, 84), (44, 68)], violet, mint)
+        _poly(image, [(88, 52), (100, 62), (102, 80), (92, 84), (84, 68)], violet, mint)
+    _poly(image, [(50, 88), (61, 91), (58, 108 + walk), (43, 115 + walk), (37, 108)], violet, mint)
+    _poly(image, [(68, 91), (80, 87), (90, 103 - walk), (85, 115 - walk), (70, 108)], violet, mint)
+    _poly(image, [(38, 106 + walk), (59, 105 + walk), (61, 115 + walk), (34, 120 + walk)], ink, gold)
+    _poly(image, [(81, 105 - walk), (96, 104 - walk), (102, 115 - walk), (81, 121 - walk)], ink, gold)
+    _grain(image, rng, mint, 16, (27, 18, 103, 112))
+
+
+def generate_boss_final_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
+    """Виды boss_final: right (канон), left (зеркало), down/up — walk-цикл. Hue применяется поверх, как раньше."""
+    base = generate_boss_final(seed)["walk_right"]
+    out: dict[str, list[pygame.Surface]] = {"right": base, "left": [pygame.transform.flip(f, True, False) for f in base]}
+    for view, offset in (("down", 7), ("up", 11)):
+        rng = random.Random(seed * 1000 + offset)
+        out[view] = _frames(128, 4, lambda s, i, r, v=view: _final_view(s, i, r, v), rng)
+    return out
