@@ -24,6 +24,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import pygame
 import display as screen_modes  # режимы экрана (шаг 29б)
 from juice import GUILLO_FLASH_S  # вспышка импульса Гильотины (шаг 29б)
+import juice as juice_fx  # VISUAL_JUICE читается в момент попадания: харнесс выключает его на ходу (шаг 30.1)
 
 import skilltree
 from appdir import data_path
@@ -171,7 +172,7 @@ from ru_plural import ammo_word, coins_word  # склонения подбора
 import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
-    VIGNETTE_COLOR, Ambient, Hitstop, Vignette, bake_floor, blit_flash_band, death_contour_sprite, decal_sprite,
+    HITSTOP_COOLDOWN_S, HITSTOP_S, VIGNETTE_COLOR, Ambient, Vignette, bake_floor, blit_flash_band, death_contour_sprite, decal_sprite,
     vignette_flash_band, vignette_sprite,
 )
 import player as player_module
@@ -413,7 +414,6 @@ class Game:
         self._fade_t = 0.0           # короткий фейд перехода, с
         self.music = music.MusicManager()
         self.particles = ParticleSystem()
-        self.hitstop = Hitstop()  # замирание мира на 25/50/90 мс при попадании (шаг 29 A)
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.particles.trauma.enabled = self.save.screen_shake  # настройка «Тряска экрана» (шаг 29 A)
         self.hud.alt_theme = self.save.alt_theme  # альтернативная тема (шаг 27 F)
@@ -1154,12 +1154,22 @@ class Game:
         self.particles.spawn_explosion(m.x, m.y, 36.0)
         self.sound.play("explosion", 0.5)
 
+    def _hit_freeze_target(self, m: Monster, kind: str) -> None:
+        """Замирание цели попадания: 25/50/90 мс, кулдаун 120 мс у самой цели (шаг 30.1, P0).
+
+        Раньше хит-стоп останавливал весь мир, и все монстры вокруг стояли, пока босса бьют.
+        Теперь пауза у монстра, в которого попали; остальные идут дальше. Урон не меняется."""
+        if not juice_fx.VISUAL_JUICE or m.hit_cool > 0.0:
+            return
+        m.hit_freeze = max(m.hit_freeze, HITSTOP_S.get(kind, HITSTOP_S["normal"]))
+        m.hit_cool = HITSTOP_COOLDOWN_S
+
     def _juice_on_hit(self, m: Monster, b, kx: float, ky: float) -> None:
         """Сок попадания (шаг 29 A): направленные искры от места удара (назад, к стрелку);
         если щит принял удар спереди — отдельная дуга и звон. Ничего не влияет на урон."""
         back = math.atan2(-b.vy, -b.vx)  # искры летят назад, против направления пули
         kind = "boss" if m.mtype == "boss" else ("elite" if m.elite else "normal")
-        self.hitstop.request(kind)  # 25 мс обычное, 50 мс элитка, 90 мс босс; не чаще раза в 120 мс
+        self._hit_freeze_target(m, kind)  # замирает только цель попадания (шаг 30.1, P0)
         color = (255, 90, 70) if b.is_crit else (255, 236, 170)
         self.particles.sparks.emit(b.x, b.y, back, color)
         if m.mtype == "shield":
@@ -2425,7 +2435,6 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
-        self.hitstop.update(dt)  # таймеры замирания идут в реальном времени (шаг 29 A)
         if self.ambient is not None:
             self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
         self.vignette_t += dt  # время пульсации виньетки при низком HP (шаг 29 A, п.6)
@@ -2465,7 +2474,6 @@ class Game:
         self.player.ensure_weapon_ready()
 
         time_scale = 0.35 if self.player.slowmo_timer > 0.0 else 1.0
-        time_scale *= self.hitstop.world_scale()  # попадание: мир замирает на 25/50/90 мс; игрок не замирает
 
         # Стрельба («Ярость боли» и «Фугас» применяются внутри try_shoot)
         fired_now = False
@@ -2544,8 +2552,9 @@ class Game:
         update_resonators(self.monsters, dt * time_scale)  # импульсы Резонатора (шаг 30 M2)
         update_collectors(self.monsters, self.pickups, dt * time_scale)  # канал и кража Сборщика (шаг 30 M4)
         for m in self.monsters:
+            m.tick_hit(dt)  # таймер замирания цели идёт в реальном времени (шаг 30.1)
             m.update(
-                dt=dt * time_scale,
+                dt=0.0 if m.hit_freeze > 0.0 else dt * time_scale,  # замирает только цель попадания, не мир
                 px=self.player.x,
                 py=self.player.y,
                 player_dashing=self.player.dash_timer > 0.0,  # рывок: дальние не стреляют (шаг 30, решение)
