@@ -47,7 +47,7 @@ class Particle:
     life: float
     max_life: float
     drag: float = 4.5
-    kind: str = "circle"  # circle | ring | spark
+    kind: str = "circle"  # circle | ring | spark | dash (след рывка: рисуется до игрока, п.7)
 
 
 @dataclass
@@ -71,6 +71,22 @@ class FloatingText:
     outlined: bool = False  # тёмная обводка для читаемости над полом
 
 
+# Шаг 30.1, п.7: след рывка — 3–4 затухающих силуэта кадра спрайта игрока (~0,2 с).
+# Силуэт — ссылка на готовый кадр (без копии); альфа ставится на время blit и сбрасывается.
+DASH_GHOST_GAP_S = 0.05     # интервал между силуэтами: за рывок 0,16 с выходит 3–4 штуки
+DASH_GHOST_LIFE_S = 0.20    # жизнь силуэта
+DASH_GHOST_MAX = 4          # одновременно живых силуэтов не больше четырёх
+DASH_GHOST_ALPHA = 120      # альфа свежего силуэта (затухает линейно до 0)
+
+
+@dataclass
+class DashGhost:
+    x: float
+    y: float
+    frame: pygame.Surface  # готовый кадр спрайта (класс и направление уже учтены)
+    life: float
+
+
 class ParticleSystem:
     """Управляет всеми визуальными эффектами и тряской камеры."""
 
@@ -86,10 +102,14 @@ class ParticleSystem:
         self.arcs = ArcPool()      # дуги заблокированного щитом удара (шаг 29 A)
         self._font = make_font("sm")       # единая система шрифтов (typography.py, шаг 29б)
         self._font_big = make_font("md")
+        self.dash_ghosts: List[DashGhost] = []  # силуэты следа рывка (п.7)
+        self._ghost_gap = 0.0
 
     def clear(self) -> None:
         """Очищает эффекты при смене уровня или рестарте."""
         self.particles.clear()
+        self.dash_ghosts.clear()
+        self._ghost_gap = 0.0
         self.decals.clear()
         self.texts.clear()
         self.sparks.clear()
@@ -217,11 +237,15 @@ class ParticleSystem:
         if self.floor_sink is not None:
             self.floor_sink(x, y, radius, kind)
 
-    def spawn_dash_trail(self, x: float, y: float) -> None:
-        """След рывка игрока."""
+    def spawn_dash_trail(self, x: float, y: float, frame: "pygame.Surface | None" = None) -> None:
+        """След рывка игрока: частица (как раньше) и, если передан кадр спрайта, силуэт раз в 0,05 с."""
         self.particles.append(
-            Particle(x=x, y=y, vx=0.0, vy=0.0, radius=14.0, color=(110, 210, 255), life=0.20, max_life=0.20, drag=0.0)
+            Particle(x=x, y=y, vx=0.0, vy=0.0, radius=14.0, color=(110, 210, 255), life=0.20, max_life=0.20, drag=0.0,
+                     kind="dash")
         )
+        if frame is not None and self._ghost_gap <= 0.0 and len(self.dash_ghosts) < DASH_GHOST_MAX:
+            self.dash_ghosts.append(DashGhost(x=x, y=y, frame=frame, life=DASH_GHOST_LIFE_S))
+            self._ghost_gap = DASH_GHOST_GAP_S
 
     def spawn_damage_text(
         self, x: float, y: float, text: str, is_crit: bool = False, color: Tuple[int, int, int] | None = None
@@ -256,6 +280,10 @@ class ParticleSystem:
         for fl in self.flashes:
             fl[3] -= dt
         self.flashes = [fl for fl in self.flashes if fl[3] > 0.0]
+        self._ghost_gap = max(0.0, self._ghost_gap - dt)
+        for g in self.dash_ghosts:
+            g.life -= dt
+        self.dash_ghosts = [g for g in self.dash_ghosts if g.life > 0.0]
         alive_particles: List[Particle] = []
         for p in self.particles:
             p.life -= dt
@@ -284,6 +312,28 @@ class ParticleSystem:
             sy = int(d.y - cam_y)
             pygame.draw.circle(surf, d.color, (sx, sy), int(d.radius))
 
+    def draw_dash_under_player(self, surf: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        """След рывка до игрока (п.7, вариант 3): частица следа, затем силуэты поверх неё.
+        Игрок рисуется после этого прохода — спрайт не бледнеет. Прочие частицы сюда не входят."""
+        for p in self.particles:
+            if p.kind != "dash":
+                continue
+            sx = int(p.x - cam_x)
+            sy = int(p.y - cam_y)
+            ratio = max(0.0, p.life / p.max_life)
+            rad = max(1, int(p.radius * (0.4 + 0.6 * ratio)))
+            pygame.draw.circle(surf, p.color, (sx, sy), rad)
+        self.draw_dash_silhouettes(surf, cam_x, cam_y)
+
+    def draw_dash_silhouettes(self, surf: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        """Силуэты следа рывка (п.7): готовые кадры спрайта игрока с падающей альфой, без новых поверхностей.
+        Вызывается до отрисовки игрока, чтобы силуэты лежали под ним."""
+        for g in self.dash_ghosts:
+            fr = g.frame
+            fr.set_alpha(max(1, int(DASH_GHOST_ALPHA * g.life / DASH_GHOST_LIFE_S)))
+            surf.blit(fr, fr.get_rect(center=(int(g.x - cam_x), int(g.y - cam_y))))
+            fr.set_alpha(255)  # кадр общий с игроком: возвращаем исходную альфу (None снимает SRCALPHA — чёрные углы)
+
     def draw_particles(self, surf: pygame.Surface, cam_x: float, cam_y: float) -> None:
         """Рисует активные частицы и всплывающий урон."""
         self.arcs.draw(surf, cam_x, cam_y)
@@ -293,6 +343,8 @@ class ParticleSystem:
             surf.blit(spr, (int(fx - cam_x) - spr.get_width() // 2, int(fy - cam_y) - spr.get_height() // 2),
                       special_flags=pygame.BLEND_ADD)
         for p in self.particles:
+            if p.kind == "dash":
+                continue  # след рывка рисуется в draw_dash_under_player, до игрока
             sx = int(p.x - cam_x)
             sy = int(p.y - cam_y)
             ratio = max(0.0, p.life / p.max_life)

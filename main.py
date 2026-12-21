@@ -487,6 +487,7 @@ class Game:
         self._spore_queue: List[Tuple[float, float, int, float]] = []  # взрывы спор — на следующем кадре
         self._grave_window_end = -1.0        # босс: конец окна, в котором следующие мины — 50%
         self._zero_serial = -1               # рывок, для которого ведётся бюджет разрушений
+        self._dash_fx_key = None             # (игрок, dash_serial) последнего рывка со звуком (п.7)
         self._zero_budget = 0
         self.enemy_bullets: List[Bullet] = []
         self.pickups: List[Pickup] = []
@@ -991,6 +992,21 @@ class Game:
         m.frost_slow = frost_slow_for(m.elite, boss)
         m.shell = not boss  # у боссов оболочки нет, только замедление
         self.particles.spawn_damage_text(m.x, m.y - 30, "ХРУПКОСТЬ", color=(170, 235, 255))
+
+    def _player_frames(self) -> dict:
+        """Кадры игрока с учётом скина класса (шаг 28 C); неизвестный класс — базовые кадры."""
+        skins = self.assets.get("player_classes", {})
+        return skins.get(self.player.char_class, self.assets["player"])
+
+    def _update_dash_fx(self) -> None:
+        """Взмах у ног (п.7): один раз на старт рывка — по смене dash_serial, а не на каждый кадр.
+        play_fx берёт только свободный канал: выстрелы и взрывы этот звук не прерывает."""
+        prev = self._dash_fx_key
+        if prev is not None and prev[0] is self.player and prev[1] == self.player.dash_serial:
+            return
+        self._dash_fx_key = (self.player, self.player.dash_serial)  # ссылка, а не id: id может повториться
+        if self.player.dash_timer > 0.0:
+            self.sound.play_fx("dash", 0.5)
 
     def _evo_dash_shatter(self, x0: float, y0: float, is_dashing: bool) -> None:
         """Рывок проходит ближе ZERO_SHATTER_RANGE к цели с оболочкой — оболочка разбита.
@@ -2294,7 +2310,6 @@ class Game:
                         dy = (1 if (keys[pygame.K_s] or keys[pygame.K_DOWN]) else 0) - (1 if (keys[pygame.K_w] or keys[pygame.K_UP]) else 0)
                         if self.player.start_dash(float(dx), float(dy)):
                             self.player.invuln_timer += self.tree_bonuses["dash_iframes_add"]
-                            self.sound.play("dash")
                 elif ev.type == pygame.MOUSEWHEEL:
                     self.player.cycle_weapon(ev.y)
             elif self.state == STATE_PAUSED:
@@ -2501,8 +2516,10 @@ class Game:
             self.player.x = px0 + (self.player.x - px0) * ICE_SLOW_FACTOR
             self.player.y = py0 + (self.player.y - py0) * ICE_SLOW_FACTOR
         self._evo_dash_shatter(px0, py0, is_dashing)
+        self._update_dash_fx()
         if is_dashing:
-            self.particles.spawn_dash_trail(self.player.x, self.player.y)
+            frame = self.player.current_frame(self._player_frames())
+            self.particles.spawn_dash_trail(self.player.x, self.player.y, frame)
         self.player.ensure_weapon_ready()
 
         time_scale = 0.35 if self.player.slowmo_timer > 0.0 else 1.0
@@ -2996,8 +3013,8 @@ class Game:
 
         self._draw_evo_world(cx, cy)
         # скин класса (шаг 28 C): кадры по char_class; неизвестный класс — базовые
-        skins = self.assets.get("player_classes", {})
-        self.player.draw(self.screen, cx, cy, skins.get(self.player.char_class, self.assets["player"]),
+        self.particles.draw_dash_under_player(self.screen, cx, cy)  # след рывка (частица + силуэты) до игрока (п.7)
+        self.player.draw(self.screen, cx, cy, self._player_frames(),
                          self.assets["weapons"], self.assets["muzzle"])
 
         # Дрон поверх арены

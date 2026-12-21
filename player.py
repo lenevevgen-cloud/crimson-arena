@@ -680,6 +680,11 @@ class Player:
     # ------------------------------------------------------------------
     # Отрисовка
     # ------------------------------------------------------------------
+    def current_frame(self, player_sprites: Dict[str, List[pygame.Surface]]) -> pygame.Surface:
+        """Текущий кадр анимации по направлению (готовая поверхность, без копии)."""
+        frames = player_sprites.get(self.facing) or player_sprites.get("down")
+        return frames[int(self.anim_timer) % len(frames)]
+
     def draw(
         self,
         surf: pygame.Surface,
@@ -696,13 +701,12 @@ class Player:
         if self.invuln_timer > 0.0 and self.dash_timer <= 0.0 and int(self.invuln_timer * 20) % 2 == 0:
             return
 
-        frames = player_sprites.get(self.facing) or player_sprites.get("down")
-        idx = int(self.anim_timer) % len(frames)
-        frame = frames[idx]
+        frame = self.current_frame(player_sprites)
         if self.dash_timer > 0.0:
-            ghost = frame.copy()
-            ghost.set_alpha(150)
-            surf.blit(ghost, ghost.get_rect(center=(sx - int(self.dash_dx * 10), sy - int(self.dash_dy * 10))))
+            # призрак рывка: альфа на общем кадре на время blit (копия на кадр не нужна, шаг 30.1 п.7)
+            frame.set_alpha(150)
+            surf.blit(frame, frame.get_rect(center=(sx - int(self.dash_dx * 10), sy - int(self.dash_dy * 10))))
+            frame.set_alpha(255)  # исходная альфа кадра; set_alpha(None) снимает SRCALPHA
         if self.hurt_blink > 0.0:
             # Красим только RGB пикселей спрайта (MULT гасит G/B, ADD поднимает R): альфа фона
             # не меняется, поэтому квадрата нет, а синий спрайт становится красным
