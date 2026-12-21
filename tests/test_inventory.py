@@ -135,7 +135,7 @@ def test_digit_at_drop_replaces_slot_without_hold() -> None:
 
 
 def test_pistol_digit_at_drop_does_not_replace() -> None:
-    """Клавиша 1 у дропа: слот пистолета не меняется (подсказка [1–4] честна только так)."""
+    """Клавиша 1 у дропа: слот пистолета не меняется (подсказка [2–4] честна только так)."""
     g = _game()
     _fill(g, ["pistol", "shotgun", "smg", "laser"])
     _drop(g, "minigun")
@@ -166,14 +166,14 @@ def test_hold_replacement_still_works() -> None:
 
 
 def test_blind_pickup_shows_slots_full_hint() -> None:
-    """Шаг 30.1, п.2: слепой подбор при полных слотах (ход по дропу без выбора) — подсказка «Слоты заняты: жми [1–4], чтобы заменить»."""
+    """Шаг 30.1, п.2: слепой подбор при полных слотах (ход по дропу без выбора) — подсказка «Слоты заняты: жми [2–4], чтобы заменить»."""
     g = _game()
     _fill(g, ["pistol", "shotgun", "smg", "laser"])
     d = _drop(g, "minigun")
     g.update(DT)
     texts = [t.text for t in g.particles.texts]
     assert M.SLOTS_FULL_TEXT in texts, texts
-    assert M.SLOTS_FULL_TEXT == "Слоты заняты: жми [1–4], чтобы заменить"
+    assert M.SLOTS_FULL_TEXT == "Слоты заняты: жми [2–4], чтобы заменить"
     assert g.save.hint_count("replace") == 1
     assert d.hinted
     g.update(DT)
@@ -181,7 +181,7 @@ def test_blind_pickup_shows_slots_full_hint() -> None:
 
 
 def test_prompt_text_on_screen_is_slot_prompt() -> None:
-    assert M.SLOT_PROMPT_TEXT == "Занять слот [1–4]"
+    assert M.SLOT_PROMPT_TEXT == "Занять слот [2–4]"
 
 
 def test_replacing_active_slot_makes_new_weapon_active() -> None:

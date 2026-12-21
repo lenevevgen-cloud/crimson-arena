@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import random
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
@@ -195,6 +196,9 @@ def preload_ui_sprites(data: Dict[str, object]) -> None:
         _UI_SPRITES[key] = data.get(key)
 
 
+_log = logging.getLogger("crimson_arena.loading")  # тот же канал, что у фолбэков сборки ассетов (loading.py)
+
+
 def _load_ui_sprites() -> None:
     if _UI_SPRITES:
         return
@@ -202,8 +206,8 @@ def _load_ui_sprites() -> None:
         data = assets.generate_all_assets()
         for key in _UI_SPRITE_KEYS:
             _UI_SPRITES[key] = data.get(key)
-    except Exception:  # графика не должна ронять игру: остаётся запасной вид
-        pass
+    except Exception as exc:  # графика не должна ронять игру: остаётся запасной вид, но ошибка видна в логе
+        _log.error("спрайты HUD не загружены, запасной вид: %s", exc, exc_info=True)
     for key in _UI_SPRITE_KEYS:
         _UI_SPRITES.setdefault(key, None)
 
