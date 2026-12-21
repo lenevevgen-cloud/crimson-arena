@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141018">
+  <title>Nocturna / Procedural Field Atlas</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --floor: #141018;
+      --floor-raised: #1d1722;
+      --line: #38303d;
+      --muted: #9d94a4;
+      --paper: #eee8e6;
+      --ember: #e2a874;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--paper);
+      background-color: var(--floor);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      background-image:
+        linear-gradient(rgba(126, 104, 132, .035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(126, 104, 132, .035) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    .wordmark { letter-spacing: .18em; }
+    .stage-grid {
+      background-color: #17121b;
+      background-image:
+        linear-gradient(rgba(151, 124, 151, .07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(151, 124, 151, .07) 1px, transparent 1px);
+      background-size: 32px 32px;
+      box-shadow: inset 0 0 0 1px rgba(207, 183, 206, .08);
+    }
+    canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+    .role-button { border-left: 2px solid transparent; transition: color .18s ease, border-color .18s ease, padding .18s ease; }
+    .role-button:hover { color: #fff; padding-left: 12px; }
+    .role-button[aria-current="true"] { color: var(--paper); border-left-color: var(--ember); }
+    .thumb-button { transition: transform .2s ease, border-color .2s ease; }
+    .thumb-button:hover { transform: translateY(-3px); border-color: rgba(226, 168, 116, .62); }
+    .control-button { transition: background .18s ease, color .18s ease, border-color .18s ease; }
+    .control-button:hover { border-color: var(--ember); color: #fff; }
+    .motion-glow { animation: slow-breathe 3.8s ease-in-out infinite; }
+    .scan { animation: scan-rise 8s linear infinite; }
+    .selected-mark { animation: mark-pop .32s ease-out both; }
+    @keyframes slow-breathe { 0%, 100% { opacity: .42; transform: scale(.94); } 50% { opacity: .82; transform: scale(1.05); } }
+    @keyframes scan-rise { from { transform: translateY(180px); } to { transform: translateY(-180px); } }
+    @keyframes mark-pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <header class="mx-auto flex max-w-[1500px] items-center justify-between gap-5 px-5 py-5 sm:px-8 lg:px-12">
+    <a href="#top" class="wordmark text-lg font-semibold text-[#eee8e6] no-underline sm:text-xl" aria-label="Nocturna, к началу страницы">NOCTURNA</a>
+    <div class="hidden text-[10px] uppercase tracking-[.22em] text-[#9d94a4] md:block">Процедурный атлас / 15 ролей</div>
+    <a href="#roster" class="text-[10px] uppercase tracking-[.16em] text-[#c9b9c8] underline decoration-[#514454] underline-offset-4 hover:text-white">К силуэтам</a>
+  </header>
+
+  <main id="top" class="mx-auto max-w-[1500px] px-5 pb-20 sm:px-8 lg:px-12">
+    <section class="grid gap-8 border-y border-[#38303d] py-7 lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-12 lg:py-10" aria-labelledby="atlas-title">
+      <aside class="order-2 lg:order-1">
+        <div class="mb-4 flex items-center justify-between lg:block">
+          <p class="m-0 text-[10px] uppercase tracking-[.2em] text-[#9d94a4]">Индекс форм</p>
+          <span class="text-[10px] text-[#6f6575]">01 — 15</span>
+        </div>
+        <nav id="role-list" class="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3 lg:grid-cols-1" aria-label="Выбрать существо"></nav>
+      </aside>
+
+      <div class="order-1 min-w-0 lg:order-2">
+        <div class="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <p class="mb-2 text-[10px] uppercase tracking-[.25em] text-[#e2a874]">Nocturna / Field atlas</p>
+            <h1 id="atlas-title" class="m-0 text-3xl font-medium tracking-[-.05em] text-[#eee8e6] sm:text-4xl">Пиксельные формы, собранные кодом</h1>
+            <p class="mb-0 mt-2 max-w-2xl text-xs leading-6 text-[#9d94a4]">Десять обычных ролей и пять боссов. Выберите форму, состояние и seed; каждый кадр строится примитивами на прозрачном холсте.</p>
+          </div>
+          <div class="shrink-0 text-[10px] uppercase tracking-[.16em] text-[#8c8292]">
+            <span id="role-counter">01 / 15</span><span class="mx-2 text-[#514454]">/</span><span id="frame-counter">КАДР 01</span>
+          </div>
+        </div>
+
+        <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_250px]">
+          <div class="stage-grid relative flex min-h-[320px] items-center justify-center overflow-hidden p-4 sm:min-h-[450px] sm:p-8">
+            <div class="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#b9a9bc]/[.06]"></div>
+            <div class="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#b9a9bc]/[.06]"></div>
+            <div class="pointer-events-none absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#8f7994]/[.08] motion-glow"></div>
+            <div class="pointer-events-none scan absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-[#ddc5df]/[.12] to-transparent"></div>
+            <canvas id="hero-canvas" class="relative z-10 h-auto w-full max-w-[520px]" width="520" height="520" aria-label="Процедурный пиксельный спрайт выбранной роли"></canvas>
+          </div>
+
+          <div class="flex flex-col justify-between gap-6 border-l border-[#38303d] pl-0 sm:pl-5">
+            <div>
+              <div class="mb-4 flex items-center gap-3">
+                <span id="role-code" class="text-[11px] text-[#e2a874]">A / COMMON</span>
+                <span class="h-px flex-1 bg-[#38303d]"></span>
+              </div>
+              <h2 id="role-title" class="m-0 text-2xl font-medium uppercase tracking-[.08em] text-[#eee8e6]">Flyer</h2>
+              <p id="role-description" class="mt-3 text-xs leading-6 text-[#9d94a4]"></p>
+              <p class="mt-5 text-[10px] uppercase tracking-[.16em] text-[#817687]">Размер <span id="role-size" class="ml-2 text-[#d8cbd7]">52 × 52 px</span></p>
+            </div>
+
+            <div class="space-y-4 border-t border-[#38303d] pt-5">
+              <label class="block text-[10px] uppercase tracking-[.17em] text-[#9d94a4]" for="state-select">Состояние
+                <select id="state-select" class="mt-2 block w-full border border-[#514454] bg-[#1b1520] px-3 py-2.5 text-xs text-[#eee8e6] outline-none focus:border-[#e2a874]"></select>
+              </label>
+              <label class="block text-[10px] uppercase tracking-[.17em] text-[#9d94a4]" for="seed-input">Локальный seed
+                <input id="seed-input" type="number" inputmode="numeric" value="417" class="mt-2 block w-full border border-[#514454] bg-[#1b1520] px-3 py-2.5 text-xs text-[#eee8e6] outline-none focus:border-[#e2a874]">
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="play-button" type="button" class="control-button border border-[#514454] px-3 py-2.5 text-[10px] uppercase tracking-[.14em] text-[#eee8e6]">Пауза</button>
+                <button id="seed-button" type="button" class="control-button border border-[#514454] px-3 py-2.5 text-[10px] uppercase tracking-[.14em] text-[#eee8e6]">Новый seed</button>
+              </div>
+              <button id="download-button" type="button" class="control-button w-full border border-[#805d57] bg-[#35252b] px-3 py-3 text-[10px] uppercase tracking-[.16em] text-[#f0d4c1]">Скачать прозрачный PNG</button>
+              <div class="pt-1">
+                <div class="mb-2 flex justify-between text-[9px] uppercase tracking-[.14em] text-[#817687]"><span>Кадр анимации</span><span id="timeline-value">01</span></div>
+                <input id="frame-range" type="range" min="0" max="1" value="0" class="w-full accent-[#e2a874]" aria-label="Кадр анимации">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="roster" class="pt-12 sm:pt-16" aria-labelledby="roster-title">
+      <div class="mb-6 flex flex-col justify-between gap-3 border-b border-[#38303d] pb-5 sm:flex-row sm:items-end">
+        <div>
+          <p class="mb-2 text-[10px] uppercase tracking-[.22em] text-[#e2a874]">Контурный тест</p>
+          <h2 id="roster-title" class="m-0 text-2xl font-medium tracking-[-.04em] text-[#eee8e6]">Все пятнадцать силуэтов</h2>
+        </div>
+        <p class="m-0 max-w-md text-xs leading-5 text-[#9d94a4]">Нажмите на миниатюру, чтобы открыть форму в инспекторе. Цвета и состояние можно менять сверху.</p>
+      </div>
+      <div id="overview-grid" class="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"></div>
+    </section>
+  </main>
+
+  <footer class="border-t border-[#38303d] px-5 py-5 text-center text-[9px] uppercase tracking-[.2em] text-[#756b7c] sm:px-8">
+    Primitive pixel study / Python reference: ai_sprites.py / floor #141018
+  </footer>
+
+  <script>
+    const roster = [
+      { key: 'flyer', code: 'A', name: 'Flyer', group: 'COMMON', size: 52, desc: 'Полупрозрачные крылья, полосатое тело и отдельная тень. Пике оставляет прямой пунктирный след.', states: { idle: 2, flight: 4, dive: 2, stunned: 2, death: 3 }, colors: ['#30263c', '#695a82', '#a7b9cf', '#e5e3cd', '#e28d72'] },
+      { key: 'burrower', code: 'B', name: 'Burrower', group: 'COMMON', size: 52, desc: 'Коническая голова-бур, кольца сегментов и спиральные ребра. Маркер на земле вынесен в отдельный слой.', states: { underground: 2, emerge: 3, attack: 2, vulnerable: 2, retreat: 2, death: 3 }, colors: ['#30263e', '#73516e', '#a57967', '#d7b58c', '#b9e1d0'] },
+      { key: 'shieldbearer', code: 'C', name: 'Shieldbearer', group: 'COMMON', size: 52, desc: 'Узкий корпус за крупным смещенным щитом; отдельный слой щита поддерживает три состояния целостности.', states: { idle: 2, walk: 4, attack: 2, shield_cracked: 2, death: 3 }, colors: ['#33263e', '#756286', '#b6c5d1', '#d8b87a', '#e48c78'] },
+      { key: 'amplifier', code: 'D', name: 'Amplifier', group: 'COMMON', size: 52, desc: 'Кристалл-капля с открытым ядром. Кольцо радиуса и сжатие заряда отрисовываются отдельными слоями.', states: { idle: 2, charge: 4, pulse: 2, death: 3 }, colors: ['#20394b', '#4c8997', '#79d4cf', '#c7f2d9', '#d8a96e'] },
+      { key: 'collector', code: 'E', name: 'Collector', group: 'COMMON', size: 52, desc: 'Наклоненное тело, полоска-глаза, короткие лапки и светлая сумка на веревке, которая растет после кражи.', states: { idle: 2, run: 4, steal: 3, run_full: 4, death: 3 }, colors: ['#3b2938', '#8b6255', '#d2b887', '#f1e4c2', '#b1d4c2'] },
+      { key: 'marksman', code: 'F', name: 'Marksman', group: 'COMMON', size: 52, desc: 'Узкий силуэт с длинным стволом-отростком и глазами-щелками. Линия прицеливания остается игровым эффектом.', states: { idle: 2, walk: 4, aim: 2, fire: 2, reload: 2, death: 3 }, colors: ['#2b2c48', '#625e99', '#9aa9d5', '#dce6f2', '#e6a776'] },
+      { key: 'lobber', code: 'G', name: 'Lobber', group: 'COMMON', size: 52, desc: 'Приземистая широкоплечая фигура с боеприпасами на спине и короткой пушкой-рукой.', states: { idle: 2, walk: 4, windup: 2, fire: 2, death: 3 }, colors: ['#3c293c', '#8e624f', '#d0a36b', '#f0d8a5', '#a9bec3'] },
+      { key: 'fan_shooter', code: 'H', name: 'Fan shooter', group: 'COMMON', size: 52, desc: 'Асимметричное тело, пять глаз и раскрытая веерная грудная клетка с коротким органом залпа.', states: { idle: 2, walk: 4, charge: 3, volley: 2, death: 3 }, colors: ['#2d3543', '#4f898d', '#91d2c5', '#e0d9b0', '#e68169'] },
+      { key: 'rammer', code: 'I', name: 'Rammer', group: 'COMMON', size: 52, desc: 'Наклонный бронелоб и шеврон из роговых плит; крошечные ноги смещены назад перед прямым рывком.', states: { idle: 2, walk: 4, crouch: 2, dash: 2, stunned: 2, death: 3 }, colors: ['#3a273a', '#824c58', '#c37f67', '#e1b979', '#b8c8ba'] },
+      { key: 'serpentine_walker', code: 'J', name: 'Serpentine walker', group: 'COMMON', size: 52, desc: 'Четыре отдельно очерченные секции, спинные шипы и светящийся хребет, движущийся волной.', states: { crawl: 6, lunge: 3, death: 3 }, colors: ['#213944', '#427984', '#83c7bc', '#d8e9ce', '#d99a68'] },
+      { key: 'boss_striker', code: '01', name: 'Striker', group: 'BOSS', size: 128, desc: 'Ударный босс ближнего боя: смещенная масса, поднятый гребень и непропорционально тяжелый кулак.', states: { idle: 2, walk: 4, attack1: 3, attack2: 3, special: 3, rage: 2, death: 4 }, colors: ['#35263d', '#814b57', '#c06e65', '#e0b77d', '#f1ddc0'] },
+      { key: 'boss_swarm', code: '02', name: 'Swarm', group: 'BOSS', size: 128, desc: 'Центральная капсула и шесть разнокалиберных спутников образуют рваный движущийся периметр.', states: { idle: 2, walk: 4, attack1: 3, attack2: 3, special: 3, rage: 2, death: 4 }, colors: ['#203643', '#3c7f89', '#78c6b9', '#d9e5b7', '#e6a76f'] },
+      { key: 'boss_guillotine', code: '03', name: 'Guillotine', group: 'BOSS', size: 128, desc: 'Высокая узкая колонна с поперечным лезвием-короной, подвесной направляющей и раздвоенным якорем.', states: { idle: 2, walk: 4, attack1: 3, attack2: 3, special: 3, rage: 2, death: 4 }, colors: ['#322943', '#65558e', '#a39bc8', '#e0c77d', '#e9e5d2'] },
+      { key: 'boss_bulwark', code: '04', name: 'Bulwark', group: 'BOSS', size: 128, desc: 'Низкое тело почти скрыто тяжелой фронтальной створкой с зубцами, фасками и шестью креплениями.', states: { idle: 2, walk: 4, attack1: 3, attack2: 3, special: 3, rage: 2, death: 4 }, colors: ['#303145', '#586c86', '#8eaeb7', '#d5c58e', '#e79478'] },
+      { key: 'boss_final', code: '05', name: 'Final', group: 'BOSS', size: 128, desc: 'Финальная четырехрукая фигура под разорванной орбитальной короной; визуальные фазы сохраняют ее контур.', states: { idle: 2, walk: 4, attack1: 3, attack2: 3, special: 3, rage: 2, death: 4 }, colors: ['#29253d', '#63507f', '#b16b8c', '#e2b474', '#b9e4d7'] }
+    ];
+
+    const roleList = document.getElementById('role-list');
+    const overviewGrid = document.getElementById('overview-grid');
+    const hero = document.getElementById('hero-canvas');
+    const heroCtx = hero.getContext('2d');
+    const stateSelect = document.getElementById('state-select');
+    const seedInput = document.getElementById('seed-input');
+    const frameRange = document.getElementById('frame-range');
+    const frameCounter = document.getElementById('frame-counter');
+    const timelineValue = document.getElementById('timeline-value');
+    let current = 0;
+    let state = 'flight';
+    let frame = 0;
+    let playing = true;
+    let lastTick = 0;
+    let previousTime = 0;
+
+    function hashString(text) {
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+      return hash >>> 0;
+    }
+
+    function localRandom(seed) {
+      let value = seed >>> 0;
+      return function () {
+        value += 0x6D2B79F5;
+        let t = value;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function polygon(ctx, points, fill, edge = fill, width = 1) {
+      ctx.beginPath();
+      ctx.moveTo(Math.round(points[0][0]), Math.round(points[0][1]));
+      for (let i = 1; i < points.length; i++) ctx.lineTo(Math.round(points[i][0]), Math.round(points[i][1]));
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (edge) {
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = width;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+      }
+    }
+
+    function line(ctx, points, color, width = 1) {
+      ctx.beginPath();
+      ctx.moveTo(Math.round(points[0][0]), Math.round(points[0][1]));
+      for (let i = 1; i < points.length; i++) ctx.lineTo(Math.round(points[i][0]), Math.round(points[i][1]));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+    }
+
+    function box(ctx, x, y, w, h, fill, edge = null) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      if (edge) {
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(x) + .5, Math.round(y) + .5, Math.round(w) - 1, Math.round(h) - 1);
+      }
+    }
+
+    function ellipse(ctx, x, y, w, h, fill, edge = null) {
+      ctx.beginPath();
+      ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (edge) {
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    function ring(ctx, x, y, radius, color, width = 1, start = 0, end = Math.PI * 2) {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, start, end);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+
+    function drawBody(ctx, role, animFrame, visualState, seed) {
+      const [ink, body, light, pale, accent] = role.colors;
+      const rnd = localRandom((seed >>> 0) ^ hashString(role.key));
+      const step = animFrame % 2 ? 1 : 0;
+      const legs = animFrame % 4;
+
+      if (role.key === 'flyer') {
+        const flap = visualState === 'flight' ? [-2, 1, 3, 1][animFrame % 4] : step * 2;
+        ctx.save(); ctx.globalAlpha = .53;
+        polygon(ctx, [[22, 18], [12, 8 + flap], [4, 11 + flap], [8, 23 + flap], [21, 29]], body, light);
+        polygon(ctx, [[30, 18], [40, 8 + flap], [48, 11 + flap], [44, 23 + flap], [31, 29]], body, light);
+        line(ctx, [[20, 20], [12, 17 + flap], [8, 12 + flap]], pale);
+        line(ctx, [[32, 20], [40, 17 + flap], [44, 12 + flap]], pale);
+        ctx.restore();
+        polygon(ctx, [[22, 14], [30, 14], [35, 25], [31, 37], [21, 37], [17, 25]], body, light);
+        ellipse(ctx, 21, 14, 10, 7, light, body);
+        for (let y = 20; y <= 32; y += 4) line(ctx, [[19, y], [33, y]], y === 24 ? accent : pale, 2);
+        line(ctx, [[22, 17], [18, 10]], pale); line(ctx, [[30, 17], [34, 10]], pale);
+        ellipse(ctx, 22, 17, 3, 3, ink); ellipse(ctx, 28, 17, 3, 3, ink);
+        polygon(ctx, [[21, 34], [16, 45], [22, 41], [26, 48], [30, 35]], body, light);
+        polygon(ctx, [[16, 39], [12, 43], [18, 42]], accent, pale); polygon(ctx, [[31, 39], [36, 43], [31, 42]], accent, pale);
+        if (visualState === 'dive') polygon(ctx, [[36, 17], [46, 22], [43, 25], [38, 23]], accent, pale);
+      } else if (role.key === 'burrower') {
+        if (visualState === 'underground') {
+          ring(ctx, 26, 27, 23 + step * 2, pale, 1);
+          ellipse(ctx, 8, 22, 36, 20, body, light);
+          polygon(ctx, [[21, 31], [26, 24], [32, 31], [26, 35]], ink, pale);
+          ellipse(ctx, 24, 29, 4, 4, light);
+          return;
+        }
+        const count = visualState === 'emerge' ? 2 + animFrame % 2 : visualState === 'retreat' ? 2 : 4;
+        for (let i = 0; i < count; i++) {
+          const y = 20 + i * 7;
+          ellipse(ctx, 13 + (i % 2), y, 27 - (i % 2), 9, i % 2 ? body : accent, pale);
+          line(ctx, [[18, y + 4], [34, y + 4]], i === 0 ? pale : ink);
+          line(ctx, [[19, y + 2], [26, y + 6], [33, y + 2]], light);
+        }
+        polygon(ctx, [[19, 17], [25, 5], [34, 9], [39, 21], [30, 26]], pale, body);
+        polygon(ctx, [[25, 8], [31, 9], [35, 17], [28, 19]], accent, light);
+        line(ctx, [[24, 14], [33, 15]], ink, 2);
+        ellipse(ctx, 21, 18, 4, 4, light); ellipse(ctx, 30, 19, 4, 4, light);
+        polygon(ctx, [[17, 22], [11, 26], [19, 25]], accent, pale); polygon(ctx, [[37, 22], [43, 25], [37, 27]], accent, pale);
+      } else if (role.key === 'shieldbearer') {
+        polygon(ctx, [[16, 17], [28, 11], [37, 18], [35, 36], [28, 42], [15, 35]], body, light);
+        polygon(ctx, [[19, 18], [29, 15], [33, 22], [31, 34], [23, 37], [17, 31]], ink, body);
+        polygon(ctx, [[21, 18], [29, 15], [33, 22], [28, 26], [20, 24]], light, pale);
+        line(ctx, [[21, 23], [30, 23]], accent, 2); ellipse(ctx, 22, 22, 3, 3, pale); ellipse(ctx, 28, 22, 3, 3, pale);
+        polygon(ctx, [[18, 29], [31, 27], [33, 35], [20, 37]], pale, body);
+        box(ctx, 19, 37, 12, 3, accent, body);
+        polygon(ctx, [[18, 39], [23, 39], [23 + step, 48], [16 + step, 47]], body, pale);
+        polygon(ctx, [[27, 39], [33, 38], [35 - step, 47], [28 - step, 48]], body, pale);
+        polygon(ctx, [[32, 9], [46, 13], [49, 21], [47, 38], [40, 48], [32, 41], [29, 24]], body, pale);
+        polygon(ctx, [[34, 13], [44, 16], [46, 23], [43, 39], [39, 44], [34, 39]], ink, accent);
+        line(ctx, [[39, 17], [39, 40]], pale);
+        if (visualState === 'shield_cracked') { line(ctx, [[35, 17], [39, 23], [36, 29], [42, 34], [40, 41]], accent, 2); }
+      } else if (role.key === 'amplifier') {
+        polygon(ctx, [[26, 4], [37, 15], [43, 28], [32, 45], [22, 45], [9, 28], [16, 15]], body, pale);
+        polygon(ctx, [[26, 7], [34, 18], [30, 27], [26, 42], [13, 27], [19, 17]], ink, light);
+        polygon(ctx, [[26, 7], [34, 18], [30, 27], [26, 42]], light, pale);
+        polygon(ctx, [[14, 18], [7, 13], [11, 25], [17, 27]], body, pale);
+        polygon(ctx, [[35, 18], [45, 10], [42, 27], [34, 30]], body, pale);
+        ring(ctx, 26, 26, visualState === 'charge' ? 18 - animFrame * 3 : 14 + step, accent);
+        ring(ctx, 26, 26, 8, light); ellipse(ctx, 22, 22, 8, 8, accent, pale); ellipse(ctx, 24, 24, 4, 4, pale);
+        ring(ctx, 26, 26, 18, light, 1, .2, 2.2); ring(ctx, 26, 26, 18, accent, 1, 3.4, 5.8);
+      } else if (role.key === 'collector') {
+        const full = visualState === 'run_full';
+        polygon(ctx, [[9, 14], [18, 12], [23, 17], [21, 27], [14, 30], [8, 25]], full ? pale : accent, light);
+        line(ctx, [[10, 16], [17, 20], [22, 15]], '#b1d4c2', 2); line(ctx, [[17, 20], [14, 25]], pale);
+        if (full) ellipse(ctx, 11, 21, 13, 10, pale, accent);
+        polygon(ctx, [[19, 18], [33, 20], [39, 29], [34, 39], [20, 36], [15, 27]], accent, pale);
+        polygon(ctx, [[22, 20], [32, 22], [34, 29], [27, 34], [19, 29]], '#d2b887', pale);
+        polygon(ctx, [[34, 24], [43, 25], [40, 31], [33, 32]], body, pale);
+        line(ctx, [[27, 24], [37, 25]], ink, 2); ellipse(ctx, 30, 23, 3, 3, '#b1d4c2');
+        polygon(ctx, [[21, 34], [27, 34], [24 + step, 45], [18 + step, 46]], accent, pale);
+        polygon(ctx, [[28, 34], [34, 34], [38 - step, 44], [34 - step, 47]], accent, pale);
+        line(ctx, [[18 + step, 46], [25 + step, 46]], ink, 2); line(ctx, [[34 - step, 47], [41 - step, 47]], ink, 2);
+        if (visualState === 'steal') { line(ctx, [[39, 28], [47, 33]], pale, 2); ellipse(ctx, 45, 30, 4, 4, '#b1d4c2'); }
+      } else if (role.key === 'marksman') {
+        polygon(ctx, [[17, 14], [25, 10], [31, 16], [28, 25], [20, 27], [15, 22]], body, light);
+        polygon(ctx, [[19, 17], [25, 14], [28, 19], [24, 22], [18, 21]], pale, light);
+        line(ctx, [[20, 19], [23, 19]], ink, 2); line(ctx, [[26, 19], [28, 19]], ink, 2);
+        polygon(ctx, [[25, 20], [45, 16], [48, 18], [46, 22], [28, 25]], light, pale);
+        box(ctx, 44, 16, 4, 3, accent, pale); box(ctx, 29, 23, 8, 5, body, light);
+        polygon(ctx, [[21, 25], [28, 25], [29, 36], [21, 37]], light, body);
+        polygon(ctx, [[20, 35], [23, 36], [21 + step, 47], [16 + step, 47]], body, light);
+        polygon(ctx, [[25, 35], [29, 35], [32 - step, 45], [28 - step, 47]], body, light);
+        box(ctx, 13, 27, 4, 8, ink, light); box(ctx, 14, 28, 2, 2, accent); box(ctx, 14, 31, 2, 2, pale);
+        if (visualState === 'fire') polygon(ctx, [[46, 16], [49, 14], [48, 19], [49, 22], [46, 21]], accent, pale);
+      } else if (role.key === 'lobber') {
+        polygon(ctx, [[10, 20], [17, 12], [34, 11], [43, 19], [40, 34], [33, 39], [17, 38], [9, 31]], body, pale);
+        polygon(ctx, [[14, 22], [20, 16], [33, 16], [37, 23], [34, 32], [18, 33]], ink, accent);
+        polygon(ctx, [[17, 14], [24, 9], [34, 14], [33, 19], [18, 20]], '#a9bec3', pale);
+        line(ctx, [[18, 20], [25, 20]], ink, 2); line(ctx, [[29, 20], [35, 20]], ink, 2);
+        box(ctx, 11, 7, 19, 10, body, pale); box(ctx, 14, 9, 14, 5, ink, accent);
+        for (const x of [15, 20, 25]) { box(ctx, x, 5, 4, 9, accent, pale); box(ctx, x + 1, 4, 2, 3, pale); }
+        polygon(ctx, [[36, 21], [48, 20], [49, 24], [38, 28]], '#a9bec3', pale);
+        box(ctx, 16, 36, 9, 8 + step, body, pale); box(ctx, 30, 36, 9, 8 - step, body, pale);
+        if (visualState === 'fire') ellipse(ctx, 46, 17, 4, 4, pale, accent);
+      } else if (role.key === 'fan_shooter') {
+        polygon(ctx, [[15, 14], [27, 10], [37, 16], [39, 27], [32, 39], [18, 36], [11, 27]], body, light);
+        polygon(ctx, [[20, 17], [31, 15], [35, 23], [29, 31], [17, 29]], ink, light);
+        for (const [x, y] of [[18, 17], [25, 14], [32, 17], [20, 23], [29, 22]]) { ellipse(ctx, x - 2, y - 2, 4, 4, pale, body); ellipse(ctx, x - 1, y - 1, 2, 2, accent); }
+        for (let i = 0; i < 6; i++) line(ctx, [[18 + i * 3, 25 + i % 2], [18 + i * 3 + Math.floor((i - 2) / 2), 36]], i % 2 ? light : pale);
+        polygon(ctx, [[32, 21], [42, 17], [47, 20], [42, 25], [34, 27]], light, pale);
+        polygon(ctx, [[42, 18], [48, 17], [47, 22], [43, 23]], ink, accent);
+        if (visualState === 'charge') ring(ctx, 45, 20, 2 + animFrame, accent, 2);
+      } else if (role.key === 'rammer') {
+        polygon(ctx, [[8, 22], [16, 13], [33, 12], [44, 18], [46, 28], [36, 35], [19, 32], [9, 27]], body, pale);
+        polygon(ctx, [[8, 23], [17, 16], [37, 15], [45, 21], [40, 27], [21, 27], [10, 25]], light, accent);
+        polygon(ctx, [[12, 19], [20, 12], [29, 13], [23, 20]], accent, pale);
+        polygon(ctx, [[23, 17], [34, 12], [39, 16], [31, 22]], accent, pale);
+        line(ctx, [[31, 23], [38, 23]], ink, 2);
+        for (const x of [17, 25, 33]) polygon(ctx, [[x, 29], [x + 3, 24], [x + 6, 30]], light, pale);
+        box(ctx, 20, 31, 7, 11, body, pale); box(ctx, 31, 31, 7, 10, body, pale);
+        if (visualState === 'crouch') { line(ctx, [[8, 13], [12, 16]], pale); line(ctx, [[8, 35], [13, 33]], pale); }
+        if (visualState === 'dash') { line(ctx, [[4, 18], [12, 18]], accent, 2); line(ctx, [[4, 25], [12, 25]], pale, 2); }
+      } else if (role.key === 'serpentine_walker') {
+        for (let i = 0; i < 4; i++) {
+          const wave = [0, 1, -1, 1, 0, -1][animFrame % 6] * (i % 2 ? -1 : 1);
+          const x = 6 + i * 10;
+          const y = 23 + wave;
+          polygon(ctx, [[x, y], [x + 4, y - 5], [x + 11, y - 3], [x + 13, y + 3], [x + 9, y + 9], [x + 1, y + 7]], i % 2 ? ink : body, pale);
+          polygon(ctx, [[x + 2, y + 2], [x + 10, y + 1], [x + 9, y + 5], [x + 2, y + 6]], light, body);
+          polygon(ctx, [[x + 4, y - 3], [x + 7, y - 9], [x + 9, y - 2]], i === 1 ? accent : light, pale);
+        }
+        polygon(ctx, [[3, 21], [10, 16], [16, 21], [14, 30], [6, 31]], light, pale);
+        line(ctx, [[6, 23], [13, 23]], ink, 2); ellipse(ctx, 7, 21, 2, 2, accent); ellipse(ctx, 12, 21, 2, 2, accent);
+        line(ctx, [[6, 18], [4, 13]], pale); line(ctx, [[12, 18], [15, 13]], pale);
+      } else if (role.key === 'boss_striker') {
+        polygon(ctx, [[18, 19], [30, 13], [40, 18], [42, 36], [32, 44], [18, 39], [14, 28]], body, pale);
+        polygon(ctx, [[20, 20], [30, 17], [37, 21], [38, 34], [29, 40], [19, 35]], ink, accent);
+        for (let i = 0; i < 3; i++) polygon(ctx, [[18 + i * 5, 18 - i], [21 + i * 5, 7 + i * 2], [26 + i * 4, 20]], accent, pale);
+        for (let y = 25; y <= 37; y += 4) line(ctx, [[22, y], [36, y + 1]], pale, 2);
+        polygon(ctx, [[34, 24], [43, 20], [48, 25], [47, 35], [39, 37], [34, 33]], body, pale);
+        polygon(ctx, [[39, 28], [49, 25], [50, 32], [46, 37], [38, 35]], accent, pale);
+        if (visualState === 'attack1') polygon(ctx, [[36, 23], [43, 7], [50, 12], [47, 28]], accent, pale);
+        box(ctx, 17, 39, 9, 8, ink, accent); box(ctx, 31, 39, 9, 8, ink, accent);
+      } else if (role.key === 'boss_swarm') {
+        ring(ctx, 26, 27, 21, light, 1, .2, 2.7); ring(ctx, 26, 27, 21, accent, 1, 3.7, 5.9);
+        for (let i = 0; i < 6; i++) {
+          const a = Math.PI * 2 * i / 6 + animFrame * .2;
+          const x = 26 + Math.cos(a) * 21, y = 26 + Math.sin(a) * 21;
+          polygon(ctx, [[x, y - 5], [x + 5, y], [x, y + 5], [x - 5, y]], i % 2 ? body : ink, pale);
+          ellipse(ctx, x - 1, y - 1, 2, 2, accent);
+        }
+        polygon(ctx, [[18, 19], [26, 14], [35, 19], [38, 28], [31, 37], [20, 34], [15, 27]], body, pale);
+        polygon(ctx, [[21, 20], [30, 18], [34, 24], [32, 32], [22, 31]], ink, light);
+        ellipse(ctx, 22, 23, 4, 4, accent); ellipse(ctx, 29, 23, 4, 4, accent);
+        ring(ctx, 26, 30, 5, pale); ellipse(ctx, 24, 28, 4, 4, light);
+      } else if (role.key === 'boss_guillotine') {
+        box(ctx, 22, 12, 30, 9, light, pale); polygon(ctx, [[22, 17], [5, 15], [8, 23], [24, 22]], body, pale); polygon(ctx, [[48, 22], [51, 14], [35, 16], [34, 22]], body, pale);
+        box(ctx, 24, 20, 13, 28, body, pale); box(ctx, 28, 23, 6, 23, ink, light);
+        polygon(ctx, [[23, 13], [26, 8], [29, 13], [33, 8], [36, 13], [42, 8], [47, 15]], light, accent);
+        box(ctx, 21, 17, 17, 4, accent, pale); polygon(ctx, [[24, 17], [36, 17], [34, 27], [30, 32], [25, 26]], light, pale);
+        line(ctx, [[30, 29], [30, 38]], accent, 2); polygon(ctx, [[25, 47], [29, 44], [26, 51]], body, pale); polygon(ctx, [[34, 47], [38, 44], [39, 51]], body, pale);
+        if (visualState === 'attack1') box(ctx, 24, 7 + animFrame * 5, 14, 5, accent, pale);
+      } else if (role.key === 'boss_bulwark') {
+        polygon(ctx, [[13, 22], [25, 15], [39, 18], [43, 33], [34, 43], [17, 39], [11, 30]], body, light);
+        polygon(ctx, [[18, 22], [28, 19], [35, 25], [34, 35], [24, 39], [17, 32]], ink, body);
+        line(ctx, [[20, 28], [31, 28]], accent, 2); ellipse(ctx, 21, 26, 3, 3, pale); ellipse(ctx, 29, 26, 3, 3, pale);
+        polygon(ctx, [[31, 14], [46, 11], [51, 20], [50, 38], [42, 46], [30, 39], [28, 25]], body, pale);
+        polygon(ctx, [[34, 18], [45, 15], [48, 23], [46, 36], [41, 42], [34, 35]], ink, accent);
+        for (let i = 0; i < 4; i++) ellipse(ctx, 34 + (i % 2) * 10, 20 + Math.floor(i / 2) * 13, 3, 3, accent);
+        polygon(ctx, [[35, 16], [39, 8], [42, 18]], light, pale); polygon(ctx, [[46, 18], [52, 14], [49, 24]], light, pale);
+        box(ctx, 17, 39, 9, 8, ink, accent); box(ctx, 28, 40, 10, 7, ink, accent);
+      } else if (role.key === 'boss_final') {
+        ring(ctx, 27, 18, 18, body, 2, .1, 1.5); ring(ctx, 27, 18, 18, body, 2, 2.3, 3.2); ring(ctx, 27, 18, 18, body, 2, 4.1, 5.7);
+        for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const x = 27 + Math.cos(a) * 18; const y = 18 + Math.sin(a) * 14; polygon(ctx, [[x, y - 3], [x + 4, y], [x, y + 4], [x - 4, y]], i % 2 ? accent : body, pale); }
+        polygon(ctx, [[21, 22], [27, 17], [34, 21], [35, 31], [28, 36], [20, 31]], accent, pale);
+        polygon(ctx, [[23, 22], [28, 20], [32, 23], [32, 29], [27, 33], [22, 29]], ink, body);
+        ellipse(ctx, 23, 23, 3, 3, light); ellipse(ctx, 29, 23, 3, 3, accent);
+        ring(ctx, 28, 38, 9, accent); ring(ctx, 28, 38, 5, pale); ellipse(ctx, 26, 36, 4, 4, light);
+        polygon(ctx, [[20, 26], [13, 25], [7, 18], [5, 21], [14, 31], [21, 33]], body, pale);
+        polygon(ctx, [[34, 25], [42, 20], [49, 16], [50, 20], [43, 28], [35, 32]], accent, pale);
+        polygon(ctx, [[21, 34], [15, 40], [18, 45], [24, 38]], body, pale); polygon(ctx, [[34, 34], [40, 40], [38, 46], [32, 39]], body, pale);
+        polygon(ctx, [[21, 39], [26, 41], [25, 50], [17, 51]], ink, accent); polygon(ctx, [[30, 41], [36, 39], [41, 50], [31, 51]], ink, accent);
+        if (visualState === 'rage') ring(ctx, 28, 38, 12, pale, 2);
+      }
+
+      for (let i = 0; i < 5; i++) {
+        const x = 12 + Math.floor(rnd() * 29);
+        const y = 13 + Math.floor(rnd() * 30);
+        box(ctx, x, y, 1, 1, pale);
+      }
+    }
+
+    function drawSprite(ctx, role, animFrame, visualState, seed, nativeSize = role.size) {
+      ctx.save();
+      ctx.scale(nativeSize / 52, nativeSize / 52);
+      drawBody(ctx, role, animFrame, visualState, seed);
+      ctx.restore();
+    }
+
+    function currentRole() { return roster[current]; }
+    function stateCount(role = currentRole()) { return role.states[state] || 1; }
+    function fmt2(value) { return String(value).padStart(2, '0'); }
+
+    function drawStage() {
+      const role = currentRole();
+      const seed = Number.parseInt(seedInput.value, 10) || 0;
+      const count = role.states[state] || 1;
+      frame %= count;
+      heroCtx.clearRect(0, 0, hero.width, hero.height);
+      heroCtx.fillStyle = '#141018';
+      heroCtx.fillRect(0, 0, hero.width, hero.height);
+      heroCtx.strokeStyle = 'rgba(169, 144, 171, .11)';
+      heroCtx.lineWidth = 1;
+      for (let x = 4; x < hero.width; x += 32) { heroCtx.beginPath(); heroCtx.moveTo(x + .5, 0); heroCtx.lineTo(x + .5, hero.height); heroCtx.stroke(); }
+      for (let y = 4; y < hero.height; y += 32) { heroCtx.beginPath(); heroCtx.moveTo(0, y + .5); heroCtx.lineTo(hero.width, y + .5); heroCtx.stroke(); }
+      const local = document.createElement('canvas');
+      local.width = role.size; local.height = role.size;
+      const localCtx = local.getContext('2d');
+      localCtx.clearRect(0, 0, role.size, role.size);
+      if (role.key === 'flyer') ellipse(heroCtx, 190, 342, 140, 36, 'rgba(105, 84, 117, .58)');
+      if (role.key === 'amplifier') {
+        ring(heroCtx, 260, 260, 206, 'rgba(121, 212, 207, .16)', 1);
+        ring(heroCtx, 260, 260, 198, 'rgba(216, 169, 110, .12)', 1, .25, 1.6);
+      }
+      drawSprite(localCtx, role, frame, state, seed, role.size);
+      heroCtx.imageSmoothingEnabled = false;
+      const pixelSize = role.size === 128 ? 3 : 6;
+      const drawSize = role.size * pixelSize;
+      heroCtx.drawImage(local, Math.floor((hero.width - drawSize) / 2), Math.floor((hero.height - drawSize) / 2), drawSize, drawSize);
+      document.getElementById('role-counter').textContent = `${fmt2(current + 1)} / 15`;
+      frameCounter.textContent = `КАДР ${fmt2(frame + 1)} / ${fmt2(count)}`;
+      timelineValue.textContent = fmt2(frame + 1);
+      frameRange.max = String(Math.max(0, count - 1));
+      frameRange.value = String(frame);
+    }
+
+    function selectRole(index) {
+      current = index;
+      const role = currentRole();
+      state = Object.keys(role.states)[0];
+      frame = 0;
+      document.getElementById('role-code').textContent = `${role.code} / ${role.group}`;
+      document.getElementById('role-title').textContent = role.name;
+      document.getElementById('role-description').textContent = role.desc;
+      document.getElementById('role-size').textContent = `${role.size} × ${role.size} px`;
+      stateSelect.innerHTML = Object.entries(role.states).map(([name, count]) => `<option value="${name}">${name.replaceAll('_', ' ')} · ${count} кадр${count === 1 ? '' : ''}</option>`).join('');
+      stateSelect.value = state;
+      document.querySelectorAll('.role-button').forEach((button, i) => button.setAttribute('aria-current', String(i === current)));
+      document.querySelectorAll('.thumb-button').forEach((button, i) => button.classList.toggle('selected-mark', i === current));
+      drawStage();
+    }
+
+    function drawThumbnail(canvas, role, roleIndex) {
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const local = document.createElement('canvas');
+      local.width = role.size; local.height = role.size;
+      const localCtx = local.getContext('2d');
+      const defaultState = role.key === 'flyer' ? 'flight' : role.key === 'burrower' ? 'emerge' : role.key === 'amplifier' ? 'charge' : role.key === 'collector' ? 'run_full' : role.key === 'rammer' ? 'crouch' : role.key === 'serpentine_walker' ? 'crawl' : 'idle';
+      drawSprite(localCtx, role, roleIndex % 4, defaultState, 417 + roleIndex, role.size);
+      const scale = role.size === 128 ? .75 : 1.8;
+      const size = role.size * scale;
+      ctx.drawImage(local, (canvas.width - size) / 2, (canvas.height - size) / 2, size, size);
+    }
+
+    function buildRoster() {
+      roster.forEach((role, index) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'role-button flex items-center gap-2 py-1.5 pl-2 text-left text-[10px] uppercase tracking-[.12em] text-[#817687]';
+        item.setAttribute('aria-current', String(index === current));
+        item.innerHTML = `<span class="w-6 shrink-0 text-[#e2a874]">${role.code}</span><span class="truncate">${role.name}</span>`;
+        item.addEventListener('click', () => selectRole(index));
+        roleList.appendChild(item);
+
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'thumb-button group border border-[#38303d] bg-[#19141d] p-2 text-left';
+        tile.setAttribute('aria-label', `Открыть роль ${role.name}`);
+        const canvas = document.createElement('canvas');
+        canvas.width = 112; canvas.height = 112;
+        canvas.className = 'mx-auto block w-full max-w-[112px]';
+        drawThumbnail(canvas, role, index);
+        tile.appendChild(canvas);
+        const label = document.createElement('div');
+        label.className = 'mt-2 flex items-center justify-between gap-2 border-t border-[#38303d] pt-2';
+        label.innerHTML = `<span class="truncate text-[9px] uppercase tracking-[.1em] text-[#d6cbd6]">${role.name}</span><span class="text-[9px] text-[#887b8b]">${role.group === 'BOSS' ? 'B' : role.code}</span>`;
+        tile.appendChild(label);
+        tile.addEventListener('click', () => { selectRole(index); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+        overviewGrid.appendChild(tile);
+      });
+    }
+
+    stateSelect.addEventListener('change', () => { state = stateSelect.value; frame = 0; drawStage(); });
+    seedInput.addEventListener('input', drawStage);
+    frameRange.addEventListener('input', () => { frame = Number(frameRange.value); drawStage(); });
+    document.getElementById('play-button').addEventListener('click', (event) => {
+      playing = !playing;
+      event.currentTarget.textContent = playing ? 'Пауза' : 'Воспроизвести';
+      lastTick = 0;
+    });
+    document.getElementById('seed-button').addEventListener('click', () => {
+      const next = (Number.parseInt(seedInput.value, 10) || 0) + 7919;
+      seedInput.value = String(next);
+      drawStage();
+    });
+    document.getElementById('download-button').addEventListener('click', () => {
+      const role = currentRole();
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = role.size; exportCanvas.height = role.size;
+      const exportCtx = exportCanvas.getContext('2d');
+      drawSprite(exportCtx, role, frame, state, Number.parseInt(seedInput.value, 10) || 0, role.size);
+      exportCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `${role.key}_${state}_${frame + 1}.png`;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }, 'image/png');
+    });
+
+    function animate(now) {
+      if (playing && now - lastTick > 230) {
+        frame = (frame + 1) % stateCount();
+        drawStage();
+        lastTick = now;
+      }
+      requestAnimationFrame(animate);
+    }
+
+    buildRoster();
+    selectRole(0);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
