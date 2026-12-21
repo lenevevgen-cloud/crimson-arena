@@ -653,6 +653,8 @@ class Monster:
         # Замедление (криопушка): стекается до 50%
         self.slow_factor = 0.0
         self.slow_timer = 0.0
+        self.hit_freeze = 0.0       # замирание цели попадания, с (шаг 30.1: мир не замирает, только цель)
+        self.hit_cool = 0.0         # кулдаун замирания этой цели, с
         # «Хрупкость» Абсолютного нуля (шаг 25 C): замедление, оболочка, кулдаун, монеты x2
         self.frost_t = 0.0          # секунд хрупкости осталось
         self.frost_slow = 0.0       # замедление хрупкости (берётся максимум с криопушкой)
@@ -707,6 +709,13 @@ class Monster:
         if self.profile is not None:
             return self.profile.name
         return self.spec.name
+
+    def tick_hit(self, real_dt: float) -> None:
+        """Таймеры замирания цели идут в реальном времени (шаг 30.1)."""
+        if self.hit_freeze > 0.0:
+            self.hit_freeze = max(0.0, self.hit_freeze - real_dt)
+        if self.hit_cool > 0.0:
+            self.hit_cool = max(0.0, self.hit_cool - real_dt)
 
     def apply_slow(self, factor: float, duration: float) -> None:
         self.slow_factor = min(0.5, self.slow_factor + factor)

@@ -8,7 +8,9 @@ build/
 dist/
 assets_bc/
 progress.json
-shots_*/
 leaderboard.txt
+
+# Логи ошибок окна загрузки (шаг 30.1, п.5): рантайм-артефакт, у каждого свой
+reports/load_errors/
 *.bak
 

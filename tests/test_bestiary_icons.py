@@ -1,0 +1,129 @@
+"""Шаг 30.1, п.3а/в/г: единый бокс иконок бестиария (contain), иконки эволюций по рецепту, меню без «РЕКОРДЫ».
+
+Запуск: python tests/test_bestiary_icons.py
+"""
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame  # noqa: E402
+
+import assets as A  # noqa: E402
+import bestiary as B  # noqa: E402
+import hud as H  # noqa: E402
+import main as M  # noqa: E402
+import menu_fx  # noqa: E402
+from evolutions import EVOLUTIONS  # noqa: E402
+from save_manager import SaveManager  # noqa: E402
+import test_corpses as T  # noqa: E402
+
+
+def _game_all_met() -> "M.Game":
+    g = T._game()
+    sm = SaveManager(path=os.path.join(tempfile.mkdtemp(), "progress.json"))
+    met = set(B.NEW_TYPES) | {"zombie", "boss:6"}
+    sm.codex_monsters = set(met)
+    sm.codex_seen = set(B.NEW_TYPES)
+    sm.kill_counts = {"burrower": 30, "resonator": 12, "wasp": 3, "collector": 7}
+    g.save = sm
+    return g
+
+
+def test_one_contain_box_for_all_bestiary_icons() -> None:
+    """Все виды (старые спрайты и новые силуэты) — contain в один квадрат BEST_ICON_BOX."""
+    g = _game_all_met()
+    es = B.entries(g.save)
+    assert es, "записи бестиария есть"
+    box = H.BEST_ICON_BOX
+    for e in es:
+        if e.mtype in B.NEW_TYPES:
+            img = g.hud._new_icon(e.mtype, True)
+        else:
+            img = g.hud._bestiary_sprite(e, g.assets["monsters"])
+        w, h = img.get_size()
+        assert max(w, h) <= box, (e.key, w, h, box)
+        assert max(w, h) >= box - 1, f"{e.key}: иконка не заполняет бокс по большей стороне ({w}×{h}, бокс {box})"
+
+
+def test_evolution_icons_by_recipe_same_box_as_upgrades() -> None:
+    g = T._game()
+    icons = g.assets["icons"]
+    for evo in EVOLUTIONS:
+        key = f"evo:{evo.uid}"
+        assert key in icons, f"нет иконки эволюции {evo.uid}"
+        img = icons[key]
+        assert img.get_size() == icons[evo.item].get_size() == (40, 40), (evo.uid, img.get_size())
+        assert any(img.get_at((x, y)).a > 0 for x in range(0, 40, 4) for y in range(0, 40, 4)), f"{evo.uid}: иконка пустая"
+
+
+def test_evolution_icon_has_weapon_badge() -> None:
+    """Иконка эволюции отличается от иконки своего предмета: в углу бейдж оружия по рецепту."""
+    icons = T._game().assets["icons"]
+    for evo in EVOLUTIONS:
+        a = pygame.image.tobytes(icons[f"evo:{evo.uid}"], "RGBA")
+        b = pygame.image.tobytes(icons[evo.item], "RGBA")
+        assert a != b, f"у эволюции {evo.uid} нет бейджа оружия"
+
+
+def test_missing_recipe_part_is_build_error_not_fallback() -> None:
+    """Нет иконки предмета или спрайта оружия — ошибка сборки (KeyError), а не буква и не пустой квадрат."""
+    icons = T._game().assets["icons"]
+    weapons = A._generate_weapon_sprites()
+    try:
+        A._generate_evolution_icons(icons, {})
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("без спрайтов оружия сборка должна падать")
+    try:
+        A._generate_evolution_icons({}, weapons)
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("без иконок предметов сборка должна падать")
+
+
+def test_menu_has_no_records_button_or_best_line() -> None:
+    assert "records" not in menu_fx.MENU_ORDER, menu_fx.MENU_ORDER
+    g = T._game()
+    assert not hasattr(g.hud, "menu_records_rect"), "кнопки «РЕКОРДЫ» нет"
+    g.save.best = 1234  # строка «Рекорд: N» раньше рисовалась при best > 0
+    g.best = 1234
+    texts = []
+
+    class FontSpy:
+        def __init__(self, f):
+            self._f = f
+
+        def render(self, text, *a, **k):
+            texts.append(str(text))
+            return self._f.render(text, *a, **k)
+
+        def __getattr__(self, name):
+            return getattr(self._f, name)
+
+    g.hud.font_sm = FontSpy(g.hud.font_sm)
+    g.state = M.STATE_MENU
+    g.draw()
+    assert not any(t.startswith("Рекорд") for t in texts), texts
+    assert not any("РЕКОРДЫ" in t for t in texts), texts
+    menu_skills = g.hud.menu_skills_rect
+    assert menu_skills.centerx == g.hud.w // 2, "«ДЕРЕВО УМЕНИЙ» по центру ряда"
+
+
+def main() -> int:
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    for t in tests:
+        t()
+        print("ok ", t.__name__)
+    print(f"итого: {len(tests)}/{len(tests)} тестов зелёные")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

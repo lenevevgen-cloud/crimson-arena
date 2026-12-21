@@ -74,6 +74,25 @@ def _lowpass(sig: np.ndarray, cutoff: float) -> np.ndarray:
     return out
 
 
+DASH_WHOOSH_S = 0.22  # длина взмаха рывка, с
+
+
+def _whoosh(n: int, f_from: float, f_to: float, seed: int) -> np.ndarray:
+    """Шум через однополюсный low-pass, у которого срез плавно уходит от f_from к f_to (звук «пролёта»).
+    Локальный генератор с сидом: глобальный np.random не трогается (детерминировано)."""
+    noise = np.random.default_rng(seed).uniform(-1.0, 1.0, n)
+    out = np.empty(n)
+    y = 0.0
+    dt = 1.0 / SR
+    span = max(1, n - 1)
+    for i in range(n):
+        fc = f_from + (f_to - f_from) * (i / span)
+        a = dt / (1.0 / (2.0 * math.pi * fc) + dt)
+        y += a * (noise[i] - y)
+        out[i] = y
+    return out
+
+
 def _to_sound(sig: np.ndarray, gain: float = 0.6) -> pygame.mixer.Sound:
     """Нормализация и упаковка в 16-битный стерео-буфер pygame (формат микшера)."""
     peak = float(np.max(np.abs(sig))) or 1.0
@@ -309,8 +328,11 @@ class SoundManager:
         factors = [1.0 - spread + 2.0 * spread * i / (EQUIP_VARIANTS - 1) for i in range(EQUIP_VARIANTS)]
         self.variants["equip"] = [_to_sound(_equip(k), 0.42) for k in factors]
         self.sounds["level_up"] = _to_sound(_blip((523.0, 659.0, 784.0, 1046.0), 0.07, 0.16), 0.5)
+        # Взмах у ног при старте рывка (шаг 30.1, п.7): шум со срезом, уходящим вниз, и спадом.
+        # Тихо (gain 0.30 и громкость play_fx 0.5), играет только на свободном канале — выстрелы не теряются.
+        n_whoosh = int(SR * DASH_WHOOSH_S)
         self.sounds["dash"] = _to_sound(
-            _lowpass(_noise(int(SR * 0.3)), 1200.0) * _env(int(SR * 0.3), 0.01, 0.09), 0.4
+            _whoosh(n_whoosh, 1400.0, 280.0, 0x0DA5) * _env(n_whoosh, 0.012, 0.10), 0.30
         )
         self.sounds["elite_die"] = _to_sound(_blip((440.0, 587.0, 740.0, 880.0, 1174.0), 0.06, 0.14), 0.55)
         # Стингеры: короткие, играют только на эффектных каналах (play → _sfx_channel)

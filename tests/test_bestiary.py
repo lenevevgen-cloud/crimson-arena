@@ -164,7 +164,7 @@ def test_drops_line_fits_card() -> None:
         for label, text in bestiary.new_card_rows(t, 25):
             lab = g.hud.font_xs.render(label + ": ", True, (0, 0, 0))
             w = g.hud.font_xs.size(text)[0] + lab.get_width()
-            avail = 536 - (hud_mod.NEW_ICON_BOX + 16) - 12
+            avail = 536 - (hud_mod.BEST_ICON_BOX + 16) - 12
             assert w <= avail, f"{t} «{label}» не влезает в карточку: {w} > {avail}"
     print("  карточки: строки «роняет» и «цифры» влезают в ширину карточки без обрезки")
 

@@ -1,0 +1,5 @@
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:228: UserWarning: 'fc-list' is missing, system fonts cannot be loaded on your platform
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:500: UserWarning: The system font 'arial' couldn't be found. Verify your font name input. Using the default font instead.
+window_total=2.221s  done->game_init_end=0.0091s  done->first_menu_draw=0.0091s
+last frames: [(10, 'Сборка музыки…'), (11, 'Готово')]
+menu_background is None at first draw: False  sprites loaded: 3 / 3

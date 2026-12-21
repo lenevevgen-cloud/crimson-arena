@@ -1,0 +1,188 @@
+"""Шаг 30.1, п.4: иконки Кодекса (уникальность, покрытие), бейджи классов, спрайты стволов, строки карточек
+(«После покупки…», «Ранг…») и граница клипа прокрутки.
+
+Строки, которые не помещаются в карточку даже с переносом, тест НЕ усекает молча: они собираются списком
+и выводятся в сообщении проверки (список — автору).
+Запуск: python tests/test_codex_icons.py
+"""
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame  # noqa: E402
+
+import codex as codex  # noqa: E402
+import codex_icons as CI  # noqa: E402
+import hud as H  # noqa: E402
+import main as M  # noqa: E402
+import rankfx  # noqa: E402
+import upgrades  # noqa: E402
+from evolutions import EVOLUTIONS  # noqa: E402
+from player import CHARACTER_CLASSES  # noqa: E402
+from weapons import WEAPONS  # noqa: E402
+from save_manager import SaveManager  # noqa: E402
+import test_corpses as T  # noqa: E402
+
+
+def _game() -> "M.Game":
+    g = T._game()
+    g.save = SaveManager(path=os.path.join(tempfile.mkdtemp(), "progress.json"))
+    g.save.all_weapons_open = True
+    return g
+
+
+def _wrap_lines(font, text: str, max_w: int) -> list:
+    """Тот же алгоритм переноса, что hud._draw_wrapped_text, но без ограничения по строкам."""
+    lines, line = [], ""
+    for w in text.split(" "):
+        test = (line + " " + w).strip()
+        if font.size(test)[0] <= max_w:
+            line = test
+        else:
+            lines.append(line)
+            line = w
+    if line:
+        lines.append(line)
+    return lines
+
+
+def test_upgrade_icons_are_unique() -> None:
+    """20 улучшений — 20 разных картинок (и разные пары категория+символ)."""
+    g = _game()
+    icons = g.assets["icons"]
+    pool = upgrades.UPGRADE_POOL
+    assert len(pool) == 20, len(pool)
+    digests = {}
+    for u in pool:
+        key = pygame.image.tobytes(icons[u.uid], "RGBA")
+        assert key not in digests, f"иконка {u.uid} повторяет {digests[key]}"
+        digests[key] = u.uid
+    specs = [CI.UPGRADE_ICON_SPEC[u.uid] for u in pool]
+    assert len(set(specs)) == len(specs), "пары (категория, символ) повторяются"
+    syms = [s for _, s in specs]
+    assert len(set(syms)) == len(syms), f"символы повторяются: {sorted(syms)}"
+
+
+def test_codex_tab_icons_unique_across_sections() -> None:
+    """Шаг 30.1, п.4г: на вкладке «Улучшения» 20 улучшений + 21 узел дерева + 15 товаров — 56 разных иконок
+    (по байтам и по паре категория+символ). Буквенных кружков нет: иконка берётся из assets по uid."""
+    g = _game()
+    icons = g.assets["icons"]
+    uids = [e.uid for _, entries in codex.upgrade_tab_sections(g.save, (), ()) for e in entries]
+    assert len(uids) == 56, len(uids)
+    seen = {}
+    for uid in uids:
+        assert uid in icons, f"нет иконки {uid} (ошибка сборки)"
+        key = pygame.image.tobytes(icons[uid], "RGBA")
+        assert key not in seen, f"иконка {uid} повторяет {seen[key]}"
+        seen[key] = uid
+    specs = [CI.CODEX_ICON_SPEC[u] for u in uids]
+    assert len(set(specs)) == len(specs), "пары (категория, символ) повторяются на вкладке"
+    assert len({s for _, s in specs}) == len(specs), "символы повторяются на вкладке"
+
+
+def test_skill_and_shop_specs_cover_pool() -> None:
+    import shop as SH
+    import skilltree as ST
+    assert set(CI.SKILL_ICON_SPEC) == {n.uid for n in ST.SKILL_NODES}, set(CI.SKILL_ICON_SPEC) ^ {n.uid for n in ST.SKILL_NODES}
+    assert set(CI.SHOP_ICON_SPEC) == {s.uid for s in SH.SHOP_POOL}, set(CI.SHOP_ICON_SPEC) ^ {s.uid for s in SH.SHOP_POOL}
+
+
+def test_upgrade_spec_covers_pool_exactly() -> None:
+    pool_uids = {u.uid for u in upgrades.UPGRADE_POOL}
+    assert set(CI.UPGRADE_ICON_SPEC) == pool_uids, (set(CI.UPGRADE_ICON_SPEC) ^ pool_uids)
+
+
+def test_every_card_has_icon() -> None:
+    """У каждого элемента вкладки «Оружие и классы» и «Улучшения» (улучшения) — иконка; без букв."""
+    icons = _game().assets["icons"]
+    for wid in WEAPONS:
+        assert f"wpn:{wid}" in icons, f"нет спрайта оружия {wid}"
+    for cid in CHARACTER_CLASSES:
+        assert f"cls:{cid}" in icons, f"нет бейджа класса {cid}"
+    for e in EVOLUTIONS:
+        assert f"evo:{e.uid}" in icons, f"нет иконки эволюции {e.uid}"
+    for u in upgrades.UPGRADE_POOL:
+        assert u.uid in icons, f"нет иконки улучшения {u.uid}"
+
+
+def test_weapon_icons_fill_contain_box() -> None:
+    icons = _game().assets["icons"]
+    for wid in WEAPONS:
+        img = icons[f"wpn:{wid}"]
+        assert img.get_size() == (CI.BOX, CI.BOX), (wid, img.get_size())
+        assert any(img.get_at((x, y)).a > 0 for x in range(CI.BOX) for y in range(CI.BOX)), f"{wid}: пустой спрайт"
+
+
+def test_class_badges_one_template_distinct_colour_and_detail() -> None:
+    icons = _game().assets["icons"]
+    cids = list(CHARACTER_CLASSES)
+    datas = [pygame.image.tobytes(icons[f"cls:{c}"], "RGBA") for c in cids]
+    assert len(set(datas)) == len(cids), "бейджи классов различаются"
+    cols = [CI.CLASS_BADGE_SPEC[c][0] for c in cids]
+    dets = [CI.CLASS_BADGE_SPEC[c][1] for c in cids]
+    assert len(set(cols)) == len(cids) and len(set(dets)) == len(cids), (cols, dets)
+
+
+def test_upgrade_card_lines_fit_or_are_listed() -> None:
+    """Строки карточки улучшения: «Ранг N → N+1 / max» в одну строку; «После покупки…» — не больше 3 строк.
+    Всё, что не помещается, перечисляется (не усекается молча)."""
+    g = _game()
+    hud = g.hud
+    font = hud.font_xs
+    text_w = H.CODEX_CARD_W - 32  # ширина строки эффекта в карточке улучшения (как в _paint_upgrade_card)
+    too_long, rank_bad = [], []
+    for u in upgrades.UPGRADE_POOL:
+        for lvl in range(0, u.max_level):
+            if font.size(f"Ранг {lvl} → {lvl + 1} / {u.max_level}")[0] > text_w:
+                rank_bad.append((u.uid, lvl))
+            lines = _wrap_lines(font, rankfx.upgrade_next_rank(u.uid, lvl), text_w)
+            if len(lines) > 3:
+                too_long.append((u.uid, lvl, len(lines), rankfx.upgrade_next_rank(u.uid, lvl)))
+    assert not rank_bad, f"строка «Ранг…» не помещается в одну строку: {rank_bad}"
+    assert not too_long, "строки «После покупки…» не помещаются в 3 строки (список автору):\n" + "\n".join(
+        f"  {uid} ур.{lvl}: {n} строк — {t}" for uid, lvl, n, t in too_long)
+
+
+def test_codex_scroll_clip_edge_matches_last_card() -> None:
+    """Шаг 30.1, п.4е: при полной прокрутке нижний край последней карточки совпадает с краем клипа (экран)."""
+    g = _game()
+    hud = g.hud
+    g.screen.fill((0, 0, 0))
+    hud.draw_codex(g.screen, g.save, 1, (), (), g.assets["icons"], 10 ** 6, g.assets["monsters"])
+    assert hud.codex_last_bottom == hud.codex_area.bottom, (hud.codex_last_bottom, hud.codex_area.bottom)
+
+
+def test_codex_card_lines_fit_or_are_listed() -> None:
+    """Строки карточек кодекса (улучшения): описание — 2 строки по ширине без иконки, эффект — 2 строки.
+    Непомещающиеся строки собираются списком (не усекаются молча)."""
+    g = _game()
+    font = g.hud.font_xs
+    desc_w = H.CODEX_CARD_W - 68   # _paint_codex_card: text_x = x+58, text_w = w-68
+    eff_w = H.CODEX_CARD_W - 20    # эффект: rect.w - 20, max_lines=2
+    too_long = []
+    for e in [e for _, entries in codex.upgrade_tab_sections(g.save, (), ()) for e in entries]:
+        for label, text, width, limit in (("описание", e.description, desc_w, 2), ("эффект", e.effect, eff_w, 2)):
+            n = len(_wrap_lines(font, text, width))
+            if n > limit:
+                too_long.append((e.uid, label, n, text))
+    assert not too_long, "строки карточек кодекса не помещаются (список автору):\n" + "\n".join(
+        f"  {uid} {label}: {n} строк — {text}" for uid, label, n, text in too_long)
+
+
+def main() -> int:
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    for t in tests:
+        t()
+        print("ok ", t.__name__)
+    print(f"итого: {len(tests)}/{len(tests)} тестов зелёные")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

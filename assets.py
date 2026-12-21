@@ -111,12 +111,16 @@ def _make_surface(size: Tuple[int, int]) -> pygame.Surface:
     return pygame.Surface(size, pygame.SRCALPHA)
 
 
+_CACHE_WRITE_FAILURES = 0  # сколько PNG не записано на диск: видно в окне загрузки (шаг 30.1, п.5)
+
+
 def _save_and_return(surf: pygame.Surface, filename: str) -> pygame.Surface:
-    """Сохраняет PNG (кеш) и возвращает поверхность. Ошибка записи не критична."""
+    """Сохраняет PNG (кеш) и возвращает поверхность. Ошибка записи не критична, но счётчик растёт."""
+    global _CACHE_WRITE_FAILURES
     try:
         pygame.image.save(surf, os.path.join(ASSETS_DIR, filename))
     except (pygame.error, OSError):
-        pass
+        _CACHE_WRITE_FAILURES += 1
     return surf
 
 
@@ -1426,74 +1430,62 @@ def _generate_pickups() -> Dict[str, pygame.Surface]:
     return result
 
 
+def _shade_icon(src: pygame.Surface) -> pygame.Surface:
+    """Объём иконки эволюции (шаг 30.1, п.3в, правка по ревью): светлая кромка сверху-слева, тень снизу-справа
+    внутри объекта и светлый контур по внешнему краю. Состав и размер не меняются. Читает исходный кадр, пишет копию."""
+    w, h = src.get_size()
+    out = src.copy()
+
+    def a(x: int, y: int) -> int:
+        return src.get_at((x, y)).a if 0 <= x < w and 0 <= y < h else 0
+
+    for y in range(h):
+        for x in range(w):
+            c = src.get_at((x, y))
+            if c.a == 0:
+                continue
+            open_tl = a(x - 1, y - 1) == 0 or a(x - 1, y) == 0 or a(x, y - 1) == 0
+            open_br = a(x + 1, y + 1) == 0 or a(x + 1, y) == 0 or a(x, y + 1) == 0
+            r, g, b = c.r, c.g, c.b
+            if open_tl and not open_br:
+                r, g, b = min(255, r + 40), min(255, g + 40), min(255, b + 40)  # блик сверху-слева
+            elif open_br and not open_tl:
+                r, g, b = max(0, r - 45), max(0, g - 45), max(0, b - 45)  # тень снизу-справа
+            if open_tl or open_br:  # внешний край объекта: светлая кромка
+                r, g, b = min(255, r + 70), min(255, g + 70), min(255, b + 70)
+            out.set_at((x, y), (r, g, b, c.a))
+    return out
+
+
+def _generate_evolution_icons(icons: Dict[str, pygame.Surface], weapons: Dict[str, pygame.Surface]) -> Dict[str, pygame.Surface]:
+    """Иконка каждой эволюции по рецепту «оружие + предмет» (шаг 30.1, п.3в): иконка предмета в том же
+    боксе 40×40, что у улучшений, и бейдж со спрайтом базового оружия в углу (золотое кольцо = эволюция).
+    Ключ — "evo:<uid>". Нет иконки предмета или спрайта оружия — KeyError: ошибка сборки, без фолбэка."""
+    from evolutions import EVOLUTIONS  # локально: evolutions не тянет assets, цикла нет
+
+    box, badge_d = 40, 22
+    out: Dict[str, pygame.Surface] = {}
+    for evo in EVOLUTIONS:
+        base = _shade_icon(icons[evo.item])
+        wsrc = weapons[evo.weapon]
+        surf = pygame.Surface((box, box), pygame.SRCALPHA)
+        pygame.draw.circle(surf, (20, 16, 28, 210), (box // 2, box // 2), box // 2)  # тёмная подложка-круг
+        surf.blit(base, (0, 0))
+        k = min((badge_d - 6) / max(1, wsrc.get_width()), (badge_d - 6) / max(1, wsrc.get_height()))
+        ws = pygame.transform.smoothscale(wsrc, (max(1, round(wsrc.get_width() * k)), max(1, round(wsrc.get_height() * k))))
+        badge = _make_surface((badge_d, badge_d))
+        pygame.draw.circle(badge, (20, 22, 30), (badge_d // 2, badge_d // 2), badge_d // 2)
+        pygame.draw.circle(badge, (255, 226, 110), (badge_d // 2, badge_d // 2), badge_d // 2, 2)
+        badge.blit(ws, ws.get_rect(center=(badge_d // 2, badge_d // 2)))
+        surf.blit(badge, (box - badge_d, box - badge_d))
+        out[f"evo:{evo.uid}"] = surf
+    return out
+
+
 def _generate_upgrade_icons() -> Dict[str, pygame.Surface]:
-    specs = {
-        "damage": ((235, 75, 75), "sword"),
-        "fire_rate": ((250, 175, 55), "bolts"),
-        "move_speed": ((75, 210, 245), "wing"),
-        "bullet_speed": ((255, 225, 90), "arrow"),
-        "magnet": ((185, 95, 250), "magnet"),
-        "xp_bonus": ((90, 235, 165), "star"),
-        "max_hp": ((225, 65, 95), "heart"),
-        "regen": ((100, 230, 115), "plus"),
-        "explosion": ((255, 125, 45), "burst"),
-        "crit": ((255, 235, 80), "crosshair"),
-        "multishot": ((95, 185, 255), "double"),
-        "dash_cd": ((130, 245, 255), "dash"),
-        "armor": ((150, 165, 190), "shield"),
-        "vampirism": ((190, 40, 75), "drop"),
-        "pierce": ((90, 220, 255), "pierce"),
-        "ammo_pack": ((120, 185, 95), "bullets"),  # uid апгрейда «Запасливость» (upgrades.py)
-        "accuracy": ((220, 220, 235), "scope"),
-        "knockback": ((235, 155, 80), "wave"),
-        "luck": ((245, 205, 70), "clover"),
-        "berserk": ((210, 50, 40), "flame"),
-    }
-    result: Dict[str, pygame.Surface] = {}
-    for uid, (col, symbol) in specs.items():
-        surf = _make_surface((40, 40))
-        _draw_outlined_rect(surf, (38, 43, 56), pygame.Rect(3, 3, 34, 34), 2, 7)
-        pygame.draw.rect(surf, col, (5, 5, 30, 30), 2, border_radius=5)
-        cx, cy = 20, 20
-        if symbol in ("sword", "pierce"):
-            pygame.draw.line(surf, col, (11, 29), (29, 11), 4)
-            pygame.draw.line(surf, (245, 245, 250), (13, 21), (19, 27), 3)
-        elif symbol in ("bolts", "dash"):
-            pygame.draw.polygon(surf, col, [(22, 8), (13, 21), (20, 21), (17, 32), (28, 18), (21, 18)])
-        elif symbol in ("heart", "drop"):
-            pygame.draw.circle(surf, col, (16, 17), 5)
-            pygame.draw.circle(surf, col, (24, 17), 5)
-            pygame.draw.polygon(surf, col, [(11, 19), (29, 19), (20, 30)])
-        elif symbol == "plus":
-            pygame.draw.rect(surf, col, (17, 10, 6, 20), border_radius=2)
-            pygame.draw.rect(surf, col, (10, 17, 20, 6), border_radius=2)
-        elif symbol == "shield":
-            pygame.draw.polygon(surf, col, [(11, 11), (29, 11), (28, 23), (20, 31), (12, 23)])
-        elif symbol == "burst":
-            for ang in range(0, 360, 45):
-                r = math.radians(ang)
-                pygame.draw.line(surf, col, (cx, cy), (int(cx + math.cos(r) * 11), int(cy + math.sin(r) * 11)), 3)
-            pygame.draw.circle(surf, (255, 235, 160), (cx, cy), 5)
-        elif symbol in ("crosshair", "scope"):
-            pygame.draw.circle(surf, col, (cx, cy), 9, 2)
-            pygame.draw.line(surf, col, (cx - 12, cy), (cx + 12, cy), 2)
-            pygame.draw.line(surf, col, (cx, cy - 12), (cx, cy + 12), 2)
-        elif symbol in ("double", "bullets"):
-            pygame.draw.rect(surf, col, (12, 11, 5, 18), border_radius=2)
-            pygame.draw.rect(surf, col, (23, 11, 5, 18), border_radius=2)
-        elif symbol == "magnet":
-            pygame.draw.arc(surf, col, (11, 11, 18, 18), math.pi, 2 * math.pi, 4)
-            pygame.draw.line(surf, col, (11, 11), (11, 20), 4)
-            pygame.draw.line(surf, col, (29, 11), (29, 20), 4)
-        else:
-            pts = []
-            for i in range(10):
-                ang = math.radians(i * 36 - 90)
-                rad = 11 if i % 2 == 0 else 5
-                pts.append((int(cx + math.cos(ang) * rad), int(cy + math.sin(ang) * rad)))
-            pygame.draw.polygon(surf, col, pts)
-        result[uid] = _save_and_return(surf, f"icon_{uid}.png")
-    return result
+    """Иконки Кодекса (шаг 30.1, п.4а/г): улучшения, узлы дерева, товары магазина — см. codex_icons.py."""
+    import codex_icons  # локально: модуль без зависимостей от assets
+    return codex_icons.build_upgrade_icons(codex_icons.CODEX_ICON_SPEC.keys())
 
 
 # ---------------------------------------------------------------------------
@@ -1646,6 +1638,12 @@ def generate_all_assets() -> Dict[str, object]:
     return _copy_tree(_ALL_ASSETS, {})
 
 
+def store_built_assets(result: Dict[str, object]) -> None:
+    """Окно загрузки отдаёт готовый результат пошаговой сборки: дальше generate_all_assets берёт его из кеша."""
+    global _ALL_ASSETS
+    _ALL_ASSETS = result
+
+
 def _copy_tree(obj: object, memo: Dict[int, object]) -> object:
     """Копия дерева словарей/списков/кортежей с поверхностями; общие ссылки сохраняются через memo."""
     key = id(obj)
@@ -1672,32 +1670,162 @@ def _copy_tree(obj: object, memo: Dict[int, object]) -> object:
     return out
 
 
+class AssetBuild:
+    """Пошаговая сборка ассетов (шаг 30.1, п.5): крупная группа — отдельный шаг прогресса.
+
+    Окно загрузки вызывает run_next() между кадрами окна, поэтому прогресс отражает фактические шаги,
+    а не таймер. Фолбэки записываются в notes и видны в окне (не молча): запасной шрифт, PNG-кеш не записан.
+    Ошибка шага не глотается: исключение уходит наверх с именем шага (см. loading.run_loading).
+    """
+
+    def __init__(self) -> None:
+        try:
+            os.makedirs(ASSETS_DIR, exist_ok=True)
+        except OSError:
+            pass  # кеш PNG не нужен для работы: без папки файлы просто не пишутся
+        self.parts: Dict[str, object] = {}
+        self.notes: List[str] = []
+        self._steps: List[Tuple[str, Callable[[], None]]] = self._make_steps()
+        self.index = 0
+
+    @property
+    def total(self) -> int:
+        return len(self._steps)
+
+    def label(self, i: int) -> str:
+        return self._steps[i][0]
+
+    def add_step(self, label: str, fn: Callable[[], None]) -> None:
+        """Дополнительный шаг окна загрузки (звуки и музыка, см. loading.default_build); только до запуска."""
+        if self.index:
+            raise RuntimeError("шаг можно добавить только до начала сборки")
+        self._steps.append((label, fn))
+
+    def done(self) -> bool:
+        return self.index >= len(self._steps)
+
+    def run_next(self) -> str:
+        """Выполняет очередной шаг и возвращает его название. Ошибка шага — исключение с этим названием."""
+        label, fn = self._steps[self.index]
+        before = _CACHE_WRITE_FAILURES
+        try:
+            fn()
+        except Exception as exc:  # имя шага — в сообщении: окно загрузки покажет, где упало
+            raise AssetStepError(label, exc) from exc
+        if _CACHE_WRITE_FAILURES > before:
+            self.notes.append(f"PNG-кеш не записан ({_CACHE_WRITE_FAILURES - before} шт.): работаем без кеша на диске")
+        self.index += 1
+        return label
+
+    def result(self) -> Dict[str, object]:
+        if not self.done():
+            raise RuntimeError("сборка ассетов не завершена")
+        p = self.parts
+        return {
+            "player": p["player"],
+            "player_classes": p["player_classes"],  # шаг 28 C: скины классов
+            "monsters": p["monsters"],
+            "weapons": p["weapons"],
+            "muzzle": p["muzzle"],
+            "bullets": p["bullets"],
+            "tiles": p["tiles"],
+            "theme_tiles": p["theme_tiles"],
+            "pickups": p["pickups"],
+            "icons": p["icons"],
+            "menu_background": p["menu_background"],  # 1280x720
+            "shop_panel": p["shop_panel"],            # 256x256, тайлируется
+            "shop_frame": p["shop_frame"],            # 96x96, 9-slice, border=SHOP_FRAME_BORDER
+        }
+
+    def _make_steps(self) -> List[Tuple[str, Callable[[], None]]]:
+        p = self.parts
+
+        def stats() -> None:
+            # Таблицы характеристик: пустая таблица — ошибка загрузки, а не пустой выбор в меню
+            import shop as _shop
+            import skilltree as _skill
+            import upgrades as _upg
+            import weapons as _wpn
+            counts = {"оружие": len(_wpn.WEAPONS), "улучшения": len(_upg.UPGRADE_POOL),
+                      "узлы дерева": len(_skill.SKILL_NODES), "товары магазина": len(_shop.SHOP_POOL)}
+            empty = [k for k, v in counts.items() if v <= 0]
+            if empty:
+                raise ValueError("пустые таблицы: " + ", ".join(empty))
+
+        def fonts() -> None:
+            import typography as _typo
+            if pygame.font.match_font(_typo.FACE) is None:
+                self.notes.append(f"шрифт «{_typo.FACE}» не найден: запасной системный шрифт")
+
+        def tiles() -> None:
+            p["decor"] = _generate_decor()
+            p["tiles"] = _generate_tiles_and_obstacles(p["decor"])
+            p["theme_tiles"] = {DEFAULT_THEME: p["tiles"]}
+            p["theme_tiles"].update(_generate_theme_tiles(p["decor"]))
+
+        def player() -> None:
+            p["player"] = _generate_player_sprites()  # базовые кадры: один раз, классы — перекраской
+            p["player_classes"] = _generate_player_class_sprites(p["player"])
+
+        def monsters() -> None:
+            p["monsters"] = _generate_monster_sprites()
+
+        def weapons() -> None:
+            p["weapons"] = _generate_weapon_sprites()
+            p["muzzle"] = _generate_muzzle_flashes()
+            p["bullets"] = _generate_bullet_sprites()
+
+        def icons() -> None:
+            import codex_icons  # шаг 30.1, п.4: иконки Кодекса, бейджи классов, спрайты стволов
+            ic = _generate_upgrade_icons()
+            ic.update(_generate_evolution_icons(ic, p["weapons"]))  # шаг 30.1, п.3в
+            for wid, spr in p["weapons"].items():
+                ic[f"wpn:{wid}"] = codex_icons.make_weapon_icon(spr)
+            for cid in codex_icons.CLASS_BADGE_SPEC:
+                ic[f"cls:{cid}"] = codex_icons.make_class_badge(cid)
+            p["icons"] = ic
+
+        def items() -> None:
+            p["pickups"] = _generate_pickups()
+            p["shop_panel"] = _generate_shop_panel()
+            p["shop_frame"] = _generate_shop_frame()
+
+        def menu_bg() -> None:
+            p["menu_background"] = _generate_menu_background()
+
+        return [
+            ("Сборка таблиц характеристик…", stats),
+            ("Проверка шрифтов…", fonts),
+            ("Сборка тайлов и декора…", tiles),
+            ("Сборка спрайтов игрока и классов…", player),
+            ("Сборка спрайтов врагов…", monsters),
+            ("Сборка оружия и снарядов…", weapons),
+            ("Сборка иконок Кодекса…", icons),
+            ("Сборка предметов и магазина…", items),
+            ("Сборка фона главного меню…", menu_bg),
+        ]
+
+
+class AssetStepError(RuntimeError):
+    """Шаг сборки ассетов упал: step — название шага для окна загрузки и лога."""
+
+    def __init__(self, step: str, cause: BaseException) -> None:
+        super().__init__(f"{step} {type(cause).__name__}: {cause}")
+        self.step = step
+        self.cause = cause
+
+
+def assets_ready() -> bool:
+    """Ассеты уже собраны в этом процессе (холодного старта нет). Окно загрузки показывается только если False."""
+    return _ALL_ASSETS is not None
+
+
 def _build_all_assets() -> Dict[str, object]:
-    """Сама генерация (без кеша); см. generate_all_assets."""
-    try:
-        os.makedirs(ASSETS_DIR, exist_ok=True)
-    except OSError:
-        pass  # кеш PNG не нужен для работы: без папки файлы просто не пишутся
-    decor = _generate_decor()
-    default_tiles = _generate_tiles_and_obstacles(decor)
-    theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}
-    theme_tiles.update(_generate_theme_tiles(decor))
-    _player_base = _generate_player_sprites()  # базовые кадры игрока: один раз, классы — перекраской
-    return {
-        "player": _player_base,
-        "player_classes": _generate_player_class_sprites(_player_base),  # шаг 28 C: скины классов
-        "monsters": _generate_monster_sprites(),
-        "weapons": _generate_weapon_sprites(),
-        "muzzle": _generate_muzzle_flashes(),
-        "bullets": _generate_bullet_sprites(),
-        "tiles": default_tiles,
-        "theme_tiles": theme_tiles,
-        "pickups": _generate_pickups(),
-        "icons": _generate_upgrade_icons(),
-        "menu_background": _generate_menu_background(),   # 1280x720
-        "shop_panel": _generate_shop_panel(),             # 256x256, тайлируется
-        "shop_frame": _generate_shop_frame(),             # 96x96, 9-slice, border=SHOP_FRAME_BORDER
-    }
+    """Полная сборка без окна (тесты и служебные вызовы); см. AssetBuild для пошагового режима."""
+    build = AssetBuild()
+    while not build.done():
+        build.run_next()
+    return build.result()
 
 
 @functools.lru_cache(maxsize=64)
