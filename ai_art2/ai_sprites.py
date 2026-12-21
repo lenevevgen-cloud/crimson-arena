@@ -1569,3 +1569,125 @@ def generate_boss_final_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
         rng = random.Random(seed * 1000 + offset)
         out[view] = _frames(128, 4, lambda s, i, r, v=view: _final_view(s, i, r, v), rng)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Шаг 30.3, направления: serpentine_walker (crawl 6), marksman (walk 4), rammer (walk 4). Вид down — фронт, up — тыл.
+# Тот же контракт, что у пилота: right — канон, left — зеркало, down/up — новые кадры той же длины.
+# ---------------------------------------------------------------------------
+
+def _serpentine_view(image: pygame.Surface, frame: int, rng: random.Random, view: str) -> None:
+    ink, deep, teal, pale, amber = (33, 57, 68), (66, 121, 132), (131, 199, 188), (216, 233, 206), (217, 154, 104)
+    wave = (0, 2, 0, -2, 0, 2)[frame % 6]
+    if view == "down":
+        # фронт: широкая голова сверху, пасть и два янтарных огня спереди (телеграф), сегменты сужаются вниз
+        _poly(image, [(17, 7), (35, 7), (38, 13), (33, 19), (19, 19), (14, 13)], teal, pale)
+        _line(image, [(18, 12), (34, 12)], ink, 2)
+        _circle(image, (21, 12), 1, amber)
+        _circle(image, (31, 12), 1, amber)
+        _poly(image, [(22, 17), (30, 17), (27, 20), (25, 20)], ink, amber)
+        _line(image, [(19, 9), (25, 9)], pale)
+        for j, (w, cy) in enumerate(((16, 25), (13, 31), (10, 37), (7, 42))):
+            x = 26 + (wave if j % 2 == 0 else -wave) // 2
+            _poly(image, [(x - w // 2, cy), (x - w // 2 + 2, cy - 4), (x + w // 2 - 2, cy - 4), (x + w // 2, cy),
+                          (x + w // 2 - 2, cy + 4), (x - w // 2 + 2, cy + 4)], deep if j % 2 else teal, pale)
+            _line(image, [(x - w // 2 + 3, cy), (x + w // 2 - 3, cy)], pale)
+    else:
+        # тыл: хвостовые сегменты уходят вверх, головы не видно, светлая линия по хребту
+        for j in range(4):
+            y = 40 - j * 8
+            x = 25 + ((j % 2) * 2 - 1) * (wave if j % 2 == 0 else -wave)
+            _poly(image, [(x - 9, y), (x, y - 4), (x + 9, y), (x + 8, y + 5), (x - 8, y + 5)], deep if j % 2 else teal, pale)
+            _line(image, [(x - 4, y + 1), (x + 4, y + 1)], amber if j == 1 else pale)
+        _poly(image, [(19, 8), (25, 5), (31, 8), (25, 12)], teal, pale)
+        _circle(image, (25, 9), 1, amber)
+    _grain(image, rng, pale, 3, (8, 8, 44, 44))
+
+
+def generate_serpentine_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
+    base = generate_serpentine_walker(seed)["crawl"]
+    out: dict[str, list[pygame.Surface]] = {"right": base, "left": [pygame.transform.flip(f, True, False) for f in base]}
+    for view, offset in (("down", 7), ("up", 11)):
+        rng = random.Random(seed * 1000 + offset)
+        out[view] = _frames(52, len(base), lambda s, i, r, v=view: _serpentine_view(s, i, r, v), rng)
+    return out
+
+
+def _marksman_view(image: pygame.Surface, frame: int, rng: random.Random, view: str) -> None:
+    ink, indigo, steel, pale, amber = (43, 44, 72), (98, 94, 153), (154, 169, 213), (220, 230, 242), (230, 167, 118)
+    lift = (0, 1, 0, -1)[frame % 4]
+    if view == "down":
+        # фронт: капюшон-клюв по центру, винтовка направлена на зрителя (короткий ствол и прицел)
+        _poly(image, [(18, 12), (26, 9), (34, 13), (32, 24), (26, 27), (19, 24)], indigo, steel)
+        _poly(image, [(21, 16), (26, 14), (31, 17), (28, 22), (23, 22)], pale, steel)
+        _line(image, [(22, 18), (24, 18)], ink, 2)
+        _line(image, [(28, 18), (30, 18)], ink, 2)
+        _circle(image, (23, 17), 1, amber)
+        _circle(image, (29, 17), 1, amber)
+        _poly(image, [(19, 26), (31, 26), (32, 36), (18, 36)], steel, indigo)
+        _rect(image, (22, 24, 6, 4), steel, pale)
+        _circle(image, (25, 26), 2, amber)
+        _poly(image, [(20, 35), (24, 36), (22 + lift, 46), (18 + lift, 47)], indigo, steel)
+        _poly(image, [(27, 35), (31, 36), (30 - lift, 46), (26 - lift, 47)], indigo, steel)
+        _line(image, [(17 + lift, 47), (24 + lift, 47)], ink, 2)
+        _line(image, [(26 - lift, 47), (33 - lift, 47)], ink, 2)
+    else:
+        # тыл: капюшон без лица, приклад винтовки за спиной, антенна с маячком
+        _poly(image, [(18, 12), (26, 9), (34, 13), (32, 24), (26, 27), (19, 24)], indigo, steel)
+        _line(image, [(26, 10), (26, 6)], steel, 2)
+        _circle(image, (26, 5), 2, amber)
+        _poly(image, [(20, 22), (32, 22), (33, 34), (19, 34)], indigo, steel)
+        _rect(image, (22, 13, 8, 5), steel, pale)
+        _line(image, [(16, 20), (12, 14)], steel, 2)
+        _poly(image, [(20, 34), (24, 35), (22 + lift, 46), (18 + lift, 47)], indigo, steel)
+        _poly(image, [(27, 34), (31, 35), (30 - lift, 46), (26 - lift, 47)], indigo, steel)
+        _line(image, [(17 + lift, 47), (24 + lift, 47)], ink, 2)
+        _line(image, [(26 - lift, 47), (33 - lift, 47)], ink, 2)
+    _grain(image, rng, pale, 3, (12, 12, 40, 40))
+
+
+def generate_marksman_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
+    base = generate_marksman(seed)["walk"]
+    out: dict[str, list[pygame.Surface]] = {"right": base, "left": [pygame.transform.flip(f, True, False) for f in base]}
+    for view, offset in (("down", 7), ("up", 11)):
+        rng = random.Random(seed * 1000 + offset)
+        out[view] = _frames(52, len(base), lambda s, i, r, v=view: _marksman_view(s, i, r, v), rng)
+    return out
+
+
+def _rammer_view(image: pygame.Surface, frame: int, rng: random.Random, view: str) -> None:
+    ink, hide, coral, gold, pale = (58, 39, 58), (130, 76, 88), (195, 127, 103), (225, 185, 121), (184, 200, 186)
+    step = (0, 2, 0, -2)[frame % 4]
+    if view == "down":
+        # фронт: низкая голова с рогами, широкие плечи, две лапы-таранa внизу
+        _poly(image, [(12, 18), (20, 12), (32, 12), (40, 18), (38, 30), (26, 34), (14, 30)], hide, pale)
+        _poly(image, [(16, 20), (22, 16), (30, 16), (36, 20), (33, 27), (25, 29), (18, 27)], coral, gold)
+        _poly(image, [(18, 14), (14, 6), (22, 12)], gold, pale)
+        _poly(image, [(34, 14), (38, 6), (30, 12)], gold, pale)
+        _line(image, [(20, 22), (32, 22)], ink, 2)
+        _circle(image, (21, 24), 1, pale)
+        _circle(image, (31, 24), 1, pale)
+        _poly(image, [(17, 32), (23, 33), (22 + step, 42), (16 + step, 44)], hide, pale)
+        _poly(image, [(29, 33), (35, 32), (36 - step, 42), (30 - step, 44)], hide, pale)
+        _line(image, [(15 + step, 44), (22 + step, 44)], ink, 2)
+        _line(image, [(30 - step, 44), (37 - step, 44)], ink, 2)
+    else:
+        # тыл: пластины со шипами вдоль спины, без лица, таран сзади виден как круглый блок
+        _poly(image, [(12, 18), (20, 12), (32, 12), (40, 18), (38, 30), (26, 34), (14, 30)], hide, pale)
+        for x in (18, 25, 32):
+            _poly(image, [(x - 3, 16), (x, 9), (x + 3, 16)], coral, pale)
+        _line(image, [(16, 22), (36, 22)], gold, 2)
+        _poly(image, [(19, 30), (25, 31), (24 + step, 42), (18 + step, 44)], hide, pale)
+        _poly(image, [(29, 31), (35, 30), (36 - step, 42), (30 - step, 44)], hide, pale)
+        _line(image, [(16 + step, 44), (23 + step, 44)], ink, 2)
+        _line(image, [(31 - step, 44), (38 - step, 44)], ink, 2)
+    _grain(image, rng, pale, 3, (10, 10, 42, 42))
+
+
+def generate_rammer_views(seed: int = 0) -> dict[str, list[pygame.Surface]]:
+    base = generate_rammer(seed)["walk"]
+    out: dict[str, list[pygame.Surface]] = {"right": base, "left": [pygame.transform.flip(f, True, False) for f in base]}
+    for view, offset in (("down", 7), ("up", 11)):
+        rng = random.Random(seed * 1000 + offset)
+        out[view] = _frames(52, len(base), lambda s, i, r, v=view: _rammer_view(s, i, r, v), rng)
+    return out
