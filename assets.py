@@ -111,12 +111,16 @@ def _make_surface(size: Tuple[int, int]) -> pygame.Surface:
     return pygame.Surface(size, pygame.SRCALPHA)
 
 
+_CACHE_WRITE_FAILURES = 0  # сколько PNG не записано на диск: видно в окне загрузки (шаг 30.1, п.5)
+
+
 def _save_and_return(surf: pygame.Surface, filename: str) -> pygame.Surface:
-    """Сохраняет PNG (кеш) и возвращает поверхность. Ошибка записи не критична."""
+    """Сохраняет PNG (кеш) и возвращает поверхность. Ошибка записи не критична, но счётчик растёт."""
+    global _CACHE_WRITE_FAILURES
     try:
         pygame.image.save(surf, os.path.join(ASSETS_DIR, filename))
     except (pygame.error, OSError):
-        pass
+        _CACHE_WRITE_FAILURES += 1
     return surf
 
 
@@ -1634,6 +1638,12 @@ def generate_all_assets() -> Dict[str, object]:
     return _copy_tree(_ALL_ASSETS, {})
 
 
+def store_built_assets(result: Dict[str, object]) -> None:
+    """Окно загрузки отдаёт готовый результат пошаговой сборки: дальше generate_all_assets берёт его из кеша."""
+    global _ALL_ASSETS
+    _ALL_ASSETS = result
+
+
 def _copy_tree(obj: object, memo: Dict[int, object]) -> object:
     """Копия дерева словарей/списков/кортежей с поверхностями; общие ссылки сохраняются через memo."""
     key = id(obj)
@@ -1660,40 +1670,162 @@ def _copy_tree(obj: object, memo: Dict[int, object]) -> object:
     return out
 
 
+class AssetBuild:
+    """Пошаговая сборка ассетов (шаг 30.1, п.5): крупная группа — отдельный шаг прогресса.
+
+    Окно загрузки вызывает run_next() между кадрами окна, поэтому прогресс отражает фактические шаги,
+    а не таймер. Фолбэки записываются в notes и видны в окне (не молча): запасной шрифт, PNG-кеш не записан.
+    Ошибка шага не глотается: исключение уходит наверх с именем шага (см. loading.run_loading).
+    """
+
+    def __init__(self) -> None:
+        try:
+            os.makedirs(ASSETS_DIR, exist_ok=True)
+        except OSError:
+            pass  # кеш PNG не нужен для работы: без папки файлы просто не пишутся
+        self.parts: Dict[str, object] = {}
+        self.notes: List[str] = []
+        self._steps: List[Tuple[str, Callable[[], None]]] = self._make_steps()
+        self.index = 0
+
+    @property
+    def total(self) -> int:
+        return len(self._steps)
+
+    def label(self, i: int) -> str:
+        return self._steps[i][0]
+
+    def add_step(self, label: str, fn: Callable[[], None]) -> None:
+        """Дополнительный шаг окна загрузки (звуки и музыка, см. loading.default_build); только до запуска."""
+        if self.index:
+            raise RuntimeError("шаг можно добавить только до начала сборки")
+        self._steps.append((label, fn))
+
+    def done(self) -> bool:
+        return self.index >= len(self._steps)
+
+    def run_next(self) -> str:
+        """Выполняет очередной шаг и возвращает его название. Ошибка шага — исключение с этим названием."""
+        label, fn = self._steps[self.index]
+        before = _CACHE_WRITE_FAILURES
+        try:
+            fn()
+        except Exception as exc:  # имя шага — в сообщении: окно загрузки покажет, где упало
+            raise AssetStepError(label, exc) from exc
+        if _CACHE_WRITE_FAILURES > before:
+            self.notes.append(f"PNG-кеш не записан ({_CACHE_WRITE_FAILURES - before} шт.): работаем без кеша на диске")
+        self.index += 1
+        return label
+
+    def result(self) -> Dict[str, object]:
+        if not self.done():
+            raise RuntimeError("сборка ассетов не завершена")
+        p = self.parts
+        return {
+            "player": p["player"],
+            "player_classes": p["player_classes"],  # шаг 28 C: скины классов
+            "monsters": p["monsters"],
+            "weapons": p["weapons"],
+            "muzzle": p["muzzle"],
+            "bullets": p["bullets"],
+            "tiles": p["tiles"],
+            "theme_tiles": p["theme_tiles"],
+            "pickups": p["pickups"],
+            "icons": p["icons"],
+            "menu_background": p["menu_background"],  # 1280x720
+            "shop_panel": p["shop_panel"],            # 256x256, тайлируется
+            "shop_frame": p["shop_frame"],            # 96x96, 9-slice, border=SHOP_FRAME_BORDER
+        }
+
+    def _make_steps(self) -> List[Tuple[str, Callable[[], None]]]:
+        p = self.parts
+
+        def stats() -> None:
+            # Таблицы характеристик: пустая таблица — ошибка загрузки, а не пустой выбор в меню
+            import shop as _shop
+            import skilltree as _skill
+            import upgrades as _upg
+            import weapons as _wpn
+            counts = {"оружие": len(_wpn.WEAPONS), "улучшения": len(_upg.UPGRADE_POOL),
+                      "узлы дерева": len(_skill.SKILL_NODES), "товары магазина": len(_shop.SHOP_POOL)}
+            empty = [k for k, v in counts.items() if v <= 0]
+            if empty:
+                raise ValueError("пустые таблицы: " + ", ".join(empty))
+
+        def fonts() -> None:
+            import typography as _typo
+            if pygame.font.match_font(_typo.FACE) is None:
+                self.notes.append(f"шрифт «{_typo.FACE}» не найден: запасной системный шрифт")
+
+        def tiles() -> None:
+            p["decor"] = _generate_decor()
+            p["tiles"] = _generate_tiles_and_obstacles(p["decor"])
+            p["theme_tiles"] = {DEFAULT_THEME: p["tiles"]}
+            p["theme_tiles"].update(_generate_theme_tiles(p["decor"]))
+
+        def player() -> None:
+            p["player"] = _generate_player_sprites()  # базовые кадры: один раз, классы — перекраской
+            p["player_classes"] = _generate_player_class_sprites(p["player"])
+
+        def monsters() -> None:
+            p["monsters"] = _generate_monster_sprites()
+
+        def weapons() -> None:
+            p["weapons"] = _generate_weapon_sprites()
+            p["muzzle"] = _generate_muzzle_flashes()
+            p["bullets"] = _generate_bullet_sprites()
+
+        def icons() -> None:
+            import codex_icons  # шаг 30.1, п.4: иконки Кодекса, бейджи классов, спрайты стволов
+            ic = _generate_upgrade_icons()
+            ic.update(_generate_evolution_icons(ic, p["weapons"]))  # шаг 30.1, п.3в
+            for wid, spr in p["weapons"].items():
+                ic[f"wpn:{wid}"] = codex_icons.make_weapon_icon(spr)
+            for cid in codex_icons.CLASS_BADGE_SPEC:
+                ic[f"cls:{cid}"] = codex_icons.make_class_badge(cid)
+            p["icons"] = ic
+
+        def items() -> None:
+            p["pickups"] = _generate_pickups()
+            p["shop_panel"] = _generate_shop_panel()
+            p["shop_frame"] = _generate_shop_frame()
+
+        def menu_bg() -> None:
+            p["menu_background"] = _generate_menu_background()
+
+        return [
+            ("Сборка таблиц характеристик…", stats),
+            ("Проверка шрифтов…", fonts),
+            ("Сборка тайлов и декора…", tiles),
+            ("Сборка спрайтов игрока и классов…", player),
+            ("Сборка спрайтов врагов…", monsters),
+            ("Сборка оружия и снарядов…", weapons),
+            ("Сборка иконок Кодекса…", icons),
+            ("Сборка предметов и магазина…", items),
+            ("Сборка фона главного меню…", menu_bg),
+        ]
+
+
+class AssetStepError(RuntimeError):
+    """Шаг сборки ассетов упал: step — название шага для окна загрузки и лога."""
+
+    def __init__(self, step: str, cause: BaseException) -> None:
+        super().__init__(f"{step} {type(cause).__name__}: {cause}")
+        self.step = step
+        self.cause = cause
+
+
+def assets_ready() -> bool:
+    """Ассеты уже собраны в этом процессе (холодного старта нет). Окно загрузки показывается только если False."""
+    return _ALL_ASSETS is not None
+
+
 def _build_all_assets() -> Dict[str, object]:
-    """Сама генерация (без кеша); см. generate_all_assets."""
-    try:
-        os.makedirs(ASSETS_DIR, exist_ok=True)
-    except OSError:
-        pass  # кеш PNG не нужен для работы: без папки файлы просто не пишутся
-    decor = _generate_decor()
-    default_tiles = _generate_tiles_and_obstacles(decor)
-    theme_tiles: Dict[str, Dict[str, pygame.Surface]] = {DEFAULT_THEME: default_tiles}
-    theme_tiles.update(_generate_theme_tiles(decor))
-    _player_base = _generate_player_sprites()  # базовые кадры игрока: один раз, классы — перекраской
-    _weapons = _generate_weapon_sprites()
-    _icons = _generate_upgrade_icons()
-    _icons.update(_generate_evolution_icons(_icons, _weapons))  # шаг 30.1, п.3в: иконка эволюции по рецепту
-    import codex_icons  # шаг 30.1, п.4б/в: спрайты стволов и бейджи классов в том же словаре иконок
-    for _wid, _spr in _weapons.items():
-        _icons[f"wpn:{_wid}"] = codex_icons.make_weapon_icon(_spr)
-    for _cid in codex_icons.CLASS_BADGE_SPEC:
-        _icons[f"cls:{_cid}"] = codex_icons.make_class_badge(_cid)
-    return {
-        "player": _player_base,
-        "player_classes": _generate_player_class_sprites(_player_base),  # шаг 28 C: скины классов
-        "monsters": _generate_monster_sprites(),
-        "weapons": _weapons,
-        "muzzle": _generate_muzzle_flashes(),
-        "bullets": _generate_bullet_sprites(),
-        "tiles": default_tiles,
-        "theme_tiles": theme_tiles,
-        "pickups": _generate_pickups(),
-        "icons": _icons,
-        "menu_background": _generate_menu_background(),   # 1280x720
-        "shop_panel": _generate_shop_panel(),             # 256x256, тайлируется
-        "shop_frame": _generate_shop_frame(),             # 96x96, 9-slice, border=SHOP_FRAME_BORDER
-    }
+    """Полная сборка без окна (тесты и служебные вызовы); см. AssetBuild для пошагового режима."""
+    build = AssetBuild()
+    while not build.done():
+        build.run_next()
+    return build.result()
 
 
 @functools.lru_cache(maxsize=64)

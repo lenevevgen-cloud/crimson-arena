@@ -35,12 +35,14 @@ from assets import (
     acid_puddle_surface,
     fire_puddle_surface,
     toxic_puddle_surface,
+    assets_ready,
     generate_all_assets,
     level_tileset,
     theme_for_level,
 )
 import hud as hud_module
 import bestiary
+import loading  # окно загрузки при холодном старте (шаг 30.1, п.5)
 from damage import (
     KIND_BLAST,
     KIND_ZONE,
@@ -409,15 +411,22 @@ class Game:
         self.display_mode = screen_modes.MODE_WINDOW
         self._apply_display_mode(self.save.display_mode)  # окно сразу в сохранённом режиме
         self.clock = pygame.time.Clock()
+        # Окно загрузки — только при холодном старте (ассеты ещё не собраны в процессе); повторные Game() — без окна.
+        self._handoff: Optional[pygame.Surface] = None  # последний кадр окна: один полупрозрачный кадр перехода в меню
+        if not assets_ready():
+            res = loading.run_loading(self.screen)
+            if not res.ok:
+                raise SystemExit(1)  # ошибка показана на экране, лог записан (см. loading.py)
+            self._handoff = res.handoff
         self.assets = generate_all_assets()
         hud_module.preload_ui_sprites(self.assets)  # не генерировать набор заново в первом кадре магазина
-        self.sound = SoundManager()
+        self.sound = loading.take_prebuilt("sound", SoundManager)  # из окна загрузки, если было
         self.menu_fire = MenuFire(self.assets, self.sound, (SCREEN_W, SCREEN_H))  # живое меню (шаг 29 B)
         self._menu_pending: Optional[Tuple[float, str]] = None  # выстрел по кнопке: (время до перехода, кнопка)
         self._menu_focus = "start"   # фокус клавиатуры (стрелки); по умолчанию «ИГРАТЬ»
         self._menu_keyboard = False  # фокус виден только после стрелок
         self._fade_t = 0.0           # короткий фейд перехода, с
-        self.music = music.MusicManager()
+        self.music = loading.take_prebuilt("music", music.MusicManager)  # из окна загрузки, если было
         self.particles = ParticleSystem()
         self.hud = HUD(SCREEN_W, SCREEN_H)
         self.particles.trauma.enabled = self.save.screen_shake  # настройка «Тряска экрана» (шаг 29 A)
@@ -2112,6 +2121,11 @@ class Game:
 
     def _present(self) -> None:
         """Вывод кадра. Короткий фейд перехода накладывается чёрным поверх экрана."""
+        if self._handoff is not None:
+            # переход из окна загрузки: один полупрозрачный кадр (без чёрного), дальше — обычный кадр меню
+            self._handoff.set_alpha(128)
+            self.screen.blit(self._handoff, (0, 0))
+            self._handoff = None
         if self._fade_t > 0.0:
             shade = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
             shade.fill((0, 0, 0, max(0, min(255, int(255 * self._fade_t / self._fade_total)))))
