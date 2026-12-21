@@ -498,7 +498,6 @@ class Game:
         self.cam_y = 0.0
         self.floor_map: List[List[int]] = []
         self.shop = ShopState()
-        self.records_open = False
         self.entries: list = []          # топ для экрана смерти/победы
         self.name_buf = ""               # имя, которое вводят на STATE_NAME_ENTRY
         self.pending_record: Optional[Dict[str, int]] = None  # забег, ждущий записи в таблицу
@@ -578,7 +577,6 @@ class Game:
         self.results_run: Optional[Dict[str, object]] = None  # телеметрия последнего забега для экрана итогов
         self.run_seen_upgrades = set()    # Кодекс (C): новый забег — новое «встречено»
         self.run_seen_shop = set()
-        self.records_open = False
         self.entries = []
         self.drone_x = self.player.x
         self.drone_y = self.player.y - 46.0
@@ -2195,12 +2193,7 @@ class Game:
             if self.state == STATE_MENU:
                 if ev.type == pygame.KEYDOWN:
                     self._konami_feed(ev.key)  # пасхалка (шаг 27 F); клавиши меню не блокирует
-                if self.records_open:
-                    if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_r):
-                        self.records_open = False
-                    elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.menu_quit_rect.collidepoint(mouse_pos):
-                        self.records_open = False
-                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     key = self._menu_key_at(mouse_pos)
                     if key is not None:
                         self._menu_keyboard = False
@@ -2409,7 +2402,6 @@ class Game:
                     ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE
                 ):
                     self._go_menu()
-                    self.records_open = False
 
     # ------------------------------------------------------------------
     def _update_pickup_items(self, dt: float) -> None:
@@ -2921,11 +2913,8 @@ class Game:
             self._present()
             return
         if self.state == STATE_MENU:
-            if self.records_open:
-                self.hud.draw_records_screen(self.screen, leaderboard.load_entries(), mouse_pos)
-            else:
-                focus = self._menu_focus if self._menu_keyboard else None
-                self.hud.draw_menu(self.screen, mouse_pos, fx=self.menu_fire, focus=focus)
+            focus = self._menu_focus if self._menu_keyboard else None
+            self.hud.draw_menu(self.screen, mouse_pos, fx=self.menu_fire, focus=focus)
             self._present()
             return
 
@@ -3088,9 +3077,9 @@ class Game:
             self.run_seen_shop.update(s.uid for s in SHOP_POOL)  # Кодекс (C): магазин показан в забеге
             self.hud.draw_shop_screen(self.screen, self.player, self.shop, mouse_pos)
         elif self.state == STATE_GAME_OVER:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries, self.results_run, self._results_hint())
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, False, mouse_pos, self.entries, self.results_run, self._results_hint(), record=self.save.best_score)
         elif self.state == STATE_VICTORY:
-            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries, self.results_run, self._results_hint())
+            self.hud.draw_game_over(self.screen, self.player, self.level_rt.level_def.level_num, True, mouse_pos, self.entries, self.results_run, self._results_hint(), record=self.save.best_score)
         elif self.state == STATE_NAME_ENTRY:
             self.hud.draw_name_entry(self.screen, self.name_buf, self.pending_record or {}, mouse_pos)
 

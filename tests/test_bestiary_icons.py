@@ -109,7 +109,6 @@ def test_menu_has_no_records_button_or_best_line() -> None:
 
     g.hud.font_sm = FontSpy(g.hud.font_sm)
     g.state = M.STATE_MENU
-    g.records_open = False
     g.draw()
     assert not any(t.startswith("Рекорд") for t in texts), texts
     assert not any("РЕКОРДЫ" in t for t in texts), texts

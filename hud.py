@@ -1138,7 +1138,7 @@ class HUD:
     def draw_game_over(
         self, surf: pygame.Surface, player: Player, level_num: int, victory: bool,
         mouse_pos: Tuple[int, int], entries=None, run: Optional[Dict[str, object]] = None,
-        hint: Optional[Dict[str, str]] = None,
+        hint: Optional[Dict[str, str]] = None, record: Optional[int] = None,
     ) -> None:
         """Экран итогов забега (шаг 27 C): смерть или победа.
 
@@ -1177,6 +1177,9 @@ class HUD:
         surf.blit(head, (x0, left.y + 10))
         run_time = float(run.get("run_time", 0.0) or 0.0)
         surf.blit(self.font_sm.render(f"Уровень: {level_num}     Время: {_fmt_mmss(run_time)}", True, (200, 210, 225)), (x0, left.y + 48))
+        if record is not None:  # рекорд счёта (progress.json best_score), справа в той же строке (п.6, решение автора)
+            rec = self.font_sm.render(f"Рекорд: {record}", True, (200, 210, 225))
+            surf.blit(rec, (x1 - rec.get_width(), left.y + 48))
         surf.blit(self.font_sm.render(
             f"Счёт: {player.score}     Убито: {player.kills}     Уровень героя: {player.level}",
             True, (200, 210, 225)), (x0, left.y + 72))
@@ -1487,43 +1490,6 @@ class HUD:
         )
         surf.blit(rules, (self.w // 2 - rules.get_width() // 2, 500))
 
-    def draw_records_screen(self, surf, entries, mouse_pos) -> None:
-        """Таблица рекордов: топ-10 забегов."""
-        surf.fill((18, 21, 28))
-        title = self.font_lg.render("ТАБЛИЦА РЕКОРДОВ", True, (255, 215, 90))
-        surf.blit(title, (self.w // 2 - title.get_width() // 2, 60))
-
-        panel = pygame.Rect((self.w - 840) // 2, 140, 840, 380)
-        pygame.draw.rect(surf, (24, 28, 40), panel, border_radius=10)
-        pygame.draw.rect(surf, (60, 68, 86), panel, 2, border_radius=10)
-
-        headers = ["Место", "Счёт", "Имя", "Убийства", "Герой ур.", "Уровень", "Дата"]
-        col_x = [panel.x + 24, panel.x + 100, panel.x + 190, panel.x + 390, panel.x + 500, panel.x + 610, panel.x + 700]
-        for hx, label in zip(col_x, headers):
-            surf.blit(self.font_sm.render(label, True, (235, 170, 90)), (hx, panel.y + 14))
-
-        if not entries:
-            t = self.font_md.render("Пока нет записей — сыграйте забег!", True, (170, 180, 200))
-            surf.blit(t, (self.w // 2 - t.get_width() // 2, panel.centery))
-
-        for i, e in enumerate(entries):
-            y = panel.y + 52 + i * 32
-            if i % 2 == 0:
-                pygame.draw.rect(surf, (30, 35, 50), (panel.x + 10, y - 6, panel.w - 20, 28), border_radius=4)
-            surf.blit(self.font_sm.render(str(i + 1), True, (230, 230, 240)), (col_x[0], y))
-            surf.blit(self.font_sm.render(str(e.score), True, (255, 215, 90)), (col_x[1], y))
-            surf.blit(self.font_sm.render(e.name, True, (235, 240, 250)), (col_x[2], y))
-            surf.blit(self.font_sm.render(str(e.kills), True, (230, 230, 240)), (col_x[3], y))
-            surf.blit(self.font_sm.render(str(e.hero_level), True, (230, 230, 240)), (col_x[4], y))
-            surf.blit(self.font_sm.render(f"{e.reached_level}/5", True, (230, 230, 240)), (col_x[5], y))
-            surf.blit(self.font_xs.render(e.date, True, (150, 160, 185)), (col_x[6], y))
-
-        self.menu_quit_rect.center = (self.w // 2, self.h - 60)
-        self._draw_button(surf, self.menu_quit_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))
-
-    # ------------------------------------------------------------------
-    # Дерево умений. Отрисовка и возврат кликов; покупка — skilltree.try_buy.
-    # ------------------------------------------------------------------
     def _poll_click(self, key: str) -> bool:
         """Фронт нажатия ЛКМ без pygame.event: True только в кадре, где кнопка нажата впервые."""
         pressed = bool(pygame.mouse.get_pressed(num_buttons=3)[0])
