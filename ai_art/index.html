@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procedural sprites — contact sheet</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.29.0/full/pyodide.js"></script>
+<style>
+  body { background:#0d0a11; color:#d9d2e6; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #stage canvas { image-rendering: pixelated; image-rendering: crisp-edges; display:block; }
+  .btn { background:#241c30; border:1px solid #3a2f4d; padding:.3rem .65rem; border-radius:.3rem; font-size:12px; cursor:pointer; white-space:nowrap }
+  .btn:hover { background:#34284a; border-color:#6a5a8c }
+  .btn.on { background:#4b3a8f; border-color:#b49cff }
+  #log { white-space:pre-wrap; font-size:12px; max-height:9rem; overflow:auto }
+  ::-webkit-scrollbar { width:10px; height:10px } ::-webkit-scrollbar-thumb { background:#3a2f4d; border-radius:5px }
+</style>
+</head>
+<body class="min-h-screen">
+<header class="px-4 pt-4 pb-3 border-b border-[#2a2236]">
+  <h1 class="text-lg font-bold text-[#ffe0aa]">Procedural sprites · 10 enemies + 5 bosses</h1>
+  <p class="text-xs text-[#9a90ae] mt-1 max-w-4xl">
+    Страница запускает настоящие <b>ai_sprites.py</b> и <b>make_contact_sheet.py</b> прямо в браузере (Pyodide + pygame-ce + numpy)
+    и показывает тот же <b>contact_sheet.png</b>, что делает <code>python make_contact_sheet.py</code>. Масштаб — nearest, без сглаживания.
+    Файлы:
+    <a class="underline text-[#b49cff]" href="DESIGN.md" target="_blank">DESIGN.md</a> ·
+    <a class="underline text-[#b49cff]" href="ai_sprites.py" target="_blank">ai_sprites.py</a> ·
+    <a class="underline text-[#b49cff]" href="make_contact_sheet.py" target="_blank">make_contact_sheet.py</a>
+  </p>
+</header>
+
+<div class="sticky top-0 z-10 bg-[#0d0a11]/95 backdrop-blur px-4 py-2 border-b border-[#2a2236] flex flex-wrap gap-2 items-center">
+  <button class="btn" data-zoom="fit">Fit</button>
+  <button class="btn on" data-zoom="1">100%</button>
+  <button class="btn" data-zoom="2">200%</button>
+  <button class="btn" data-zoom="3">300%</button>
+  <span class="text-[#4a3f5e]">|</span>
+  <div id="jump" class="flex flex-wrap gap-1"></div>
+  <span class="flex-1"></span>
+  <button id="dl" class="btn" disabled>⬇ contact_sheet.png</button>
+</div>
+
+<main class="p-4">
+  <div id="status" class="text-sm text-[#ffb040] mb-2">Загрузка Python…</div>
+  <div class="w-full h-1 bg-[#241c30] rounded overflow-hidden mb-3"><div id="bar" class="h-full bg-[#b49cff] transition-all" style="width:4%"></div></div>
+  <pre id="log" class="bg-[#120e18] border border-[#2a2236] rounded p-2 mb-3 hidden"></pre>
+  <div id="stage" class="overflow-auto border border-[#2a2236] rounded" style="max-height:78vh; background:#141018">
+    <canvas id="cv" width="10" height="10"></canvas>
+  </div>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const logEl = $('#log');
+function log(t) { logEl.classList.remove('hidden'); logEl.textContent += t + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+function status(t, p) { $('#status').textContent = t; if (p) $('#bar').style.width = p + '%'; }
+
+let W = 0, H = 0, zoom = 1, labels = [];
+const cv = $('#cv'), ctx = cv.getContext('2d');
+
+function applyZoom(z) {
+  zoom = z;
+  const k = z === 'fit' ? Math.min(1, ($('#stage').clientWidth - 4) / W) : z;
+  cv.style.width = Math.round(W * k) + 'px';
+  cv.style.height = Math.round(H * k) + 'px';
+  document.querySelectorAll('[data-zoom]').forEach(b => b.classList.toggle('on', b.dataset.zoom == String(z)));
+  cv._k = k;
+}
+document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => W && applyZoom(b.dataset.zoom === 'fit' ? 'fit' : +b.dataset.zoom));
+
+async function main() {
+  const py = await loadPyodide();
+  py.setStdout({ batched: (s) => log(s) });
+  py.setStderr({ batched: (s) => log('[err] ' + s) });
+  status('Загрузка numpy и pygame-ce…', 15);
+  await py.loadPackage(['numpy', 'pygame-ce']);
+  status('Чтение ai_sprites.py и make_contact_sheet.py…', 55);
+  for (const f of ['ai_sprites.py', 'make_contact_sheet.py']) {
+    const r = await fetch(f + '?v=' + Date.now());
+    if (!r.ok) throw new Error('Не удалось загрузить ' + f + ' (' + r.status + '). Откройте страницу через http-сервер или запустите python make_contact_sheet.py локально.');
+    py.FS.writeFile(f, await r.text());
+  }
+  status('Генерация 15 существ (около 450 кадров)…', 65);
+  await new Promise(r => setTimeout(r, 30));
+  py.runPython(`
+import os, json
+os.environ['SDL_VIDEODRIVER'] = 'dummy'
+import pygame
+import make_contact_sheet as M
+data = M.generate_all()
+M.validate(data)
+sheet, labels = M.build_sheet(use_font=False, data=data)
+W, H = sheet.get_size()
+RAW = pygame.image.tobytes(sheet, 'RGBA')
+LABELS = json.dumps(labels)
+`);
+  status('Рисую лист…', 92);
+  W = py.globals.get('W'); H = py.globals.get('H');
+  labels = JSON.parse(py.globals.get('LABELS'));
+  const raw = py.globals.get('RAW');
+  const buf = raw.getBuffer('u8');
+  const img = new ImageData(new Uint8ClampedArray(buf.data), W, H);
+  buf.release(); raw.destroy();
+  cv.width = W; cv.height = H;
+  ctx.putImageData(img, 0, 0);
+  ctx.textBaseline = 'top';
+  for (const [text, x, y, size, col] of labels) {
+    ctx.font = (size >= 24 ? 'bold ' : '') + size + 'px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+    ctx.fillText(text, x, y);
+  }
+  // навигация по ролям
+  const jump = $('#jump');
+  labels.filter(l => l[3] >= 24).forEach(l => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = l[0].split(' ')[0].toLowerCase();
+    b.onclick = () => { $('#stage').scrollTo({ top: Math.max(0, (l[2] - 10) * cv._k), behavior: 'smooth' }); };
+    jump.appendChild(b);
+  });
+  applyZoom(1);
+  $('#dl').disabled = false;
+  $('#dl').onclick = () => cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'contact_sheet.png'; a.click(); });
+  status('Готово: ' + W + '×' + H + ' px · см. отчёт проверок ниже/выше', 100);
+  setTimeout(() => $('#bar').parentElement.remove(), 600);
+}
+main().catch(e => { status('Ошибка: ' + e.message, 100); $('#bar').style.background = '#ff5a3a'; log(String(e.stack || e)); });
+</script>
+</body>
+</html>
