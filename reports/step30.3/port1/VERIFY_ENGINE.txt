@@ -1,0 +1,5 @@
+ops: {'rect': 62, 'poly': 59, 'rawRect': 58, 'rawLine': 59, 'ellipse': 65, 'disc': 48, 'dline': 63, 'px': 62, 'line': 65, 'strap': 59}
+checked 40 (cases 24, samples 10, edge 6)
+OK: побайтно совпало
+directionalDepth+maxY: 240 запросов; shadeLayer: 84 кейсов; part: 32 фигур
+OK: побайтно совпало
