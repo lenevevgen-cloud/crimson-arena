@@ -54,10 +54,26 @@ def draw_control_steel(buf: Buffer) -> None:
 
 
 def draw_ambiguity(buf: Buffer) -> None:
-    fill_rect(buf, 0, 0, buf.width, buf.height, BASE["ASHFLOOR"])
-    rows = ["б6 о0 с5 з3", "Ц Щ Ъ Ы Э Ю Я", "ц щ ъ ы э ю я", "Ё Й ё й Ж З"]
-    for i, s in enumerate(rows):
-        D.T(buf, s, 16, 12 + i * 32, 3, C.text_hi if i == 0 else C.text)
+    """Различимость + скобки, крупный план, обе подложки: слева тёмный пол, справа стальная плашка (раунд 2)."""
+    half = buf.width // 2
+
+    fill_rect(buf, 0, 0, half, buf.height, BASE["ASHFLOOR"])
+    for y in range(0, buf.height, 5):
+        for x in range(0, half, 5):
+            if (x * 7 + y * 13) % 31 == 0:
+                set_pixel(buf, x, y, C.lo)
+    fill_rect(buf, half, 0, buf.width - half, buf.height, C.steel1)
+    draw9slice(buf, half + 5, 5, buf.width - half - 10, buf.height - 10, LIGHT_SKIN)
+
+    rows = [
+        ("Я R N", 5, 12),
+        ("б6 о0 с5 з3", 3, 68),
+        ("Ц Щ Ъ Ы Э Ю Я", 3, 102),
+        ("[1] ПИСТОЛЕТ · [2]", 3, 136),
+    ]
+    for panel, on_dark in ((0, True), (half, False)):
+        for text, scale, y in rows:
+            D.T(buf, text, panel + 16, y, scale, C.text_hi if on_dark else C.steel0)
 
 
 def draw_alphabet(buf: Buffer) -> None:
@@ -116,12 +132,12 @@ def _registry() -> List[ArtifactDef]:
                     "ПЕПЕЛЬНАЯ АРЕНА / ЁЖ В Ъ / ЦЕПЬ ЩИТА / сыр съел", 560, 180, draw_control_dark, "#141018"),
         ArtifactDef("font.control-steel", "font", "01.3", "Контрольные строки · стальная плашка",
                     "те же строки тёмным текстом на светлой стали", 560, 180, draw_control_steel, "#262b3c"),
-        ArtifactDef("font.ambiguity", "font", "01.4", "Различимость глифов",
-                    "б≠6, о≠0, Ц/Щ/Ы/Э однозначны", 620, 148, draw_ambiguity, "#141018"),
+        ArtifactDef("font.ambiguity", "font", "01.4", "Я против R/N · различимость · скобки",
+                    "крупный план на обеих подложках: тёмный пол и стальная плашка", 900, 180, draw_ambiguity, "#262b3c"),
         ArtifactDef("font.sizes", "font", "01.5", "Лестница размеров ×2 ×3 ×4 ×6",
                     "большой = ровно 3× базового", 790, 204, D.draw_size_ladder),
         ArtifactDef("font.alphabet", "font", "01.6", "Полный набор глифов",
-                    "150 масок · кириллица, латиница, цифры, знаки", 860, 212, draw_alphabet, "#1c1f2e"),
+                    "153 маски · кириллица, латиница, цифры, знаки и скобки", 860, 212, draw_alphabet, "#1c1f2e"),
         ArtifactDef("font.dither-plain", "font", "01.7", "Ступени тона без дизеринга",
                     "4 ступени · видна лестница", 480, 72, D.draw_steps_plain),
         ArtifactDef("font.dither-bayer", "font", "01.8", "Ступени + дизеринг Байера 4×4",

@@ -1,7 +1,8 @@
-"""Шаг 30.3, порт UI-пакета ui2 (ASHEN-5×9): побайтная сверка с эталоном reference/ui_ai2.
+"""Шаг 30.3, порт UI-пакета ui2 (ASHEN-5×9), раунд 2: побайтная сверка с эталоном reference/ui_ai2.
 
-Гейт: FNV-1a 32 по RGBA каждого из 15 артефактов == artifacts/checksums.json;
-общий чексум == 0x650b8440 (как считает tools/harness.ts). Расхождение — блокер.
+Эталон: origin/main e7c652d, reference/ui_ai2/artifacts/checksums.json (скопирован в ui2/data/checksums_r2.json).
+Гейт: FNV-1a 32 по RGBA каждого из 15 артефактов == эталон; общий чексум == 0x2d90a2f3
+(правило харнесса: символы строки приводятся к числу). Расхождение — блокер.
 Запуск: python tests/test_ui2_port.py (как и остальные тесты репозитория).
 """
 import json
@@ -15,8 +16,9 @@ from ui2 import artifacts as A  # noqa: E402
 from ui2 import engine as E  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REF = os.path.join(ROOT, "reference", "ui_ai2", "artifacts", "checksums.json")
-TOTAL = "0x650b8440"
+REF = os.path.join(ROOT, "ui2", "data", "checksums_r2.json")
+PALETTE_REF = os.path.join(ROOT, "ui2", "data", "palette.json")
+TOTAL = "0x2d90a2f3"
 
 
 def _ref():
@@ -37,7 +39,6 @@ def test_every_artifact_matches_reference():
 
 
 def test_total_checksum_matches_harness_rule():
-    # harness: fnv1aRGBA(строка чексумов через '|'): h ^= data[i] даёт ToNumber(символа)
     s = "|".join(a["checksum"] for a in _ref()["artifacts"])
     h = E.FNV_OFFSET
     for ch in s:
@@ -47,7 +48,7 @@ def test_total_checksum_matches_harness_rule():
 
 
 def test_palette_matches_reference():
-    with open(os.path.join(ROOT, "reference", "ui_ai2", "artifacts", "palette.json"), encoding="utf-8") as f:
+    with open(PALETTE_REF, encoding="utf-8") as f:
         pal = json.load(f)["palette"]
     got = {p["code"]: p["hex"] for p in E.PALETTE}
     for p in pal:
@@ -58,9 +59,18 @@ def test_no_pure_black_in_palette():
     assert all(E.hex_to_rgb(p["hex"]) != (0, 0, 0) for p in E.PALETTE)
 
 
+def test_no_placeholder_glyphs_for_brackets():
+    # раунд 2: скобки [ ] есть в таблице глифов, заплатки MISSING_MASK для них быть не должно
+    from ui2 import glyphs as G
+    for ch in "[]":
+        assert G.has_glyph(ch), f"нет маски для {ch!r}"
+        assert G.get_glyph(ch).mask != G.MISSING_MASK
+
+
 def main():
     tests = [test_every_artifact_matches_reference, test_total_checksum_matches_harness_rule,
-             test_palette_matches_reference, test_no_pure_black_in_palette]
+             test_palette_matches_reference, test_no_pure_black_in_palette,
+             test_no_placeholder_glyphs_for_brackets]
     fails = 0
     for t in tests:
         try:
