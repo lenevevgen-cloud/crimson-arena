@@ -3078,6 +3078,8 @@ class Game:
             combo_decay=self.combo.decay_ratio,
             combo_flash=self.combo.flash_ratio,
             weapon_open=self.save.weapon_open,
+            # баннер вида или синергии на экране: строка правила Берсерка скрыта (раздел 4д)
+            banner_on=self.state == STATE_PLAYING and (self.monster_banner is not None or self.synergy_banner is not None),
         )
 
         if self.monster_banner is not None and self.state == STATE_PLAYING:

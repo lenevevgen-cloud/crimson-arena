@@ -235,6 +235,39 @@ def test_combo_clears_class_lines_and_bar() -> None:
         assert bar_y + 8 < consumables_top, (name, bar_y)
 
 
+def test_berserk_rule_hidden_while_banner() -> None:
+    """Раздел 4д, решение автора (вариант (в)): строка правила Берсерка не рисуется, пока на экране баннер;
+    без баннера рисуется как раньше. Координаты и копирайт не меняются."""
+    import player as PL
+    import main as M
+    from save_manager import SaveManager
+
+    rule = PL.CHARACTER_CLASSES["berserker"].rule
+    pygame.display.set_mode((1280, 720))
+    g = M.Game()
+    g.start_new_run(level_idx=0, diff_idx=0)
+    g.save = SaveManager(path=os.path.join(tempfile.mkdtemp(), "progress.json"))
+    g.state = M.STATE_PLAYING
+    g.player.char_class = "berserker"
+    screen = pygame.Surface((1280, 720))
+
+    def drawn_with(banner_on: bool) -> list:
+        log = []
+        real = HT.render
+        HT.render = _recording(log)
+        try:
+            g.hud.draw_hud(screen, g.player, "Уровень 1: Застава", 1, 4, g.assets["weapons"],
+                           banner_on=banner_on)
+        finally:
+            HT.render = real
+        return [t for t, _r, _c in log]
+
+    assert rule in drawn_with(False), "без баннера правило должно рисоваться"
+    assert rule not in drawn_with(True), "при баннере правило не рисуется"
+    g.player.char_class = "rifleman"
+    assert rule not in drawn_with(False), "у других классов правила нет"
+
+
 def test_no_pygame_font_or_smoothscale_in_overlays() -> None:
     src = open(os.path.join(ROOT, "hud.py"), encoding="utf-8").read()
     tree = ast.parse(src)

@@ -156,17 +156,34 @@ def test_new_cards_stages_and_numbers() -> None:
     print("  карточки: стадии 0/1/25, числа совпадают с кодом, «роняет» с общей строкой про патроны")
 
 
+# Известный дефект (REPORT 4е): с Arial (метрики эталона tests/fontref.py) эти строки карточки 536×96
+# не влезают в ширину текста (440 px) и обрезаются «…» (hud._fit_text). Layout не меняется по решению автора;
+# список фиксирует состояние. Новая строка сверх списка — ошибка; исправленная строка — тоже ошибка (убрать из списка).
+KNOWN_CARD_OVERFLOW = {
+    ("burrower", "контрится"), ("burrower", "цифры"),
+    ("resonator", "контрится"), ("resonator", "роняет"), ("resonator", "цифры"),
+    ("wasp", "контрится"), ("wasp", "роняет"),
+    ("collector", "опасен"), ("collector", "контрится"), ("collector", "роняет"),
+}
+
+
 def test_drops_line_fits_card() -> None:
-    # строгая проверка: ни одна строка «опасен / контрится / роняет / цифры» не усекается в карточке 536×96
-    g = M.Game()
-    g.save = _save(f"fit_{time.time_ns()}.json")
+    # Ширины меряются эталонным шрифтом Arial-метрик (не системным): одинаково на любой машине.
+    import fontref
+    f = fontref.arial_bold(13)  # та же роль и кегль, что hud.font_xs (typography: xs = 13, bold)
+    avail = 536 - (hud_mod.BEST_ICON_BOX + 16) - 12
+    overflow = set()
     for t in bestiary.NEW_TYPES:
         for label, text in bestiary.new_card_rows(t, 25):
-            lab = g.hud.font_xs.render(label + ": ", True, (0, 0, 0))
-            w = g.hud.font_xs.size(text)[0] + lab.get_width()
-            avail = 536 - (hud_mod.BEST_ICON_BOX + 16) - 12
-            assert w <= avail, f"{t} «{label}» не влезает в карточку: {w} > {avail}"
-    print("  карточки: строки «роняет» и «цифры» влезают в ширину карточки без обрезки")
+            lab = f.render(label + ": ", True, (0, 0, 0))
+            w = f.size(text)[0] + lab.get_width()
+            if w > avail:
+                overflow.add((t, label))
+    new = overflow - KNOWN_CARD_OVERFLOW
+    fixed = KNOWN_CARD_OVERFLOW - overflow
+    assert not new, f"новые строки не влезают в карточку (Arial-метрики): {sorted(new)}"
+    assert not fixed, f"строки из известного списка больше не переполняют, убрать из KNOWN_CARD_OVERFLOW: {sorted(fixed)}"
+    print(f"  карточки: переполнений Arial-метрик {len(overflow)} — все зафиксированы как известный дефект 4е")
 
 
 def test_abandon_run_saves_bestiary_counters() -> None:

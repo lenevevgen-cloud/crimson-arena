@@ -502,8 +502,10 @@ class HUD:
         combo_decay: float = 0.0,
         combo_flash: float = 0.0,
         weapon_open=None,
+        banner_on: bool = False,
     ) -> None:
-        """weapon_open — функция wid -> bool из прогресса; None — всё оружие считается открытым."""
+        """weapon_open — функция wid -> bool из прогресса; None — всё оружие считается открытым.
+        banner_on — на экране баннер (синергия или вид): строка правила Берсерка не рисуется (раздел 4д, решение автора)."""
         """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная).
         combo_* — комбо-множитель: множитель, число убийств, доля оставшегося времени (0..1), вспышка вехи (0..1)."""
         # --- Левый верхний угол: HP, XP, Рывок ---
@@ -536,7 +538,7 @@ class HUD:
         # Класс под левой панелью; у Берсерка — короткая заметка правила (шаг 22 C)
         spec = CHARACTER_CLASSES.get(getattr(player, "char_class", "rifleman"), CHARACTER_CLASSES["rifleman"])
         surf.blit(HT.render(f"КЛАСС: {spec.name}", "xs", HT.GOLD), (16, 128))
-        if spec.cid == "berserker":
+        if spec.cid == "berserker" and not banner_on:  # правило скрыто, пока висит баннер: не наезжает на него
             surf.blit(HT.render(spec.rule, "xs", HT.ACCENT_LT), (16, 146))
 
         # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств

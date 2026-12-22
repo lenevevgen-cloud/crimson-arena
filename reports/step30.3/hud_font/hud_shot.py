@@ -16,7 +16,7 @@ import os
 import sys
 import tempfile
 
-REPO = "/home/user/crimson-arena"
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # корень того же дерева (для worktree «до»)
 OUT = os.path.join(REPO, "reports", "step30.3", "hud_font")
 sys.path.insert(0, REPO)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -104,7 +104,9 @@ def main() -> None:
     overlays(screen, g, cid="berserker")
     pygame.image.save(screen, os.path.join(OUT, f"hud_{tag}_overlays_berserk.png"))
 
-    # полный кадр: штатный game.draw() с тем же состоянием игрока, без врагов
+    # полный кадр: штатный game.draw() с тем же состоянием игрока, без врагов.
+    # Класс сбрасывается явно: оверлей Берсерка выше меняет g.player.char_class, кадр должен быть Рядовым в обоих тегах.
+    g.player.char_class = "rifleman"
     g.draw()  # как в ritual/shot_battle_30_3.py: без подмены screen; первый кадр может быть экраном загрузки
     g.draw()
     pygame.image.save(g.screen, os.path.join(OUT, f"hud_{tag}_game.png"))

@@ -7,8 +7,7 @@
   - ни одна пара строк не пересекается (в том числе со счётом и монетами).
 
 Запуск: python tests/test_status_panel.py   (код выхода 0 — всё прошло)
-Необязательно: ARENA_TEST_FONT=/путь/к/шрифту.ttf — дополнительно прогнать с этим шрифтом
-(например, Arial или Arimo: метрики ближе к Windows, чем у шрифта по умолчанию).
+Шрифт — ui2 через hud_text (пиксельная маска, не системный): результат одинаков на любой машине.
 """
 import itertools
 import os
@@ -31,13 +30,7 @@ NEXT_CASES = (None, 0.0, 0.3, 2.0, 9.5, 19.7, 35.0)
 SCORE_COINS = ((0, 0), (12345, 9999), (99999, 99999))
 
 
-def make_font(size: int, bold: bool, font_path):
-    if font_path:
-        return pygame.font.Font(font_path, size)
-    return pygame.font.SysFont("arial", size, bold=bold)
-
-
-def make_hud(scale: float, font_path=None) -> H.HUD:
+def make_hud(scale: float) -> H.HUD:
     """HUD для проверки строк правой панели (шрифт ui2 ×2, см. hud_text.py)."""
     return H.HUD(1280, 720)
 
@@ -61,14 +54,14 @@ def check_rows(rows, panel_rect: pygame.Rect):
     return problems
 
 
-def run(font_path=None) -> int:
+def run() -> int:
     levels = [ld.name for ld in L.LEVELS]
     longest = max(levels, key=len)
     panel_rect = pygame.Rect(1280 - 274, 14, 260, 104)
     total = 0
     failures = []
     for scale in SCALES:
-        hud = make_hud(scale, font_path)
+        hud = make_hud(scale)
         for name in (longest, levels[0]):
             for wave_num, total_waves in WAVE_CASES:
                 for next_in in NEXT_CASES:
@@ -78,8 +71,7 @@ def run(font_path=None) -> int:
                         problems = check_rows(rows, panel_rect)
                         if problems:
                             failures.append((scale, name, wave_num, total_waves, next_in, score, coins, problems))
-    label = font_path or "шрифт по умолчанию"
-    print(f"[{label}] сочетаний: {total}, масштабов: {len(SCALES)}, ошибок: {len(failures)}")
+    print(f"[ui2] сочетаний: {total}, масштабов: {len(SCALES)}, ошибок: {len(failures)}")
     for f in failures[:8]:
         print("  ", f)
     return 1 if failures else 0
@@ -87,9 +79,6 @@ def run(font_path=None) -> int:
 
 def main() -> int:
     code = run()
-    extra = os.environ.get("ARENA_TEST_FONT")
-    if extra:
-        code |= run(extra)
     print("OK" if code == 0 else "FAIL")
     return code
 
