@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 
 import pygame
 
 from ui2 import engine as E
 from ui2 import glyphs as G
+from ui2 import ui as U
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PAL_PATH = os.path.join(_HERE, "ui2", "data", "palette.json")
@@ -78,9 +79,12 @@ def line_height(role: str) -> int:
 
 def render(text: str, role: str, color: str, shadow: bool = False) -> pygame.Surface:
     """Поверхность строки с альфой. Кэш по (текст, масштаб, тон, тень): значения HUD повторяются кадрами."""
+    return _render_scaled(text, scale_of(role), color, shadow)
+
+
+def _render_scaled(text: str, s: int, color: str, shadow: bool = False) -> pygame.Surface:
     if color not in PALETTE.values():
         raise ValueError(f"тон вне палитры пакета: {color}")
-    s = scale_of(role)
     key = (normalize(text), s, color, shadow)
     hit = _CACHE.get(key)
     if hit is not None:
@@ -104,6 +108,111 @@ def fit(text: str, role: str, color: str, max_w: int, shadow: bool = False) -> p
     return render(cut.rstrip() + ELLIPSIS, role, color, shadow)
 
 
+class Face:
+    """Адаптер шрифта для экранов меню и лагеря: интерфейс pygame.font (size, render, get_linesize).
+
+    Единая точка замены шрифта там, где текст раньше шёл через pygame.font: _draw_wrapped_text и прямые
+    вызовы. Масштаб — целое от 1: в макете 03.2 (ui2/screens.py) мелкий текст карточки идёт ×1, названия и
+    заголовки ×2–×4. Тон — только из палитры пакета (строка hex из PALETTE). Фон и сглаживание не нужны.
+    """
+
+    __slots__ = ("scale",)
+
+    def __init__(self, scale: int) -> None:
+        if not isinstance(scale, int) or scale < 1:
+            raise ValueError(f"масштаб шрифта должен быть целым ≥ 1: {scale!r}")
+        self.scale = scale
+
+    def get_linesize(self) -> int:
+        return G.CELL_H * self.scale
+
+    def size(self, text: str) -> Tuple[int, int]:
+        t = normalize(text)
+        if not t:
+            return (0, self.get_linesize())
+        return (E.measure_text(t) * self.scale, self.get_linesize())
+
+    def render(self, text: str, antialias: bool = True, color: str = TEXT, background=None) -> pygame.Surface:
+        """antialias и background — только для совместимости с pygame.font: маска без сглаживания, фон прозрачный."""
+        if background is not None:
+            raise ValueError("фон у текста ui2 не поддерживается: текст рисуется с прозрачным фоном")
+        t = normalize(text)
+        if not t:
+            return pygame.Surface((0, self.get_linesize()), pygame.SRCALPHA)
+        return _render_scaled(t, self.scale, color)
+
+    def fit_words(self, text: str, color: str, max_w: int) -> pygame.Surface:
+        """Строка не шире max_w: если не влезает — целые слова и «...» (по правилу HT.fit, но без разрыва слова).
+        Если и первое слово не влезает — обрезка по символам с «...». Строка, которая влезла, не меняется."""
+        t = normalize(text)
+        if self.size(t)[0] <= max_w:
+            return self.render(t, True, color)
+        words = t.split(" ")
+        kept: List[str] = []
+        for w in words:
+            if self.size(" ".join(kept + [w]) + ELLIPSIS)[0] > max_w:
+                break
+            kept.append(w)
+        head = " ".join(kept)
+        if not head:
+            head = t
+            while head and self.size(head + ELLIPSIS)[0] > max_w:
+                head = head[:-1]
+            head = head.rstrip()
+        return self.render(head + ELLIPSIS, True, color)
+
+
+def _buffer_surface(buf: E.Buffer) -> pygame.Surface:
+    return pygame.image.frombuffer(bytes(buf.data), (buf.width, buf.height), "RGBA")
+
+
+# плашки 9-slice макета 03.2 (ui2/screens.py _draw_level_card): тоны — из пакета ui2 (тона палитры пакета)
+PLATE_SKINS: Dict[str, Dict[str, str]] = {
+    "closed": {"edge": U.C.lo, "face": U.C.sunk, "hi": U.C.lo, "lo": U.C.steel0},
+    "open": {"edge": U.C.cyan, "face": U.C.face, "hi": U.C.cyan_dark, "lo": U.C.steel0},
+    "done": {"edge": U.C.steel3, "face": U.C.face, "hi": U.C.steel2, "lo": U.C.steel0},
+    "active": {"edge": U.C.ember, "face": U.C.face, "hi": U.C.ember_dark, "lo": U.C.steel0},
+    "title": {"edge": U.C.steel3, "face": U.C.face, "hi": U.C.steel2, "lo": U.C.steel0},
+}
+
+_PLATE_CACHE: Dict[tuple, pygame.Surface] = {}
+
+
+def plate(w: int, h: int, skin: str) -> pygame.Surface:
+    """Плашка 9-slice нужного размера и скина. Кэш: собирается один раз на (размер, скин)."""
+    if skin not in PLATE_SKINS:
+        raise KeyError(f"неизвестный скин плашки: {skin!r}")
+    key = ("plate", w, h, skin)
+    hit = _PLATE_CACHE.get(key)
+    if hit is None:
+        buf = E.create_buffer(w, h)
+        U.draw9slice(buf, 0, 0, w, h, PLATE_SKINS[skin])
+        hit = _buffer_surface(buf)
+        _PLATE_CACHE[key] = hit
+    return hit
+
+
+BUTTON_STATES = ("normal", "primary", "pressed", "disabled")
+
+
+def button(w: int, h: int, label: str, state: str = "normal", scale: int = 1) -> pygame.Surface:
+    """Кнопка пакета (U.draw_button) нужного размера. Кэш по (размер, подпись, состояние, масштаб)."""
+    if state not in BUTTON_STATES:
+        raise ValueError(f"неизвестное состояние кнопки: {state!r}")
+    key = ("button", w, h, normalize(label), state, scale)
+    hit = _PLATE_CACHE.get(key)
+    if hit is None:
+        buf = E.create_buffer(w, h)
+        U.draw_button(buf, 0, 0, w, h, normalize(label), state, scale)
+        hit = _buffer_surface(buf)
+        _PLATE_CACHE[key] = hit
+    return hit
+
+
+def plate_cache_size() -> int:
+    return len(_PLATE_CACHE)
+
+
 def cache_size() -> int:
     return len(_CACHE)
 
@@ -115,5 +224,5 @@ def clear_cache() -> None:
 __all__ = [
     "PALETTE", "ROLE_SCALE", "TEXT", "HEAD", "DIM", "OFF", "ACCENT", "ACCENT_LT", "GOLD", "GOLD_LT",
     "COIN_SHADE", "INFO", "DANGER", "normalize", "missing_glyphs", "measure", "line_height",
-    "render", "fit", "scale_of",
+    "render", "fit", "scale_of", "Face", "PLATE_SKINS", "plate", "button", "BUTTON_STATES",
 ]
