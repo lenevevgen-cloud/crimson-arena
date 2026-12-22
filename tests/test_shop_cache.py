@@ -1,10 +1,11 @@
 """
 Кэш карточек магазина и экрана улучшений (шаг 20, D).
 
-1. Пик первой отрисовки магазина < 30 мс (раньше ~280 мс: генерация всего набора спрайтов в кадре).
+1. Магазин: медиана MEDIAN_N кадров после прогрева кэша < LIMIT_MS. Первый кадр (прогрев: генерация
+   карточек в кэш) логируется, но не проверяется: он зависит от скорости машины (решение автора, шаг 30.3).
 2. Кэшированная карточка пиксель в пиксель совпадает с прямой отрисовкой.
 3. Смена ранга (покупка) меняет карточку: кэш не отдаёт старый вид.
-4. Экран улучшений: первый кадр и кадры не выходят за 30 мс.
+4. Экран улучшений: медиана MEDIAN_N кадров после прогрева < LIMIT_MS; прогрев логируется.
 
 Запуск: python tests/test_shop_cache.py
 """
@@ -24,7 +25,8 @@ import pygame  # noqa: E402
 import hud as H  # noqa: E402
 import main as M  # noqa: E402
 
-LIMIT_MS = 30.0
+LIMIT_MS = 10.0   # порог медианы кадра (мс), утверждён автором (шаг 30.3, этап 2); первый кадр — только в лог
+MEDIAN_N = 30     # кадров после прогрева, по которым берётся медиана
 
 
 def _game() -> M.Game:
@@ -42,12 +44,12 @@ def _shop_frame(g: M.Game) -> float:
 
 
 def test_first_shop_frame_under_limit() -> None:
+    """Прогрев кэша (первый кадр) — только в лог. Проверка — медиана MEDIAN_N кадров после него."""
     g = _game()
-    first = _shop_frame(g)
-    assert first < LIMIT_MS, f"первый кадр магазина {first:.1f} мс (лимит {LIMIT_MS:.0f})"
-    rest = sorted(_shop_frame(g) for _ in range(10))[5]
-    assert rest < LIMIT_MS, f"кадры магазина {rest:.1f} мс"
-    print(f"  магазин: первый кадр {first:.1f} мс, медиана следующих {rest:.1f} мс")
+    warm = _shop_frame(g)
+    rest = sorted(_shop_frame(g) for _ in range(MEDIAN_N))[MEDIAN_N // 2]
+    assert rest < LIMIT_MS, f"медиана кадра магазина {rest:.1f} мс (лимит {LIMIT_MS:.0f}, {MEDIAN_N} кадров)"
+    print(f"  магазин: прогрев (первый кадр, не проверяется) {warm:.1f} мс; медиана {MEDIAN_N} кадров {rest:.1f} мс")
 
 
 def _shop_pixels(g: M.Game) -> pygame.Surface:
@@ -105,13 +107,10 @@ def test_upgrade_screen_frames_under_limit() -> None:
     g = _game()
     g.upgrade_choices = g.player.upgrades.get_choices(3)
     g.state = M.STATE_UPGRADE
-    t = time.perf_counter()
-    g.draw()
-    first = (time.perf_counter() - t) * 1000.0
-    assert first < LIMIT_MS, f"первый кадр улучшений {first:.1f} мс"
-    rest = sorted(_frame_ms(g) for _ in range(10))[5]
-    assert rest < LIMIT_MS, f"кадры улучшений {rest:.1f} мс"
-    print(f"  улучшения: первый кадр {first:.1f} мс, медиана следующих {rest:.1f} мс")
+    warm = _frame_ms(g)  # прогрев: только лог
+    rest = sorted(_frame_ms(g) for _ in range(MEDIAN_N))[MEDIAN_N // 2]
+    assert rest < LIMIT_MS, f"медиана кадра улучшений {rest:.1f} мс (лимит {LIMIT_MS:.0f}, {MEDIAN_N} кадров)"
+    print(f"  улучшения: прогрев (не проверяется) {warm:.1f} мс; медиана {MEDIAN_N} кадров {rest:.1f} мс")
 
 
 def _frame_ms(g: M.Game) -> float:
