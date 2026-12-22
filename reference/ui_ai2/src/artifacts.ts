@@ -73,17 +73,36 @@ export function drawControlSteel(buf: Buffer) {
 }
 
 /* Различимость: «б» не «6», «Ц/Щ/Ы/Э» однозначны. */
+/**
+ * Различимость + скобки, крупный план, ОБЕ подложки:
+ * слева тёмный пол P00, справа стальная плашка M10.
+ */
 export function drawAmbiguity(buf: Buffer) {
-  fillRect(buf, 0, 0, buf.width, buf.height, BASE.ASHFLOOR);
-  const rows = [
-    "б6 о0 с5 з3",
-    "Ц Щ Ъ Ы Э Ю Я",
-    "ц щ ъ ы э ю я",
-    "Ё Й ё й Ж З",
+  const half = Math.floor(buf.width / 2);
+
+  // левая половина — тёмный пол сцены
+  fillRect(buf, 0, 0, half, buf.height, BASE.ASHFLOOR);
+  for (let y = 0; y < buf.height; y += 5) {
+    for (let x = 0; x < half; x += 5) {
+      if ((x * 7 + y * 13) % 31 === 0) setPixel(buf, x, y, C.lo);
+    }
+  }
+  // правая половина — светлая стальная плашка
+  fillRect(buf, half, 0, buf.width - half, buf.height, C.steel1);
+  draw9slice(buf, half + 5, 5, buf.width - half - 10, buf.height - 10, LIGHT_SKIN);
+
+  const rows: { text: string; scale: number; y: number }[] = [
+    { text: "Я R N", scale: 5, y: 12 },
+    { text: "б6 о0 с5 з3", scale: 3, y: 68 },
+    { text: "Ц Щ Ъ Ы Э Ю Я", scale: 3, y: 102 },
+    { text: "[1] ПИСТОЛЕТ · [2]", scale: 3, y: 136 },
   ];
-  rows.forEach((s, i) => {
-    T(buf, s, 16, 12 + i * 32, 3, i === 0 ? C.textHi : C.text);
-  });
+
+  for (const [panel, onDark] of [[0, true], [half, false]] as [number, boolean][]) {
+    for (const r of rows) {
+      T(buf, r.text, panel + 16, r.y, r.scale, onDark ? C.textHi : C.steel0);
+    }
+  }
 }
 
 /* Полный набор глифов — то, что уходит в порт. */
@@ -295,12 +314,12 @@ export const ARTIFACTS: ArtifactDef[] = [
     id: "font.ambiguity",
     group: "font",
     code: "01.4",
-    title: "Различимость глифов",
-    note: "б≠6, о≠0, Ц/Щ/Ы/Э однозначны",
-    width: 620,
-    height: 148,
+    title: "Я против R/N · различимость · скобки",
+    note: "крупный план на обеих подложках: тёмный пол и стальная плашка",
+    width: 900,
+    height: 180,
     draw: drawAmbiguity,
-    bg: "#141018",
+    bg: "#262b3c",
   },
   {
     id: "font.sizes",
@@ -317,7 +336,7 @@ export const ARTIFACTS: ArtifactDef[] = [
     group: "font",
     code: "01.6",
     title: "Полный набор глифов",
-    note: "150 масок · кириллица, латиница, цифры, знаки",
+    note: "153 маски · кириллица, латиница, цифры, знаки и скобки",
     width: 860,
     height: 212,
     draw: drawAlphabet,
