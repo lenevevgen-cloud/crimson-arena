@@ -109,7 +109,6 @@ def test_start_button_opens_level_select_at_last_level():
     g.save.last_level = 2
     g.screen.fill((18, 21, 28))
     g.hud.draw_menu(g.screen, (0, 0), fx=g.menu_fire)
-    g.menu_fire.set_weapon_from_save = lambda *_a, **_k: None
     g._menu_press("start", None)
     for _ in range(int(0.6 / (1 / 60.0))):
         g._menu_tick(1 / 60.0)

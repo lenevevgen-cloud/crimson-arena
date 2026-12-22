@@ -2,7 +2,7 @@
 
 Что здесь:
 - герой слева внизу, целится в курсор; по фону бродят приглушённые силуэты монстров;
-- клик по кнопке = выстрел из оружия последней смерти (телеметрия last_run, без забегов — пистолет);
+- клик по кнопке = выстрел из ствола, выбранного при показе меню (случайно из открытых, menu_v2 — спрайты v2);
 - повреждения кнопки — отдельные слои (дыры, копоть, оверлей); текст рисуется поверх, hitbox не меняется;
 - следы по стволу (10 профилей ниже), дымок — один генератор с параметрами по стволу;
 - повреждения живут только в памяти сессии: в progress.json не пишутся.
@@ -16,6 +16,8 @@ import random
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import pygame
+
+import menu_v2 as MV2  # спрайты v2 для меню (герой, призраки)
 
 # ----------------------------------------------------------------------
 # Константы (что это и откуда)
@@ -31,7 +33,7 @@ MENU_AIM_TURN = 12.0         # скорость поворота к курсор
 MENU_RECOIL_PX = 6.0         # отдача героя при выстреле, px (ТЗ шага 29 B: лёгкая)
 MENU_RECOIL_DECAY = 14.0     # скорость возврата отдачи, 1/с
 
-MENU_GHOST_COUNT = 4         # силуэты-монстры на фоне меню (существующие спрайты)
+MENU_GHOST_COUNT = 4         # силуэты-монстры на фоне меню (спрайты v2, menu_v2)
 MENU_GHOST_ALPHA = 58        # прозрачность силуэтов: приглушены, не спорят с кнопками
 MENU_GHOST_SCALE = 2         # масштаб силуэта
 
@@ -79,7 +81,8 @@ SMG_STEP_S = 0.035           # интервал между пулями очер
 # Вспышка и трассер нужны только в меню; цвета взяты из вспышек в бою (sound/particles) — визуально.
 FLASH_COLOR = (255, 230, 170)
 
-# Силуэты: ключ монстра в assets["monsters"] не нужен — кадр берётся через Monster.sprite_frame
+# Силуэты. spitter и sprinter — спрайты v2 (menu_v2, ai_art2). zombie и tank — старые силуэты
+# (решение автора: v2-пара уйдёт внешнему ИИ отдельным промтом, новых спрайтов без ритуала нет).
 GHOST_TYPES: Tuple[str, ...] = ("zombie", "spitter", "tank", "sprinter")
 
 
@@ -237,6 +240,7 @@ class MenuFire:
         self._rects: Dict[str, pygame.Rect] = {}  # прямоугольники кнопок по ключу (запоминаются при выстреле)
         self.frost_key = None
         self.hero_weapon = "pistol"
+        self._pick_rng = random.Random()  # выбор ствола при показе меню: свой генератор, глобальный random не трогаем
         self.bg_scars = pygame.Surface(screen_size, pygame.SRCALPHA)  # след лазера на фоне: до перезапуска
         self._rng = random.Random(29)
         self._ghosts = self._make_ghosts()
@@ -261,14 +265,16 @@ class MenuFire:
         try:
             from monsters import Monster
         except Exception:  # pragma: no cover
-            return out
+            Monster = None
         sprites = self.assets.get("monsters")
-        if sprites is None:
-            return out
         for i in range(MENU_GHOST_COUNT):
             mt = GHOST_TYPES[i % len(GHOST_TYPES)]
-            m = Monster(mt, 0.0, 0.0, elite=False)
-            frame = m.sprite_frame(sprites)
+            if mt in MV2.GHOST_SOURCE:
+                frame = MV2.ghost_surface(mt)  # v2: spitter, sprinter
+            else:
+                if Monster is None or sprites is None:
+                    continue
+                frame = Monster(mt, 0.0, 0.0, elite=False).sprite_frame(sprites)  # старый силуэт: zombie, tank
             if frame is None:
                 continue
             frame = pygame.transform.scale(frame, (frame.get_width() * MENU_GHOST_SCALE, frame.get_height() * MENU_GHOST_SCALE))
@@ -282,16 +288,11 @@ class MenuFire:
         return out
 
     def _make_hero(self) -> Dict[str, pygame.Surface]:
-        frames = self.assets.get("player")
-        out: Dict[str, pygame.Surface] = {}
-        if not isinstance(frames, dict):
-            return out
-        for key in ("right", "left"):
-            seq = frames.get(key)
-            if seq:
-                f = seq[0]
-                out[key] = pygame.transform.scale(f, (f.get_width() * MENU_HERO_SCALE, f.get_height() * MENU_HERO_SCALE))
-        return out
+        """Герой меню: v2 Vanguard 64×64 (menu_v2). Слева — зеркало, масштаб MENU_HERO_SCALE."""
+        f = MV2.hero_base_surface()
+        right = pygame.transform.scale(f, (f.get_width() * MENU_HERO_SCALE, f.get_height() * MENU_HERO_SCALE))
+        left = pygame.transform.flip(right, True, False)
+        return {"right": right, "left": left}
 
     @staticmethod
     def _make_flash() -> pygame.Surface:
@@ -309,14 +310,11 @@ class MenuFire:
         return lay
 
     # --- выбор ствола ---
-    def set_weapon_from_save(self, last_run: Optional[dict]) -> None:
-        """Оружие последней смерти (телеметрия last_run.death.weapon); без забегов — пистолет."""
-        wid = "pistol"
-        if isinstance(last_run, dict):
-            death = last_run.get("death")
-            if isinstance(death, dict) and death.get("weapon") in PROFILES:
-                wid = str(death["weapon"])
-        self.hero_weapon = wid
+    def roll_weapon(self, open_ids: Sequence[str]) -> None:
+        """Каждый показ меню: случайный ствол из открытых (open_ids). Пусто — пистолет.
+        Оружие последней смерти не используется: выбор не зависит от забегов и сохранения."""
+        ids = [w for w in open_ids if w in PROFILES]
+        self.hero_weapon = self._pick_rng.choice(ids) if ids else "pistol"
 
     # --- выстрел ---
     def hero_pos(self) -> Tuple[float, float]:

@@ -133,7 +133,7 @@ from evolutions import (
     segment_distance,
 )
 from hud import CODEX_TABS, HUD
-from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, MenuFire  # живое меню (шаг 29 B)
+from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, PROFILES as MENU_WEAPON_PROFILES, MenuFire  # живое меню (шаг 29 B)
 # Переходы выбора уровня (шаг 29 C, ТЗ): фейд ~160 мс при входе в выбор уровня и при Esc назад.
 LEVEL_FADE_S = 0.16
 LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка вверх/вниз — на 5 карточек (как LEVEL_GRID_COLS в hud)
@@ -423,6 +423,7 @@ class Game:
         self.sound = loading.take_prebuilt("sound", SoundManager)  # из окна загрузки, если было
         self.menu_fire = MenuFire(self.assets, self.sound, (SCREEN_W, SCREEN_H))  # живое меню (шаг 29 B)
         self._menu_pending: Optional[Tuple[float, str]] = None  # выстрел по кнопке: (время до перехода, кнопка)
+        self._menu_was_open = False  # меню было открыто на прошлом кадре: ствол выбирается при каждом показе
         self._menu_focus = "start"   # фокус клавиатуры (стрелки); по умолчанию «ИГРАТЬ»
         self._menu_keyboard = False  # фокус виден только после стрелок
         self._fade_t = 0.0           # короткий фейд перехода, с
@@ -2089,7 +2090,6 @@ class Game:
             return
         rect = self._menu_rect(key)
         self._menu_focus = key
-        self.menu_fire.set_weapon_from_save(self.save.last_run)  # оружие последней смерти; без забегов — пистолет
         self.menu_fire.fire(key, rect, point if point is not None else rect.center)
         self._menu_pending = (MENU_SHOT_DELAY_S, key)
 
@@ -2110,8 +2110,17 @@ class Game:
             pygame.quit()
             sys.exit(0)
 
+    def _open_weapon_ids(self) -> List[str]:
+        """Стволы, которые можно показать в меню: открытые в сохранении и со спрайтом."""
+        sprites = self.assets.get("weapons", {}) or {}
+        return [w for w in MENU_WEAPON_PROFILES if self.save.weapon_open(w) and w in sprites]
+
     def _menu_tick(self, dt: float) -> None:
         """Каждый кадр: живое меню (герой, следы, дым) и отложенный переход после выстрела."""
+        menu_open = self.state == STATE_MENU
+        if menu_open and not self._menu_was_open:
+            self.menu_fire.roll_weapon(self._open_weapon_ids())  # каждый показ меню — случайный открытый ствол
+        self._menu_was_open = menu_open
         if self.state == STATE_MENU:
             self.menu_fire.update(dt, pygame.mouse.get_pos())
         if self._menu_pending is not None:

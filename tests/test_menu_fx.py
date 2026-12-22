@@ -35,8 +35,9 @@ def _tick(g, seconds):
 
 
 def _pin_weapon(g, wid):
-    """_menu_press берёт оружие из сохранения (last_run); для теста фиксируем нужный ствол."""
-    g.menu_fire.set_weapon_from_save = lambda *_a, **_k: setattr(g.menu_fire, "hero_weapon", wid)
+    """Ствол меню выбирается при показе (roll_weapon); для теста фиксируем нужный ствол.
+    Меню уже открыто, поэтому переход «закрыто -> открыто» не случится и выбор не перебьёт фиксацию."""
+    g._menu_was_open = True
     g.menu_fire.hero_weapon = wid
 
 

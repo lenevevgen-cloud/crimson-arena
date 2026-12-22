@@ -31,7 +31,8 @@ print(f"старт игры (Game + ассеты): {time.time() - t0:.1f} c")
 g.state = M.STATE_MENU
 g.draw()  # первый кадр: _handoff (кадр окна загрузки, альфа 128) накладывается один раз
 g.draw()  # второй кадр: чистое меню без остатка загрузки
-pygame.image.save(g.screen, os.path.join(OUT, "menu_scene_30_3.png"))
+NAME = sys.argv[1] if len(sys.argv) > 1 else "menu_scene_30_3.png"  # имя кадра: аргумент, чтобы не перезаписывать коммиты
+pygame.image.save(g.screen, os.path.join(OUT, NAME))
 
 N = 120
 t1 = time.time()
@@ -39,4 +40,4 @@ for _ in range(N):
     g.draw()
 ms = (time.time() - t1) / N * 1000.0
 print(f"кадр меню: {ms:.2f} мс/кадр, {1000.0 / ms:.0f} FPS (N={N}, без ограничения частоты)")
-print("сохранено:", os.path.join(OUT, "menu_scene_30_3.png"))
+print("сохранено:", os.path.join(OUT, NAME))
