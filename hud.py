@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import pygame
 from typography import HINT_ROLE, make_font
+import hud_text as HT
 from display import MODE_NAMES
 
 import assets
@@ -313,9 +314,12 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
 PANEL_INNER_W = 236  # внутренняя ширина правой панели HUD (260 минус отступы)
 PANEL_ROW_H = 24     # шаг строк правой панели (y = 22, 46, 70, 94)
 RIGHT_ROW_Y = (22, 46, 70, 94)  # y строк правой панели: уровень, волна, счёт, монеты
+# баннеры «СИНЕРГИЯ» / «НОВЫЙ ВИД»: текст не шире BANNER_MAX_W (между боковыми панелями HUD по центру 702 px)
+BANNER_MAX_W = 660
+BANNER_PAD = 12  # по вертикали: 6 сверху, 2 между строками, 4 снизу (раньше 16: баннер доходил до 153 и наезжал на 150)
 COMBO_HUD_MIN_KILLS = 3  # строка комбо показывается, начиная с трёх убийств подряд
-WAVE_COLOR = (150, 205, 255)
-FINAL_COLOR = (255, 150, 110)
+WAVE_COLOR = HT.INFO        # статус таймерной волны (тон палитры ui2)
+FINAL_COLOR = HT.ACCENT_LT   # финальная волна (тон палитры ui2)
 
 
 def _shrink_to_cell(surf: pygame.Surface, max_w: int, max_h: int) -> pygame.Surface:
@@ -327,15 +331,33 @@ def _shrink_to_cell(surf: pygame.Surface, max_w: int, max_h: int) -> pygame.Surf
     return pygame.transform.smoothscale(surf, (max(1, int(w * k)), max(1, int(h * k))))
 
 
+def _banner_surfaces(prefix: str, name: str, sub: str, title_col: str, sub_col: str):
+    """Заголовок и подстрока баннера шрифтом ui2. Заголовок: «префикс + имя», если влезает, иначе одно имя.
+    Подстрока — целиком; «...» только если не влезает даже она (на данных игры не случается, см. тест)."""
+    full = prefix + name
+    title_src = full if HT.measure(full, "md") <= BANNER_MAX_W else name
+    return HT.fit(title_src, "md", title_col, BANNER_MAX_W), HT.fit(sub, "xs", sub_col, BANNER_MAX_W)
+
+
 def wave_status(wave_num: int, total_waves: int, next_wave_in: Optional[float]) -> Tuple[str, Tuple[int, int, int]]:
     """
     Одна строка статуса волны для правой панели. Номер «Волна N» — только для таймерных волн.
     При финальной волне строки с номером нет: либо «зачистите поле», либо «Финальная волна».
     """
+    # варианты от полного к краткому: берётся первый, что влезает в панель (шрифт ui2 ×2, ~19 символов);
+    # число секунд при этом не обрезается многоточием
     if next_wave_in is not None:
-        return f"Волна {wave_num} • след. через {int(math.ceil(next_wave_in))}с", WAVE_COLOR
+        secs = int(math.ceil(next_wave_in))
+        for text in (f"Волна {wave_num} · след. через {secs}с", f"Волна {wave_num} · через {secs}с",
+                     f"Волна {wave_num} · {secs}с"):
+            if HT.measure(text, "sm") <= PANEL_INNER_W:
+                return text, WAVE_COLOR
+        return f"Волна {wave_num} · {secs}с", WAVE_COLOR
     if wave_num < total_waves:
-        return "Финальная волна: зачистите поле", FINAL_COLOR
+        for text in ("Финальная волна: зачистите поле", "Финал: зачистите поле", "Зачистите поле"):
+            if HT.measure(text, "sm") <= PANEL_INNER_W:
+                return text, FINAL_COLOR
+        return "Зачистите поле", FINAL_COLOR
     return "Финальная волна", FINAL_COLOR
 
 
@@ -425,11 +447,9 @@ class HUD:
 
     def _draw_combo(self, surf: pygame.Surface, mult: float, decay: float, flash: float) -> None:
         """Строка «КОМБО xN» и полоска затухания. На вехе x2/x3 показатель вспыхивает и увеличивается."""
-        color = (255, 214, 92) if flash <= 0.0 else (255, 255, 255)
-        txt = self.font_md.render(f"КОМБО x{mult:.2f}", True, color)
-        if flash > 0.0:
-            k = 1.0 + 0.35 * flash
-            txt = pygame.transform.smoothscale(txt, (int(txt.get_width() * k), int(txt.get_height() * k)))
+        # шрифт ui2, целое масштабирование: вспышка вехи — смена тона (без сглаженного увеличения)
+        color = HT.ACCENT if flash <= 0.0 else HT.HEAD
+        txt = HT.render(f"КОМБО x{mult:.2f}", "md", color)
         surf.blit(txt, (18, 132))
         # полоска затухания: доля оставшихся до сброса секунд
         bar_w = 230
@@ -438,25 +458,10 @@ class HUD:
         if fill > 0:
             pygame.draw.rect(surf, (255, 180, 60), (18, 166, fill, 8), border_radius=3)
 
-    def _fit_line(self, text: str, color: Tuple[int, int, int], small_first: bool = False) -> pygame.Surface:
-        """
-        Строка правой панели, не шире PANEL_INNER_W и не выше PANEL_ROW_H: сначала крупный шрифт,
-        потом мелкий, в крайнем случае обрезка с многоточием. Если даже мелкий шрифт выше строки
-        (очень большой масштаб), готовая строка уменьшается до размеров ячейки: соседние строки не наезжают.
-        """
-        fonts = (self.font_xs, self.font_sm) if small_first else (self.font_sm, self.font_xs)
-        for font in fonts + (self.font_tiny,):
-            surf = font.render(text, True, color)
-            if surf.get_width() <= PANEL_INNER_W and surf.get_height() <= PANEL_ROW_H:
-                return surf
-        # Сначала уменьшаем всю строку (число таймера не теряется); обрезка — только если сжатие слишком сильное
-        whole = _shrink_to_cell(self.font_tiny.render(text, True, color), PANEL_INNER_W, PANEL_ROW_H)
-        if whole.get_width() * 2 >= self.font_tiny.size(text)[0]:
-            return whole
-        cut = text
-        while cut and self.font_tiny.size(cut + "…")[0] > PANEL_INNER_W:
-            cut = cut[:-1]
-        return _shrink_to_cell(self.font_tiny.render(cut + "…", True, color), PANEL_INNER_W, PANEL_ROW_H)
+    def _fit_line(self, text: str, color: str) -> pygame.Surface:
+        """Строка правой панели шрифтом ui2 (×2, высота 18 ≤ PANEL_ROW_H), не шире PANEL_INNER_W.
+        Длинное название уровня обрезается с «...»: при ×2 влезает около 19 символов."""
+        return HT.fit(text, "sm", color, PANEL_INNER_W)
 
     def right_panel_rows(
         self,
@@ -470,10 +475,10 @@ class HUD:
         """Строки правой панели HUD: (y относительно панели, поверхность). Тот же код рисует игра и тесты."""
         status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
         return [
-            (RIGHT_ROW_Y[0], self._fit_line(level_name, (255, 215, 110))),
+            (RIGHT_ROW_Y[0], self._fit_line(level_name, HT.HEAD)),
             (RIGHT_ROW_Y[1], self._fit_line(status_text, status_col)),
-            (RIGHT_ROW_Y[2], self._fit_line(f"Счёт: {score}", (130, 245, 175))),
-            (RIGHT_ROW_Y[3], self._fit_line(f"Монеты: {coins}", (255, 210, 80), small_first=True)),
+            (RIGHT_ROW_Y[2], self._fit_line(f"Счёт: {score}", HT.TEXT)),
+            (RIGHT_ROW_Y[3], self._fit_line(f"Монеты: {coins}", HT.GOLD)),
         ]
 
     def draw_hud(
@@ -505,28 +510,28 @@ class HUD:
         hp_ratio = max(0.0, min(1.0, player.hp / max(1.0, player.max_hp)))
         pygame.draw.rect(surf, (38, 22, 26), (26, 26, 266, 22), border_radius=4)
         pygame.draw.rect(surf, (220, 52, 62), (26, 26, int(266 * hp_ratio), 22), border_radius=4)
-        hp_txt = self.font_sm.render(f"HP: {int(player.hp)} / {int(player.max_hp)}", True, (250, 250, 255))
+        hp_txt = HT.render(f"HP: {int(player.hp)} / {int(player.max_hp)}", "sm", HT.HEAD)
         surf.blit(hp_txt, (34, 28))
 
         # Полоса опыта + Уровень
         xp_ratio = max(0.0, min(1.0, player.xp / max(1, player.xp_to_next)))
         pygame.draw.rect(surf, (20, 32, 46), (26, 56, 266, 18), border_radius=4)
         pygame.draw.rect(surf, (70, 195, 255), (26, 56, int(266 * xp_ratio), 18), border_radius=4)
-        xp_txt = self.font_xs.render(f"Ур. {player.level}  ({player.xp}/{player.xp_to_next} XP)", True, (235, 248, 255))
+        xp_txt = HT.render(f"Ур. {player.level}  ({player.xp}/{player.xp_to_next} XP)", "xs", HT.HEAD)
         surf.blit(xp_txt, (34, 57))
 
         # Индикатор рывка с зарядами (двойной рывок из магазина)
         dash_ready = player.dash_charges > 0
-        dash_col = (100, 235, 200) if dash_ready else (130, 140, 160)
+        dash_col = HT.INFO if dash_ready else HT.DIM
         charges = f" x{player.dash_charges}" if player.max_dash_charges > 1 else ""
         dash_label = f"РЫВОК [Space]: ГОТОВ{charges}" if dash_ready else f"РЫВОК: {max(0.0, player.dash_cd_timer):.1f}с"
-        surf.blit(self.font_xs.render(dash_label, True, dash_col), (26, 84))
+        surf.blit(HT.render(dash_label, "xs", dash_col), (26, 84))
 
         # Класс под левой панелью; у Берсерка — короткая заметка правила (шаг 22 C)
         spec = CHARACTER_CLASSES.get(getattr(player, "char_class", "rifleman"), CHARACTER_CLASSES["rifleman"])
-        surf.blit(self.font_xs.render(f"КЛАСС: {spec.name}", True, (255, 215, 110)), (16, 128))
+        surf.blit(HT.render(f"КЛАСС: {spec.name}", "xs", HT.GOLD), (16, 128))
         if spec.cid == "berserker":
-            surf.blit(self.font_xs.render(spec.rule, True, (255, 150, 120)), (16, 146))
+            surf.blit(HT.render(spec.rule, "xs", HT.ACCENT_LT), (16, 146))
 
         # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
         if combo_count >= COMBO_HUD_MIN_KILLS:
@@ -553,7 +558,7 @@ class HUD:
             pygame.draw.rect(surf, (45, 20, 28), (bx, by + 16, bw, 14), border_radius=3)
             pygame.draw.rect(surf, bar_col, (bx, by + 16, int(bw * bratio), 14), border_radius=3)
             phase_txt = "ФАЗА II: ЯРОСТЬ" if boss.phase == 2 else "ФАЗА I"
-            btitle = self.font_xs.render(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", True, (255, 230, 230))
+            btitle = HT.fit(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", "xs", HT.HEAD, bw - 8)
             surf.blit(btitle, (bx + 4, by - 1))
 
         # --- Нижняя панель оружия: 4 слота инвентаря (шаг 27 E). Слот 1 — пистолет ---
@@ -571,10 +576,10 @@ class HUD:
             bar_x = (self.w - bar_w) // 2
             bar_y = self.h - 56 - 30
             pygame.draw.rect(surf, (18, 20, 26), (bar_x - 2, bar_y - 2, bar_w + 4, 12), border_radius=4)
-            spin_col = (120, 128, 145) if spin < 0.99 else (255, 205, 90)
+            spin_col = HT.DIM if spin < 0.99 else HT.GOLD
             pygame.draw.rect(surf, spin_col, (bar_x, bar_y, int(bar_w * spin), 8), border_radius=3)
             label = "МИНИГАН: ПОЛНЫЙ РАЗГОН" if spin >= 0.99 else f"РАЗГОН: {int(spin * 100)}%"
-            surf.blit(self.font_xs.render(label, True, spin_col), (bar_x, bar_y - 15))
+            surf.blit(HT.render(label, "xs", spin_col), (bar_x, bar_y - 15))
 
         self._draw_consumables(surf, player)  # панель расходников слева внизу (шаг 27 D)
 
@@ -597,10 +602,8 @@ class HUD:
             pygame.draw.rect(surf, border, (x, sy0, slot_w, slot_h), 2 if active else 1, border_radius=6)
 
             label = f"[{idx + 1}] {spec.name}" if owned else f"[{idx + 1}] пусто"
-            name_col = (240, 240, 245) if usable else ((95, 100, 112) if owned else (80, 86, 100))
-            name_txt = self.font_xs.render(label, True, name_col)
-            if name_txt.get_width() > slot_w - 12:
-                name_txt = pygame.transform.smoothscale(name_txt, (slot_w - 12, name_txt.get_height()))
+            name_col = HT.HEAD if usable else (HT.DIM if owned else HT.OFF)
+            name_txt = HT.fit(label, "xs", name_col, slot_w - 12)
             surf.blit(name_txt, (x + 6, sy0 + 4))
             if owned:
                 wspr = weapon_sprites.get(wid)
@@ -611,19 +614,17 @@ class HUD:
                     surf.blit(spr, (x + 8, sy0 + 24))
 
             if evo_uid:
-                etxt = self.font_xs.render("ЭВО: " + EVOLUTION_MAP[evo_uid].name, True, (255, 226, 110))
-                if etxt.get_width() > slot_w - 12:
-                    etxt = pygame.transform.smoothscale(etxt, (slot_w - 12, etxt.get_height()))
+                etxt = HT.fit("ЭВО: " + EVOLUTION_MAP[evo_uid].name, "xs", HT.GOLD, slot_w - 12)
                 surf.blit(etxt, (x + 6, sy0 + slot_h - etxt.get_height() - 3))
 
             if not owned:
-                ammo_str, ammo_col = "—", (80, 86, 100)
+                ammo_str, ammo_col = "—", HT.OFF
             elif spec.infinite_ammo:
-                ammo_str, ammo_col = "inf", (140, 245, 175)  # ∞ нет в шрифте по умолчанию (шаг 27 E, пустой квадрат)
+                ammo_str, ammo_col = "inf", HT.INFO  # ∞ нет в маске пакета: «inf» (шаг 27 E)
             else:
                 ammo_str = str(player.ammo.get(wid, 0))
-                ammo_col = (140, 245, 175) if player.ammo.get(wid, 0) > 0 else (235, 80, 80)
-            atxt = self.font_sm.render(ammo_str, True, ammo_col)
+                ammo_col = HT.TEXT if player.ammo.get(wid, 0) > 0 else HT.DANGER
+            atxt = HT.render(ammo_str, "sm", ammo_col)
             surf.blit(atxt, (x + slot_w - atxt.get_width() - 8, sy0 + 27))
 
     def _draw_consumables(self, surf: pygame.Surface, player: Player) -> None:
@@ -637,16 +638,19 @@ class HUD:
         panel.fill((14, 16, 22, 185))
         surf.blit(panel, (px, py))
         pygame.draw.rect(surf, (60, 68, 86), (px, py, pw, ph), 2, border_radius=6)
-        surf.blit(self.font_xs.render("РАСХОДНИКИ", True, (255, 215, 110)), (px + 10, py + 8))
+        surf.blit(HT.render("РАСХОДНИКИ", "xs", HT.GOLD), (px + 10, py + 8))
 
-        dim = (95, 100, 112)
-        ok = (140, 245, 175)
+        dim = HT.DIM
+        ok = HT.INFO
         y = py + 30
 
         def row(label: str, value: str, col, bar: float = -1.0) -> None:
             nonlocal y
-            surf.blit(self.font_xs.render(label, True, (215, 222, 235) if col != dim else dim), (px + 10, y))
-            vtxt = self.font_xs.render(value, True, col)
+            vtxt = HT.render(value, "xs", col)
+            # значение не режем; метка подрезается «...», чтобы не наезжать на значение (ширина ui2 ×2)
+            label_max = pw - 20 - vtxt.get_width() - 6
+            ltxt = HT.fit(label, "xs", HT.TEXT if col != dim else dim, label_max)
+            surf.blit(ltxt, (px + 10, y))
             surf.blit(vtxt, (px + pw - vtxt.get_width() - 10, y))
             if bar >= 0.0:  # полоска кулдауна под строкой
                 pygame.draw.rect(surf, (30, 34, 44), (px + 10, y + 17, pw - 20, 3), border_radius=2)
@@ -659,22 +663,22 @@ class HUD:
         if player.shop_rank("orbital_strike") > 0:
             if player.orbital_cd > 0.0:
                 frac = player.orbital_cd / max(0.01, player.orbital_cd_total)
-                row("[Q] орбитальный удар", f"{player.orbital_cd:.1f}с", (150, 190, 230), bar=1.0 - frac)
+                row("[Q] орбит.", f"{player.orbital_cd:.1f}с", HT.INFO, bar=1.0 - frac)
             else:
-                row("[Q] орбитальный удар", "ГОТОВ", ok)
+                row("[Q] орбит.", "ГОТОВ", ok)
         else:
-            row("[Q] орбитальный удар", "не куплено", dim)
+            row("[Q] орбит.", "нет", dim)
 
         if player.shop_rank("time_dilation") > 0:
             if player.slowmo_timer > 0.0:
-                row("[E] замедление", f"ДЕЙСТВУЕТ {player.slowmo_timer:.1f}с", (150, 220, 255))
+                row("[E] замедл.", f"{player.slowmo_timer:.1f}с", HT.INFO)
             elif player.slowmo_cd > 0.0:
                 frac = player.slowmo_cd / max(0.01, player.slowmo_cd_total)
-                row("[E] замедление", f"{player.slowmo_cd:.1f}с", (150, 190, 230), bar=1.0 - frac)
+                row("[E] замедл.", f"{player.slowmo_cd:.1f}с", HT.INFO, bar=1.0 - frac)
             else:
-                row("[E] замедление", "ГОТОВ", ok)
+                row("[E] замедл.", "ГОТОВ", ok)
         else:
-            row("[E] замедление", "не куплено", dim)
+            row("[E] замедл.", "нет", dim)
 
     def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int) -> None:
         """Таймер оружия на полу (шаг 27 E): целые секунды крупно, десятые мельче («20», «19,4»).
@@ -684,9 +688,9 @@ class HUD:
         urgent = ttl <= 5.0
         if urgent and (now_ms // 150) % 2 == 1:
             return  # мигание: в «выключенной» фазе число не рисуем
-        col = (255, 80, 80) if urgent else (255, 236, 180)
-        w_txt = self.font_md.render(str(whole), True, col)
-        f_txt = self.font_xs.render(f",{frac}", True, col)
+        col = HT.DANGER if urgent else HT.GOLD_LT
+        w_txt = HT.render(str(whole), "md", col)
+        f_txt = HT.render(f",{frac}", "xs", col)
         x0 = sx - (w_txt.get_width() + f_txt.get_width()) // 2
         y = sy - 48
         surf.blit(w_txt, (x0, y))
@@ -697,9 +701,9 @@ class HUD:
         bw, bh = 60, 7
         x, y = sx - bw // 2, sy + 22
         pygame.draw.rect(surf, (18, 20, 26), (x - 2, y - 2, bw + 4, bh + 4), border_radius=3)
-        fill_col = (255, 205, 90) if ratio >= 1.0 else (150, 160, 185)
+        fill_col = (255, 205, 90) if ratio >= 1.0 else (150, 160, 185)  # цвет полоски (не текст)
         pygame.draw.rect(surf, fill_col, (x, y, int(bw * max(0.0, min(1.0, ratio))), bh), border_radius=2)
-        lbl = self.font_xs.render("ЗАМЕНА: F + 1–4" if ratio >= 1.0 else "удерживай F", True, fill_col)
+        lbl = HT.render("ЗАМЕНА: F + 1–4" if ratio >= 1.0 else "удерживай F", "xs", HT.GOLD if ratio >= 1.0 else HT.DIM)
         surf.blit(lbl, (sx - lbl.get_width() // 2, y + bh + 4))
 
     def draw_menu(self, surf: pygame.Surface, mouse_pos: Tuple[int, int], fx=None, focus: Optional[str] = None) -> None:
@@ -1068,10 +1072,9 @@ class HUD:
         """Презентация нового вида (шаг 30 V): «ВИД: ИМЯ» и строка «опасен», под баннером синергии.
         Гаснет за последние 0.4 с, как баннер синергии."""
         alpha = int(255 * min(1.0, max(0.0, time_left) / 0.4))
-        title = self.font_md.render(f"НОВЫЙ ВИД: {name}", True, (255, 190, 120))
-        sub = self.font_xs.render(danger, True, (225, 220, 215))
+        title, sub = _banner_surfaces("НОВЫЙ ВИД: ", name, danger, HT.ACCENT_LT, HT.TEXT)
         w = max(title.get_width(), sub.get_width()) + 40
-        h = title.get_height() + sub.get_height() + 16
+        h = title.get_height() + sub.get_height() + BANNER_PAD
         panel = pygame.Surface((w, h), pygame.SRCALPHA)
         panel.fill((30, 18, 12, 205))
         pygame.draw.rect(panel, (230, 140, 70), panel.get_rect(), 2, border_radius=8)
@@ -1083,10 +1086,9 @@ class HUD:
     def draw_synergy_banner(self, surf: pygame.Surface, name: str, effect: str, time_left: float) -> None:
         """Баннер «СИНЕРГИЯ: …» вверху по центру, 2 с, не перекрывает игровую зону. Гаснет за последние 0.4 с."""
         alpha = int(255 * min(1.0, max(0.0, time_left) / 0.4))
-        title = self.font_md.render(f"СИНЕРГИЯ: {name}", True, (240, 190, 255))
-        sub = self.font_xs.render(effect, True, (215, 215, 230))
+        title, sub = _banner_surfaces("СИНЕРГИЯ: ", name, effect, HT.GOLD_LT, HT.TEXT)
         w = max(title.get_width(), sub.get_width()) + 40
-        h = title.get_height() + sub.get_height() + 16
+        h = title.get_height() + sub.get_height() + BANNER_PAD
         panel = pygame.Surface((w, h), pygame.SRCALPHA)
         panel.fill((20, 14, 30, 200))
         pygame.draw.rect(panel, (170, 110, 220), panel.get_rect(), 2, border_radius=8)

@@ -1,7 +1,7 @@
 """
 Полный перебор строк правой панели HUD (уровень, статус волны, счёт, монеты).
 
-Проверяется каждое сочетание состояний на нескольких масштабах шрифта:
+Проверяется каждое сочетание состояний (шрифт ui2 ×2, масштаб фиксирован):
   - строка не шире PANEL_INNER_W и не выше PANEL_ROW_H;
   - строка целиком внутри правой панели;
   - ни одна пара строк не пересекается (в том числе со счётом и монетами).
@@ -23,13 +23,12 @@ import pygame  # noqa: E402
 import hud as H  # noqa: E402
 import levels as L  # noqa: E402
 
-SCALES = (1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5)
+SCALES = (1,)  # шрифт HUD — ui2 ×2 (шаг 30.3, интеграция): масштаб фиксирован, перебор не нужен
 # (номер волны, всего волн): обычные, двузначные, финальная среди многих волн
 WAVE_CASES = [(1, 4), (3, 4), (9, 10), (10, 10), (10, 11), (12, 13)]
 # None — финальная волна дальше не ждёт таймера; числа — таймер, в т.ч. 0 и двузначные
 NEXT_CASES = (None, 0.0, 0.3, 2.0, 9.5, 19.7, 35.0)
 SCORE_COINS = ((0, 0), (12345, 9999), (99999, 99999))
-ROW_COLORS = ((255, 215, 110), (255, 150, 110), (130, 245, 175), (255, 210, 80))
 
 
 def make_font(size: int, bold: bool, font_path):
@@ -39,12 +38,8 @@ def make_font(size: int, bold: bool, font_path):
 
 
 def make_hud(scale: float, font_path=None) -> H.HUD:
-    """HUD с фонтами, умноженными на масштаб (как на машине с крупным шрифтом)."""
-    hud = H.HUD(1280, 720)
-    hud.font_xs = make_font(max(6, round(13 * scale)), True, font_path)
-    hud.font_sm = make_font(max(6, round(16 * scale)), True, font_path)
-    hud.font_tiny = make_font(max(6, round(11 * scale)), True, font_path)
-    return hud
+    """HUD для проверки строк правой панели (шрифт ui2 ×2, см. hud_text.py)."""
+    return H.HUD(1280, 720)
 
 
 def check_rows(rows, panel_rect: pygame.Rect):

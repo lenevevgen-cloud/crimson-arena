@@ -133,6 +133,7 @@ from evolutions import (
     segment_distance,
 )
 from hud import CODEX_TABS, HUD
+import hud_text as HT
 from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, PROFILES as MENU_WEAPON_PROFILES, MenuFire  # живое меню (шаг 29 B)
 # Переходы выбора уровня (шаг 29 C, ТЗ): фейд ~160 мс при входе в выбор уровня и при Esc назад.
 LEVEL_FADE_S = 0.16
@@ -2980,7 +2981,7 @@ class Game:
                     iw = rx - 3
                     pygame.draw.ellipse(self.screen, (255, 240, 185), (sx - iw, sy - 6, iw * 2, 12))
                     if p.value >= 10:
-                        txt = self.hud.font_xs.render(str(p.value), True, (80, 50, 0))
+                        txt = HT.render(str(p.value), "xs", HT.COIN_SHADE)  # число на монете: шрифт ui2 (шаг 30.3)
                         self.screen.blit(txt, txt.get_rect(center=(sx, sy)))
             elif p.kind.startswith("weapon:"):
                 glow = 2 + int(abs(math.sin(p.bob_phase * 0.5)) * 2)
@@ -3001,7 +3002,7 @@ class Game:
             wp = self._weapon_prompt
             ptxt = self._prompt_cache.get(SLOT_PROMPT_TEXT)
             if ptxt is None:
-                ptxt = self.hud.font_xs.render(SLOT_PROMPT_TEXT, True, (255, 225, 140))
+                ptxt = HT.render(SLOT_PROMPT_TEXT, "xs", HT.GOLD_LT)  # подсказка слота: шрифт ui2
                 self._prompt_cache[SLOT_PROMPT_TEXT] = ptxt
             self.screen.blit(ptxt, ptxt.get_rect(center=(int(wp.x - cx), int(wp.y - cy) - 30)))
 
