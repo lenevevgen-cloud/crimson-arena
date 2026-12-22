@@ -86,6 +86,11 @@ def test_subtitles_fit_with_word_ellipsis():
     for lvl in LEVELS:
         surf = face.fit_words(lvl.subtitle, HT.DIM, CARD_INNER_W)
         assert surf.get_width() <= CARD_INNER_W, f"подзаголовок шире карточки: {lvl.subtitle}"
+    # утверждённые короткие подзаголовки (решение автора, этап 3a): влезают целиком
+    for sub, px in (("Плотный натиск всех монстров", 167), ("Открытое поле, много Спринтеров", 185)):
+        assert face.size(sub)[0] == px and px <= CARD_INNER_W, f"короткий подзаголовок: {sub}"
+        assert any(l.subtitle == sub for l in LEVELS), f"подзаголовок не подставлен в levels.py: {sub}"
+    # механизм многоточия (на случай длинного текста): по целым словам, в пределах ширины
     full = "Плотный натиск всех видов монстров"
     assert face.fit_words(full, HT.DIM, CARD_INNER_W).get_width() == face.size("Плотный натиск всех видов...")[0], \
         "многоточие должно стоять после целого слова"

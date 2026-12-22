@@ -132,7 +132,7 @@ LEVELS: List[LevelDef] = [
     LevelDef(
         level_num=4,
         name="Уровень 4: Кровавый двор",
-        subtitle="Плотный натиск всех видов монстров",
+        subtitle="Плотный натиск всех монстров",
         arena_w=1900,
         arena_h=1350,
         hp_scale=1.42,
@@ -228,7 +228,7 @@ LEVELS: List[LevelDef] = [
     LevelDef(
         level_num=8,
         name="Уровень 8: Пустошь",
-        subtitle="Открытое пространство, много Спринтеров",
+        subtitle="Открытое поле, много Спринтеров",
         arena_w=2100,
         arena_h=1450,
         hp_scale=1.95,
