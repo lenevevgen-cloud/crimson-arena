@@ -18,10 +18,10 @@
       "note": "модуль ×10 · пиксельная тень 1 ступень",
       "width": 900,
       "height": 100,
-      "checksum": "0xdcf2953d",
+      "checksum": "0xa61a9e75",
       "deterministic": true,
-      "pngBytes": 2111,
-      "pngChecksum": "0xc9fe347d",
+      "pngBytes": 2124,
+      "pngChecksum": "0xcfcb0696",
       "pureBlackPixels": 0
     },
     {
@@ -31,10 +31,10 @@
       "note": "ПЕПЕЛЬНАЯ АРЕНА / ЁЖ В Ъ / ЦЕПЬ ЩИТА / сыр съел",
       "width": 560,
       "height": 180,
-      "checksum": "0x1d8a83c1",
+      "checksum": "0xa568a52e",
       "deterministic": true,
-      "pngBytes": 1606,
-      "pngChecksum": "0xb88e6aea",
+      "pngBytes": 1613,
+      "pngChecksum": "0xb89e07a6",
       "pureBlackPixels": 0
     },
     {
@@ -44,23 +44,23 @@
       "note": "те же строки тёмным текстом на светлой стали",
       "width": 560,
       "height": 180,
-      "checksum": "0xd9c18f25",
+      "checksum": "0xd395ed28",
       "deterministic": true,
-      "pngBytes": 1518,
-      "pngChecksum": "0x5bc140ab",
+      "pngBytes": 1520,
+      "pngChecksum": "0x0acf94f2",
       "pureBlackPixels": 0
     },
     {
       "id": "font.ambiguity",
       "code": "01.4",
-      "title": "Различимость глифов",
-      "note": "б≠6, о≠0, Ц/Щ/Ы/Э однозначны",
-      "width": 620,
-      "height": 148,
-      "checksum": "0xbcba4a76",
+      "title": "Я против R/N · различимость · скобки",
+      "note": "крупный план на обеих подложках: тёмный пол и стальная плашка",
+      "width": 900,
+      "height": 180,
+      "checksum": "0x3718bc21",
       "deterministic": true,
-      "pngBytes": 1345,
-      "pngChecksum": "0x4134cfd2",
+      "pngBytes": 3279,
+      "pngChecksum": "0x46da4179",
       "pureBlackPixels": 0
     },
     {
@@ -70,23 +70,23 @@
       "note": "большой = ровно 3× базового",
       "width": 790,
       "height": 204,
-      "checksum": "0xd4eca105",
+      "checksum": "0xa1b98cad",
       "deterministic": true,
-      "pngBytes": 3116,
-      "pngChecksum": "0xdb569cd4",
+      "pngBytes": 3114,
+      "pngChecksum": "0x370d9490",
       "pureBlackPixels": 0
     },
     {
       "id": "font.alphabet",
       "code": "01.6",
       "title": "Полный набор глифов",
-      "note": "150 масок · кириллица, латиница, цифры, знаки",
+      "note": "153 маски · кириллица, латиница, цифры, знаки и скобки",
       "width": 860,
       "height": 212,
-      "checksum": "0x3e037915",
+      "checksum": "0x60d774d5",
       "deterministic": true,
-      "pngBytes": 4613,
-      "pngChecksum": "0x0f75fae9",
+      "pngBytes": 4649,
+      "pngChecksum": "0x42f5e6e6",
       "pureBlackPixels": 0
     },
     {
@@ -148,10 +148,10 @@
       "note": "углы 8×8, грань 8, кромка 1, срез 3",
       "width": 900,
       "height": 400,
-      "checksum": "0x9c7a1c37",
+      "checksum": "0x263768fb",
       "deterministic": true,
-      "pngBytes": 7171,
-      "pngChecksum": "0x103174c5",
+      "pngBytes": 7178,
+      "pngChecksum": "0xd5bbb9f9",
       "pureBlackPixels": 0
     },
     {
@@ -161,10 +161,10 @@
       "note": "плашка заголовка, панель, слот, кнопка, полоса, монеты",
       "width": 960,
       "height": 560,
-      "checksum": "0x2d9c8d44",
+      "checksum": "0x8afffe69",
       "deterministic": true,
-      "pngBytes": 16149,
-      "pngChecksum": "0xdd295db2",
+      "pngBytes": 16208,
+      "pngChecksum": "0xde727011",
       "pureBlackPixels": 0
     },
     {
@@ -174,10 +174,10 @@
       "note": "960×640 · 3 состояния узлов, связи, панель описания",
       "width": 960,
       "height": 640,
-      "checksum": "0xf60a39b3",
+      "checksum": "0xfdc6ede4",
       "deterministic": true,
-      "pngBytes": 14663,
-      "pngChecksum": "0x98f5b340",
+      "pngBytes": 14495,
+      "pngChecksum": "0x223b185b",
       "pureBlackPixels": 0
     },
     {
@@ -187,10 +187,10 @@
       "note": "960×640 · пройден / доступен / закрыт",
       "width": 960,
       "height": 640,
-      "checksum": "0xffb71283",
+      "checksum": "0xb9c8f19c",
       "deterministic": true,
-      "pngBytes": 16079,
-      "pngChecksum": "0xb40fffcb",
+      "pngBytes": 16834,
+      "pngChecksum": "0xb37ec493",
       "pureBlackPixels": 0
     },
     {
@@ -200,10 +200,10 @@
       "note": "960×640 · куплено / купить / не хватает",
       "width": 960,
       "height": 640,
-      "checksum": "0xe1eb1051",
+      "checksum": "0xc17e44e5",
       "deterministic": true,
-      "pngBytes": 14959,
-      "pngChecksum": "0x5d966dea",
+      "pngBytes": 15654,
+      "pngChecksum": "0xaf00e854",
       "pureBlackPixels": 0
     }
   ]
