@@ -23,6 +23,7 @@ import functools
 import math
 import os
 import random
+import sys
 from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
@@ -1510,19 +1511,32 @@ def _jagged_top_shape(surf: pygame.Surface, color: Tuple[int, int, int], x: int,
     pygame.draw.polygon(surf, color, pts)
 
 
-def _generate_menu_background() -> pygame.Surface:
-    """Фон главного меню: сцена «Пепельная Арена» (scene_ai2) 960×640, 1:1, по центру кадра 1280×720.
+MENU_ILLUSTRATION_NAME = "menu_bg_illustration.png"
 
-    Рендер детерминированный (фиксированные сиды, индексная палитра), без масштабирования:
-    пиксель-арт остаётся чётким. Поля вокруг сцены — цвет пола сцены #141018.
-    Раскладка: якорь костра (480, 438) сцены -> (640, 478) кадра; слоты героев на дуге — из scene_ai2.
+
+def _menu_art_path() -> str:
+    """Путь к иллюстрации фона меню: папка menu_art рядом с кодом; в сборке PyInstaller — в _MEIPASS."""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, "menu_art", MENU_ILLUSTRATION_NAME)
+
+
+def _generate_menu_background() -> pygame.Surface:
+    """Фон главного меню: иллюстрация menu_art/menu_bg_illustration.png (внешний ИИ), кадр 1280×720.
+
+    Исключение из правила детерминизма: это готовый бинарный актив, а не процедурный рендер
+    (отмечено в отчёте шага 30.3). Масштаб — по высоте кадра (887 -> 720), без сглаживания
+    (pygame.transform.scale, ближайший сосед); по ширине лишнее обрезается поровну слева и справа
+    (1440 -> 1280). Пропорции не искажаются. Оверлей меню и персонажи рисуются поверх.
+    Сцена scene_ai2 больше не используется для фона; модуль не удалён.
     """
     W, H = MENU_BG_SIZE
-    rgba = render_menu_scene()
-    scene = pygame.image.frombuffer(bytes(rgba), (SCENE_W, SCENE_H), "RGBA")
+    src = pygame.image.load(_menu_art_path()).convert()
+    sw, sh = src.get_size()
+    new_w = max(W, (sw * H + sh // 2) // sh)  # округление до ближайшего целого ширины
+    scaled = pygame.transform.scale(src, (new_w, H))
+    x0 = (new_w - W) // 2
     bg = pygame.Surface((W, H))
-    bg.fill((0x14, 0x10, 0x18))
-    bg.blit(scene, ((W - SCENE_W) // 2, (H - SCENE_H) // 2))
+    bg.blit(scaled, (-x0, 0))
     return _save_and_return(bg, "menu_background.png")
 
 

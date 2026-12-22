@@ -13,7 +13,8 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[(PYGAME_FONT, 'pygame')],
+    # Иллюстрация фона главного меню (menu_art/): читается из _MEIPASS в сборке (assets._menu_art_path)
+    datas=[(PYGAME_FONT, 'pygame'), (os.path.join(SPECPATH, 'menu_art', 'menu_bg_illustration.png'), 'menu_art')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
