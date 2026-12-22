@@ -112,8 +112,7 @@ def test_menu_has_no_records_button_or_best_line() -> None:
     g.draw()
     assert not any(t.startswith("Рекорд") for t in texts), texts
     assert not any("РЕКОРДЫ" in t for t in texts), texts
-    menu_skills = g.hud.menu_skills_rect
-    assert menu_skills.centerx == g.hud.w // 2, "«ДЕРЕВО УМЕНИЙ» по центру ряда"
+    assert "skills" not in menu_fx.MENU_ORDER, "«ДЕРЕВО УМЕНИЙ» переехало из меню в лагерь (решение автора)"
 
 
 def main() -> int:

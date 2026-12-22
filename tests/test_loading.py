@@ -109,7 +109,7 @@ def test_progress_follows_real_steps() -> None:
     # кадр i (done=i) несёт подпись шага i; последний кадр — «Готово»
     assert [lab for _, lab in res.frames[:build.total]] == [build.label(i) for i in range(build.total)]
     assert res.frames[-1] == (build.total, "Готово")
-    assert build.total == 9 and build.done()
+    assert build.total == 10 and build.done()  # +«Сборка сцены лагеря…» (шаг 30.3)
 
 
 def test_default_build_includes_sound_and_music() -> None:

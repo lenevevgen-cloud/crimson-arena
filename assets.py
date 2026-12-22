@@ -1520,6 +1520,12 @@ def _menu_art_path() -> str:
     return os.path.join(base, "menu_art", MENU_ILLUSTRATION_NAME)
 
 
+def _generate_camp_scene() -> pygame.Surface:
+    """Сцена лагеря: scene_ai2 (960×640), рендер ~6 с — один раз в загрузке. Модуль camp — рядом с HUD."""
+    import camp  # локально: camp тянет scene_ai2 и hud_text
+    return camp.build_camp_scene()
+
+
 def _generate_menu_background() -> pygame.Surface:
     """Фон главного меню: иллюстрация menu_art/menu_bg_illustration.png (внешний ИИ), кадр 1280×720.
 
@@ -1698,6 +1704,7 @@ class AssetBuild:
             "pickups": p["pickups"],
             "icons": p["icons"],
             "menu_background": p["menu_background"],  # 1280x720
+            "camp_scene": p["camp_scene"],            # 960x640, лагерь (шаг 30.3), 1:1 в кадре
             "shop_panel": p["shop_panel"],            # 256x256, тайлируется
             "shop_frame": p["shop_frame"],            # 96x96, 9-slice, border=SHOP_FRAME_BORDER
         }
@@ -1758,6 +1765,9 @@ class AssetBuild:
         def menu_bg() -> None:
             p["menu_background"] = _generate_menu_background()
 
+        def camp_scene() -> None:
+            p["camp_scene"] = _generate_camp_scene()
+
         return [
             ("Сборка таблиц характеристик…", stats),
             ("Проверка шрифтов…", fonts),
@@ -1768,6 +1778,7 @@ class AssetBuild:
             ("Сборка иконок Кодекса…", icons),
             ("Сборка предметов и магазина…", items),
             ("Сборка фона главного меню…", menu_bg),
+            ("Сборка сцены лагеря…", camp_scene),
         ]
 
 

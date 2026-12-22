@@ -86,7 +86,7 @@ def test_enter_on_locked_does_nothing():
 def test_esc_goes_back_with_160ms_fade():
     g, _ = _select_game()
     g._level_back()
-    assert g.state == M.STATE_MENU
+    assert g.state == M.STATE_CAMP  # назад из выбора уровня — в лагерь (решение автора)
     assert abs(g._fade_total - 0.16) < 1e-9 and g._fade_t > 0.0
 
 
@@ -103,6 +103,7 @@ def test_mini_and_cards_draw_without_touching_global_random():
 
 
 def test_start_button_opens_level_select_at_last_level():
+    # «Играть» ведёт в лагерь (решение автора); выбор уровня открывается из лагеря с фокусом на последнем уровне
     g = T._game()
     g.state = M.STATE_MENU
     g.save.unlocked_levels = 4
@@ -112,6 +113,8 @@ def test_start_button_opens_level_select_at_last_level():
     g._menu_press("start", None)
     for _ in range(int(0.6 / (1 / 60.0))):
         g._menu_tick(1 / 60.0)
+    assert g.state == M.STATE_CAMP
+    g._open_level_select()
     assert g.state == M.STATE_LEVEL_SELECT
     assert g._level_focus == 2, "фокус — на последнем выбранном уровне"
     g.draw()  # полный кадр выбора уровня не падает (фокус скрыт до стрелок)

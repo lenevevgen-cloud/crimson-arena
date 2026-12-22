@@ -111,15 +111,16 @@ def test_cycle_skips_locked() -> None:
 
 
 def test_locked_cards_draw() -> None:
+    import pygame
+    import camp as CP
     g = _game("draw.json")
-    g.state = M.STATE_LEVEL_SELECT
+    g.state = M.STATE_CAMP  # классы выбираются в лагере (решение автора), не на выборе уровня
     g.run_class = "rifleman"
     g.draw()
-    rect = g.hud.class_card_rects[3]  # Берсерк закрыт
-    assert g.hud.class_card_at(rect.center) == "berserker"
-    g._select_class("berserker")
+    center = CP.hero_rects(M.CLASS_ORDER)["berserker"].center  # Берсерк закрыт
+    g._handle_camp_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=center), center)
     assert g.run_class == "rifleman"
-    print("  экран выбора: закрытые карточки рисуются, клик по ним не выбирает")
+    print("  лагерь: закрытые герои рисуются, клик по ним не выбирает")
 
 
 def main() -> int:

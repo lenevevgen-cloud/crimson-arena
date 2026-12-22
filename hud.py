@@ -753,15 +753,13 @@ class HUD:
             surf.blit(t, (self.w // 2 - t.get_width() // 2, MENU_PANEL_Y + 13 + i * 26))
 
         self.menu_start_rect.center = (self.w // 2, 356)
-        self.menu_skills_rect.center = (self.w // 2, 428)  # одна кнопка в ряду (шаг 30.1, п.3г)
-        self.menu_settings_rect.center = (self.w // 2 - 150, 500)
-        self.menu_quit_rect.center = (self.w // 2 + 150, 500)
-        self.menu_codex_rect.center = (self.w // 2, 572)
+        self.menu_settings_rect.center = (self.w // 2, 428)
+        self.menu_codex_rect.center = (self.w // 2, 500)
+        self.menu_quit_rect.center = (self.w // 2, 572)  # ВЫХОД — последней кнопкой списка (решение автора)
         self._draw_menu_button(surf, self.menu_codex_rect, "КОДЕКС [C]", mouse_pos, (55, 62, 78), key="codex", fx=fx, focus=focus)
         hint = self.font_xs.render("Улучшения, монстры, оружие и классы — клавиша C", True, (150, 165, 190))
         surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 610))
         self._draw_menu_button(surf, self.menu_start_rect, "ИГРАТЬ", mouse_pos, (195, 48, 60), primary=True, key="start", fx=fx, focus=focus)
-        self._draw_menu_button(surf, self.menu_skills_rect, "ДЕРЕВО УМЕНИЙ", mouse_pos, (55, 62, 78), key="skills", fx=fx, focus=focus)
         self._draw_menu_button(surf, self.menu_settings_rect, "НАСТРОЙКИ", mouse_pos, (55, 62, 78), key="settings", fx=fx, focus=focus)
         self._draw_menu_button(surf, self.menu_quit_rect, "ВЫХОД", mouse_pos, (55, 62, 78), key="quit", fx=fx, focus=focus)
         if fx is not None:
@@ -2264,7 +2262,6 @@ class HUD:
         surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 72))
 
         self._build_level_layout()
-        self._draw_class_row(surf, save, run_class, mouse)
         clicked = self._level_pair_at(save, mouse) if self._poll_release("level_select") else None
         highlight = hover if hover is not None else self._level_pair_at(save, mouse)
         hovered_card = self._level_card_at(mouse)

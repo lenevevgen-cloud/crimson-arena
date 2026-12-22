@@ -181,10 +181,14 @@ def test_class_row_click_and_keys() -> None:
     g = M.Game()
     _unlock_all(g.save)
     g.run_class = "rifleman"
-    g.state = M.STATE_LEVEL_SELECT
-    g.draw()  # раскладка строки классов появляется при отрисовке
-    center = g.hud.class_card_rects[CLASS_ORDER.index("saboteur")].center
-    assert g.hud.class_card_at(center) == "saboteur"
+    import pygame
+    import camp as CP
+    g.state = M.STATE_CAMP  # класс выбирается в лагере (решение автора)
+    g.draw()
+    center = CP.hero_rects(CLASS_ORDER)["saboteur"].center
+    g._handle_camp_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=center), center)
+    assert g.run_class == "saboteur"
+    g.run_class = "rifleman"
     g._select_class("saboteur")
     assert g.run_class == "saboteur"
     g._cycle_class(1)

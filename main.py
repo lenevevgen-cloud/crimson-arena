@@ -134,6 +134,7 @@ from evolutions import (
 )
 from hud import CODEX_TABS, HUD
 import hud_text as HT
+import camp as CP  # лагерь (шаг 30.3)
 from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, PROFILES as MENU_WEAPON_PROFILES, MenuFire  # живое меню (шаг 29 B)
 # Переходы выбора уровня (шаг 29 C, ТЗ): фейд ~160 мс при входе в выбор уровня и при Esc назад.
 LEVEL_FADE_S = 0.16
@@ -319,6 +320,7 @@ STATE_GAME_OVER = "GAME_OVER"
 STATE_VICTORY = "VICTORY"
 STATE_LEVEL_SELECT = "LEVEL_SELECT"
 STATE_SKILL_TREE = "SKILL_TREE"
+STATE_CAMP = "CAMP"              # лагерь после «Играть»: герои у костра, класс забега, дерево, выбор уровня
 STATE_NAME_ENTRY = "NAME_ENTRY"  # ввод имени для таблицы рекордов
 STATE_SETTINGS = "SETTINGS"      # настройки громкости: из главного меню и из паузы
 STATE_CODEX = "CODEX"            # Кодекс: оружие и классы, улучшения, бестиарий (шаг 23 B)
@@ -420,6 +422,7 @@ class Game:
                 raise SystemExit(1)  # ошибка показана на экране, лог записан (см. loading.py)
             self._handoff = res.handoff
         self.assets = generate_all_assets()
+        self.camp_scene = self.assets["camp_scene"]  # сцена лагеря, собрана в загрузке
         hud_module.preload_ui_sprites(self.assets)  # не генерировать набор заново в первом кадре магазина
         self.sound = loading.take_prebuilt("sound", SoundManager)  # из окна загрузки, если было
         self.menu_fire = MenuFire(self.assets, self.sound, (SCREEN_W, SCREEN_H))  # живое меню (шаг 29 B)
@@ -2074,7 +2077,7 @@ class Game:
     def _menu_rect(self, key: str) -> pygame.Rect:
         """Прямоугольник кнопки главного меню по ключу MENU_ORDER (hitbox не зависит от повреждений)."""
         return {
-            "start": self.hud.menu_start_rect, "skills": self.hud.menu_skills_rect,
+            "start": self.hud.menu_start_rect,
             "settings": self.hud.menu_settings_rect,
             "quit": self.hud.menu_quit_rect, "codex": self.hud.menu_codex_rect,
         }[key]
@@ -2097,11 +2100,7 @@ class Game:
     def _menu_activate(self, key: str) -> None:
         """Действие кнопки главного меню (то, что раньше выполнялось сразу по клику)."""
         if key == "start":
-            self.state = STATE_LEVEL_SELECT
-            self._level_focus = self.save.last_level if self.save.is_level_unlocked(self.save.last_level) else 0
-            self._level_keyboard = False
-        elif key == "skills":
-            self.state = STATE_SKILL_TREE
+            self.state = STATE_CAMP  # «Играть» → лагерь (решение автора)
         elif key == "codex":
             self.state = STATE_CODEX
         elif key == "settings":
@@ -2180,9 +2179,41 @@ class Game:
         self._start_level(idx, self.save.highest_available_difficulty(idx, len(DIFFICULTIES)))
 
     def _level_back(self) -> None:
-        """Назад из выбора уровня в меню с фейдом."""
-        self._go_menu()
+        """Назад из выбора уровня в лагерь с фейдом."""
+        self._go_camp()
         self._start_fade(LEVEL_FADE_S)
+
+    def _go_camp(self) -> None:
+        """Лагерь: из дерева умений, выбора уровня и меню. Музыка меню не меняется."""
+        self.state = STATE_CAMP
+
+    def _open_level_select(self) -> None:
+        """Выбор уровня (сложность — на карточках). Фокус — последний пройденный уровень."""
+        self.state = STATE_LEVEL_SELECT
+        self._level_focus = self.save.last_level if self.save.is_level_unlocked(self.save.last_level) else 0
+        self._level_keyboard = False
+
+    def _handle_camp_event(self, ev: pygame.event.Event, pos: Tuple[int, int]) -> None:
+        """Лагерь: клик по герою — класс забега (закрытый не берётся); кнопки — переходы; Esc — меню."""
+        if ev.type == pygame.KEYDOWN:
+            if ev.key == pygame.K_ESCAPE:
+                self._go_menu()
+            elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
+                self._cycle_class(-1 if ev.key == pygame.K_LEFT else 1)
+            elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                self._open_level_select()
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            cid = CP.hero_at(CLASS_ORDER, ev.pos)
+            if cid is not None:
+                self._select_class(cid)
+                return
+            key = CP.button_at(ev.pos)
+            if key == "skill":
+                self.state = STATE_SKILL_TREE
+            elif key == "level":
+                self._open_level_select()
+            elif key == "back":
+                self._go_menu()
 
     def _go_menu(self) -> None:
         """Переход в главное меню: возвращаем музыку меню (на экранах результата и в паузе она заглушена)."""
@@ -2267,8 +2298,6 @@ class Game:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                     self._level_back()
-                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_TAB:
-                    self._cycle_class(1)  # класс — Tab (стрелки теперь двигают фокус по карточкам, шаг 29 C)
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
                     dx = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1}.get(ev.key, 0)
                     dy = {pygame.K_UP: -1, pygame.K_DOWN: 1}.get(ev.key, 0)
@@ -2281,15 +2310,14 @@ class Game:
                     self._level_back()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                     self._level_keyboard = False
-                    cid = self.hud.class_card_at(ev.pos)
-                    if cid is not None:
-                        self._select_class(cid)
+            elif self.state == STATE_CAMP:
+                self._handle_camp_event(ev, mouse_pos)
             elif self.state == STATE_SKILL_TREE:
                 # Покупка узлов выполняется внутри hud.draw_skill_tree (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
-                    self._go_menu()
+                    self._go_camp()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.skill_back_rect.collidepoint(mouse_pos):
-                    self._go_menu()
+                    self._go_camp()
             elif self.state == STATE_PLAYING and self.player is not None:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key in (pygame.K_ESCAPE, pygame.K_p):
@@ -2910,6 +2938,11 @@ class Game:
     # ------------------------------------------------------------------
     def draw(self) -> None:
         mouse_pos = pygame.mouse.get_pos()
+        if self.state == STATE_CAMP:
+            CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
+                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos))
+            self._present()
+            return
         if self.state == STATE_LEVEL_SELECT:
             focus = self._level_focus if self._level_keyboard else None
             pick = self.hud.draw_level_select(self.screen, self.save, None, run_class=self.run_class, focus=focus)
