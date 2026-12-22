@@ -317,6 +317,11 @@ RIGHT_ROW_Y = (22, 46, 70, 94)  # y строк правой панели: уро
 # баннеры «СИНЕРГИЯ» / «НОВЫЙ ВИД»: текст не шире BANNER_MAX_W (между боковыми панелями HUD по центру 702 px)
 BANNER_MAX_W = 660
 BANNER_PAD = 12  # по вертикали: 6 сверху, 2 между строками, 4 снизу (раньше 16: баннер доходил до 153 и наезжал на 150)
+# строка «КОМБО» и её полоса затухания (раздел 4д): текст ниже «КЛАСС» на зазор не меньше высоты строки (18 px),
+# полоса — сразу под ink комбо (ink строки КОМБО: y+3..y+23). «КЛАСС» (ink 130–145) и правило Берсерка (ink 148–163) не двигаются.
+COMBO_TEXT_Y = 160           # обычный класс: 145 + 18 = 163 ≤ 160 + 3
+COMBO_TEXT_Y_BERSERK = 178   # Берсерк (правило в строке y=146, ink до 163): 163 + 18 = 181 ≤ 178 + 3
+COMBO_BAR_DY = 26            # полоса затухания: верх текста + 26 (ink кончается на +23, зазор 2 px)
 COMBO_HUD_MIN_KILLS = 3  # строка комбо показывается, начиная с трёх убийств подряд
 WAVE_COLOR = HT.INFO        # статус таймерной волны (тон палитры ui2)
 FINAL_COLOR = HT.ACCENT_LT   # финальная волна (тон палитры ui2)
@@ -445,18 +450,19 @@ class HUD:
         self._click_state: Dict[str, Tuple[bool, int]] = {}
         self._release_state: Dict[str, Tuple[bool, bool, int]] = {}  # (нажата, армирован, время)
 
-    def _draw_combo(self, surf: pygame.Surface, mult: float, decay: float, flash: float) -> None:
+    def _draw_combo(self, surf: pygame.Surface, mult: float, decay: float, flash: float, text_y: int = COMBO_TEXT_Y) -> None:
         """Строка «КОМБО xN» и полоска затухания. На вехе x2/x3 показатель вспыхивает и увеличивается."""
         # шрифт ui2, целое масштабирование: вспышка вехи — смена тона (без сглаженного увеличения)
         color = HT.ACCENT if flash <= 0.0 else HT.HEAD
         txt = HT.render(f"КОМБО x{mult:.2f}", "md", color)
-        surf.blit(txt, (18, 132))
+        surf.blit(txt, (18, text_y))
         # полоска затухания: доля оставшихся до сброса секунд
         bar_w = 230
-        pygame.draw.rect(surf, (38, 32, 20), (18, 166, bar_w, 8), border_radius=3)
+        bar_y = text_y + COMBO_BAR_DY
+        pygame.draw.rect(surf, (38, 32, 20), (18, bar_y, bar_w, 8), border_radius=3)
         fill = int(bar_w * max(0.0, min(1.0, decay)))
         if fill > 0:
-            pygame.draw.rect(surf, (255, 180, 60), (18, 166, fill, 8), border_radius=3)
+            pygame.draw.rect(surf, (255, 180, 60), (18, bar_y, fill, 8), border_radius=3)
 
     def _fit_line(self, text: str, color: str) -> pygame.Surface:
         """Строка правой панели шрифтом ui2 (×2, высота 18 ≤ PANEL_ROW_H), не шире PANEL_INNER_W.
@@ -535,7 +541,8 @@ class HUD:
 
         # Комбо-множитель под левой панелью: «КОМБО xN», полоска затухания сжимается за 3 с без убийств
         if combo_count >= COMBO_HUD_MIN_KILLS:
-            self._draw_combo(surf, combo_mult, combo_decay, combo_flash)
+            combo_y = COMBO_TEXT_Y_BERSERK if spec.cid == "berserker" else COMBO_TEXT_Y
+            self._draw_combo(surf, combo_mult, combo_decay, combo_flash, text_y=combo_y)
 
         # --- Правый верхний угол: уровень, волна, счёт, монеты ---
         rpanel = pygame.Surface((260, 104), pygame.SRCALPHA)

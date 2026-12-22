@@ -6,6 +6,7 @@
 
 Два кадра, оба детерминированы (фиксированное состояние, без случайности и без времени):
   hud_<tag>_game.png     — полный кадр штатного game.draw() (реальный HUD + арена);
+  hud_<tag>_overlays_berserk.png — то же с классом Берсерк (строка правила под «КЛАСС»);
   hud_<tag>_overlays.png — все оверлеи HUD на плоском фоне #141018: панели, полосы, счёт,
                            комбо, босс, слоты, расходники, таймер на полу, удержание замены,
                            баннеры вида и синергии. Позиции одинаковы до и после замены шрифта.
@@ -70,9 +71,10 @@ def set_state(p) -> None:
     p.dash_cd_timer = 1.2
 
 
-def overlays(screen: pygame.Surface, g: "M.Game") -> None:
+def overlays(screen: pygame.Surface, g: "M.Game", cid: str = "rifleman") -> None:
     hud = g.hud
     p = g.player
+    p.char_class = cid  # Берсерк: строка правила в y=146 — проверка зазора до строки «КОМБО»
     screen.fill((20, 18, 24))
     hud.draw_hud(
         screen, p, "Уровень 10: Тронный зал Владыки", 2, 4, g.assets["weapons"],
@@ -99,6 +101,8 @@ def main() -> None:
     screen = pygame.Surface((1280, 720))
     overlays(screen, g)
     pygame.image.save(screen, os.path.join(OUT, f"hud_{tag}_overlays.png"))
+    overlays(screen, g, cid="berserker")
+    pygame.image.save(screen, os.path.join(OUT, f"hud_{tag}_overlays_berserk.png"))
 
     # полный кадр: штатный game.draw() с тем же состоянием игрока, без врагов
     g.draw()  # как в ritual/shot_battle_30_3.py: без подмены screen; первый кадр может быть экраном загрузки

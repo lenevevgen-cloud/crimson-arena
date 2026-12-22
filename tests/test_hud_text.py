@@ -206,6 +206,35 @@ def test_banners_do_not_overlap() -> None:
     assert synergy_bottom <= 150, synergy_bottom
 
 
+def _ink_rows(surf) -> tuple:
+    """Верх и низ видимых пикселей поверхности (альфа > 0), относительно её верха."""
+    w, h = surf.get_size()
+    rows = [y for y in range(h) if any(surf.get_at((x, y)).a for x in range(w))]
+    return (rows[0], rows[-1]) if rows else (0, -1)
+
+
+def test_combo_clears_class_lines_and_bar() -> None:
+    """Комбо ниже «КЛАСС» (и правила Берсерка) на зазор не меньше высоты строки; полоса под текстом комбо,
+    над консумаблами (панель расходников: верх 572). Координаты — из фактических ink-границ."""
+    import player as PL
+    rule = PL.CHARACTER_CLASSES["berserker"].rule
+    cases = [
+        ("rifleman", [(128, HT.render("КЛАСС: Рядовой", "xs", HT.GOLD))], H.COMBO_TEXT_Y),
+        ("berserker", [(128, HT.render("КЛАСС: Берсерк", "xs", HT.GOLD)),
+                       (146, HT.render(rule, "xs", HT.ACCENT_LT))], H.COMBO_TEXT_Y_BERSERK),
+    ]
+    combo = HT.render("КОМБО x2.50", "md", HT.ACCENT)
+    cmb_top_rel, cmb_bot_rel = _ink_rows(combo)
+    consumables_top = 720 - 14 - (30 + 4 * 24 + 8)  # panel_h расходников: см. hud._draw_consumables
+    for name, lines, text_y in cases:
+        lowest = max(y + _ink_rows(surf)[1] for y, surf in lines)
+        cmb_top = text_y + cmb_top_rel
+        assert cmb_top - lowest >= HT.line_height("xs"), (name, cmb_top, lowest)
+        bar_y = text_y + H.COMBO_BAR_DY
+        assert bar_y > text_y + cmb_bot_rel, (name, bar_y)  # полоса ниже ink комбо
+        assert bar_y + 8 < consumables_top, (name, bar_y)
+
+
 def test_no_pygame_font_or_smoothscale_in_overlays() -> None:
     src = open(os.path.join(ROOT, "hud.py"), encoding="utf-8").read()
     tree = ast.parse(src)
