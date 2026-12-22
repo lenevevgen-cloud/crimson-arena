@@ -28,6 +28,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import pygame
 
 from appdir import data_path
+from scene_ai2 import SCENE_H, SCENE_W, render_menu_scene
 
 ASSETS_DIR = data_path("assets")
 
@@ -1510,68 +1511,18 @@ def _jagged_top_shape(surf: pygame.Surface, color: Tuple[int, int, int], x: int,
 
 
 def _generate_menu_background() -> pygame.Surface:
-    rng = random.Random("menu-background")
+    """Фон главного меню: сцена «Пепельная Арена» (scene_ai2) 960×640, 1:1, по центру кадра 1280×720.
+
+    Рендер детерминированный (фиксированные сиды, индексная палитра), без масштабирования:
+    пиксель-арт остаётся чётким. Поля вокруг сцены — цвет пола сцены #141018.
+    Раскладка: якорь костра (480, 438) сцены -> (640, 478) кадра; слоты героев на дуге — из scene_ai2.
+    """
     W, H = MENU_BG_SIZE
-    horizon = int(H * 0.62)
-
-    # 1. Небо и зарево: малое разрешение -> smoothscale
-    lw, lh = 320, 180
-    low = pygame.Surface((lw, lh))
-    gx = lw * 0.5
-    gy = horizon * lh / H
-    for y in range(lh):
-        ty = y / (lh - 1)
-        sky_base = _mix((10, 9, 15), (46, 14, 20), min(1.0, ty * 1.25) ** 1.8)
-        for x in range(lw):
-            dx = (x - gx) / (lw * 0.55)
-            dy = (y - gy) / (lh * 0.42)
-            d = math.sqrt(dx * dx + dy * dy)
-            glow = max(0.0, 1.0 - d) ** 2 * 0.6
-            low.set_at((x, y), _mix(sky_base, (200, 36, 44), glow))
-    bg = pygame.transform.smoothscale(low, (W, H))
-
-    # 2. Дымка у горизонта (полупрозрачные полосы)
-    haze = _make_surface((W, H))
-    for band_y, band_h, alpha in ((horizon - 70, 46, 26), (horizon - 22, 40, 34)):
-        pygame.draw.rect(haze, (70, 22, 28, alpha), (0, band_y, W, band_h))
-    bg.blit(haze, (0, 0))
-
-    # 3. Силуэты: земля, кольцо арены с проломами, руины по бокам
-    sil = (7, 6, 9)
-    pygame.draw.rect(bg, sil, (0, horizon, W, H - horizon))
-    ring = pygame.Rect(W // 2 - 430, horizon - 150, 860, 300)
-    pygame.draw.ellipse(bg, sil, ring, 16)                   # стена арены (нижняя половина под землёй)
-    for _ in range(4):                                       # проломы: короткие вставки неба-зарева
-        ang = rng.uniform(math.radians(200), math.radians(340)) if rng.random() < 0.5 else rng.uniform(math.radians(20), math.radians(160))
-        px = int(ring.centerx + math.cos(ang) * ring.width / 2)
-        py = int(ring.centery - math.sin(ang) * ring.height / 2)
-        if py < horizon:
-            pygame.draw.circle(bg, (60, 18, 24), (px, py), 9)
-    for x, w, top in ((-20, 150, horizon - 240), (110, 70, horizon - 150), (210, 110, horizon - 90),
-                      (1040, 120, horizon - 110), (1170, 70, horizon - 200), (1240, 80, horizon - 260)):
-        _jagged_top_shape(bg, sil, x, w, top, rng)
-    for x in (300, 960):                                     # обломки колонн у арены
-        _jagged_top_shape(bg, sil, x, 26, horizon - 120, rng)
-
-    # 4. Искры над полем
-    embers = _make_surface((W, H))
-    for _ in range(70):
-        x = rng.randint(0, W - 1)
-        y = rng.randint(60, horizon + 40)
-        col = rng.choice(((255, 120, 60), (255, 170, 80), (200, 50, 50)))
-        pygame.draw.circle(embers, (*col, rng.randint(90, 200)), (x, y), rng.choice((1, 1, 1, 2)))
-    bg.blit(embers, (0, 0))
-
-    # 5. Виньетка: затемнение к краям (малое разрешение -> smoothscale с альфой)
-    vlow = _make_surface((lw, lh))
-    for y in range(lh):
-        ny = (y / (lh - 1)) * 2 - 1
-        for x in range(lw):
-            nx = (x / (lw - 1)) * 2 - 1
-            r = math.sqrt(nx * nx * 0.8 + ny * ny * 1.1)
-            a = int(min(1.0, max(0.0, (r - 0.55) / 0.6)) ** 1.6 * 220)
-            vlow.set_at((x, y), (0, 0, 0, a))
-    bg.blit(pygame.transform.smoothscale(vlow, (W, H)), (0, 0))
+    rgba = render_menu_scene()
+    scene = pygame.image.frombuffer(bytes(rgba), (SCENE_W, SCENE_H), "RGBA")
+    bg = pygame.Surface((W, H))
+    bg.fill((0x14, 0x10, 0x18))
+    bg.blit(scene, ((W - SCENE_W) // 2, (H - SCENE_H) // 2))
     return _save_and_return(bg, "menu_background.png")
 
 
