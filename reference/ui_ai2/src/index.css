@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Oswald", "Arial Narrow", sans-serif;
+  --font-mono: "IBM Plex Mono", "Courier New", monospace;
+
+  --color-ashfloor: #141018;
+  --color-steel0: #1c1f2e;
+  --color-steel1: #262b3c;
+  --color-steel2: #333c52;
+  --color-steel3: #4b5876;
+  --color-ash: #8c96ad;
+  --color-text: #dfe7f5;
+  --color-texthi: #f2f6ff;
+  --color-ember: #e2653f;
+  --color-cyan: #9fd8f0;
+  --color-gold: #d4a437;
+  --color-blood: #c8394a;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: #141018;
+}
+
+body {
+  margin: 0;
+  background: #141018;
+  color: #dfe7f5;
+  font-family: var(--font-mono);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #e2653f;
+  color: #141018;
+}
+
+/* Маркировка на металле: узкий гротеск капсом с трекингом */
+.mark {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 500;
+}
+
+.mark-tight {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Риска на плашке: ступени тона вместо градиента */
+.hairline {
+  background-image: repeating-linear-gradient(
+    90deg,
+    #262b3c 0 4px,
+    #1c1f2e 4px 8px
+  );
+}
+
+/* Шкала прибора на рейке слева */
+.rail-tick {
+  background-image: repeating-linear-gradient(
+    180deg,
+    #333c52 0 1px,
+    transparent 1px 6px
+  );
+}
+
+canvas {
+  image-rendering: pixelated;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
