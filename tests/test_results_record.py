@@ -14,6 +14,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame  # noqa: E402
 
+import hud_text as HT  # noqa: E402
 import main as M  # noqa: E402
 from save_manager import SaveManager  # noqa: E402
 
@@ -26,28 +27,21 @@ def _game(path: str) -> "M.Game":
     return g
 
 
-class _Spy:
-    def __init__(self, f, out):
-        self._f = f
-        self._out = out
-
-    def render(self, text, *a, **k):
-        self._out.append(str(text))
-        return self._f.render(text, *a, **k)
-
-    def __getattr__(self, name):
-        return getattr(self._f, name)
-
-
 def _texts(g, state) -> list:
+    """Строки, которые экран выводит через hud_text.render (шрифт ui2, шаг 30.3 п.3d: итоги рисуются им)."""
     out: list = []
-    real = g.hud.font_sm
-    g.hud.font_sm = _Spy(real, out)
+    real = HT.render
+
+    def spy(text, *a, **k):
+        out.append(str(text))
+        return real(text, *a, **k)
+
+    HT.render = spy
     try:
         g.state = state
         g.draw()
     finally:
-        g.hud.font_sm = real
+        HT.render = real
     return out
 
 
