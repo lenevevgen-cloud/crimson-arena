@@ -8,6 +8,7 @@
 Запуск: python tests/test_guillotine_flash.py
 """
 import os
+import random
 import sys
 import tempfile
 
@@ -52,9 +53,14 @@ def test_flash_resets_on_new_run() -> None:
 
 
 def _damage_on_line(with_flash: bool) -> float:
+    # Детерминизм: цель без элиты (elite=False). Иначе конструктор Monster бросает элиту (12%) и аффикс;
+    # аффикс «armor» даёт ×0.6 входящего урона (monsters.incoming_damage), и два вызова дают разный урон.
+    # Сид фиксирован перед созданием игры: оба вызова идут по одной последовательности случайных чисел.
+    random.seed(20261219)
     g = M.Game()
     g.start_new_run(level_idx=0, diff_idx=0)
-    m = mon.Monster("zombie", g.player.x + 200.0, g.player.y, hp_scale=1.0, speed_scale=1.0)
+    m = mon.Monster("zombie", g.player.x + 200.0, g.player.y, hp_scale=1.0, speed_scale=1.0, elite=False)
+    assert not m.elite and m.affix is None, (m.elite, m.affix)
     m.speed = 0.0
     g.monsters.append(m)
     hp0 = m.hp
