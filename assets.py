@@ -1520,7 +1520,7 @@ def _menu_art_path() -> str:
     return os.path.join(base, "menu_art", MENU_ILLUSTRATION_NAME)
 
 
-def _generate_camp_scene() -> pygame.Surface:
+def _generate_camp_scene():
     """Сцена лагеря: scene_ai2 на холсте 1280×720 (TS-оракул ai2_1280), рендер ~17 с — один раз в загрузке. Модуль camp — рядом с HUD."""
     import camp  # локально: camp тянет scene_ai2 и hud_text
     return camp.build_camp_scene()

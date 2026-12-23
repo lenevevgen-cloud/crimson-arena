@@ -25,6 +25,7 @@ from .background import (
     is_quiet,
 )
 from .campfire import draw_campfire
+from .animated_campfire import draw_hearth_only, draw_fire_only
 
 PI = math.pi
 SCENE_W = 960
@@ -1020,8 +1021,25 @@ def apply_horizon_haze(s, rng):
 # ---------------------------------------------------------------- главная
 
 
-def render_menu_scene(canvas=CANVAS):
-    """Возвращает bytearray RGBA канваса (1280×720 по умолчанию; как renderMenuScene в TS)."""
+# Режим костра на шаге 12 (свет статичен во всех режимах):
+#   ("static", None)  — канон campfire.py (эталон, FNV 51c14994);
+#   ("none", None)    — без костра;
+#   ("hearth", None)  — только камни и поленья (база слоя огня рантайма);
+#   ("anim", t)       — камни + пламя и искры в момент t (кадр анимации, как TS FireMode).
+FIRE_STATIC = ("static", None)
+FIRE_HEARTH = ("hearth", None)
+
+
+def fire_anim(t):
+    return ("anim", t)
+
+
+def palette_rgb():
+    return [hex_to_rgb(h) for h in SCENE_HEX]
+
+
+def render_menu_surface(canvas=CANVAS, fire=FIRE_STATIC):
+    """Индексная поверхность сцены (до перевода в RGBA). fire — см. FIRE_* и fire_anim."""
     s = Surface(canvas["W"], canvas["H"], canvas["ox"], canvas["oy"])
     rng_ground = Rng(SEED_GROUND)
     rng_wreck = Rng(SEED_WRECK)
@@ -1056,8 +1074,21 @@ def render_menu_scene(canvas=CANVAS):
     draw_crate(s, 840, 540, 30, 20, rng_scene)
     enforce_quiet_zones(s)  # 11
     apply_fire_light(s)  # 12 свет
-    draw_campfire(s, CAMPFIRE_ANCHOR["x"], CAMPFIRE_ANCHOR["y"], Rng(0xCAFE01))  # костёр
+    kind = fire[0]
+    ax, ay = CAMPFIRE_ANCHOR["x"], CAMPFIRE_ANCHOR["y"]
+    if kind == "static":
+        draw_campfire(s, ax, ay, Rng(0xCAFE01))  # костёр (канон)
+    elif kind == "hearth":
+        draw_hearth_only(s, ax, ay)
+    elif kind == "anim":
+        draw_hearth_only(s, ax, ay)
+        draw_fire_only(s, ax, ay, fire[1])
+    elif kind != "none":
+        raise ValueError("unknown fire mode: %r" % (kind,))
     apply_horizon_haze(s, rng_scene)  # 13 дымка
+    return s
 
-    palette_rgb = [hex_to_rgb(h) for h in SCENE_HEX]
-    return s.to_rgba(palette_rgb)
+
+def render_menu_scene(canvas=CANVAS, fire=FIRE_STATIC):
+    """Возвращает bytearray RGBA канваса (1280×720 по умолчанию; как renderMenuScene в TS)."""
+    return render_menu_surface(canvas, fire).to_rgba(palette_rgb())

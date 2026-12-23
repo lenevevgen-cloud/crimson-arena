@@ -5,7 +5,8 @@
 (порядок CLASS_ORDER). Клик по герою выбирает класс, закрытый не выбирается.
 Заголовок, подписи героев и подсказка — на тёмных подложках (тексты читаются на тёмном полу).
 Кнопки: «Дерево умений», «Выбор уровня», «Назад [Esc]». Весь текст — шрифтом ui2 (hud_text).
-Сцена собирается один раз в загрузке (assets["camp_scene"]), в кадре — только вывод.
+Сцена собирается один раз в загрузке (assets["camp_scene"]): база с камнями очага и слой огня.
+В кадре огонь перерисовывает свою область по времени (анимация 1.6 с, шаг 30.3 пункт 4п); остальное — вывод.
 """
 from typing import Dict, Optional, Tuple
 
@@ -13,8 +14,9 @@ import pygame
 
 import hud_text as HT
 from player import CHARACTER_CLASSES
-from scene_ai2 import render_menu_scene
+from scene_ai2.animated_campfire import FIRE_REGION, FireLayer
 from scene_ai2.background import CANVAS, MENU_SLOTS
+from scene_ai2.scene import FIRE_HEARTH, palette_rgb, render_menu_surface
 
 FRAME_W, FRAME_H = CANVAS["W"], CANVAS["H"]   # 1280×720
 SCENE_W, SCENE_H = CANVAS["W"], CANVAS["H"]   # холст сцены = кадр
@@ -43,10 +45,36 @@ EDGE = _rgb(HT.PALETTE["P04"])
 ACCENT = _rgb(HT.PALETTE["P08"])
 
 
-def build_camp_scene() -> pygame.Surface:
-    """Сцена лагеря: render_menu_scene (RGBA 1280×720 = кадр) → поверхность 1:1. Одноразово при загрузке."""
-    rgba = render_menu_scene(CANVAS)
-    return pygame.image.frombuffer(bytes(rgba), (SCENE_W, SCENE_H), "RGBA").convert()
+class CampScene:
+    """Сцена лагеря: поверхность кадра 1280×720 и слой огня поверх базы с камнями.
+
+    surface — текущий кадр фона; draw_fire(t) перерисовывает область огня для момента t (секунды).
+    """
+
+    def __init__(self, surface: pygame.Surface, fire: FireLayer) -> None:
+        self.surface = surface
+        self.fire = fire
+        x0, y0, w, h = FIRE_REGION
+        self._fire_pos = (x0 + CANVAS["ox"], y0 + CANVAS["oy"])   # позиция области на холсте (пиксели кадра)
+        self._fire_size = (w, h)
+
+    def get_size(self):
+        return self.surface.get_size()
+
+    def draw_fire(self, t: float) -> None:
+        rgba = self.fire.patch(t)
+        patch = pygame.image.frombuffer(bytes(rgba), self._fire_size, "RGBA")
+        self.surface.blit(patch, self._fire_pos)
+
+
+def build_camp_scene() -> CampScene:
+    """Сцена лагеря: база (камни очага, без пламени) → поверхность 1:1; слой огня. Одноразово при загрузке."""
+    pal = palette_rgb()
+    base = render_menu_surface(CANVAS, FIRE_HEARTH)
+    surface = pygame.image.frombuffer(bytes(base.to_rgba(pal)), (SCENE_W, SCENE_H), "RGBA").convert()
+    scene = CampScene(surface, FireLayer(base, pal))
+    scene.draw_fire(0.0)  # первый кадр огня уже в поверхности
+    return scene
 
 
 def hero_feet() -> Dict[int, Tuple[int, int]]:
@@ -109,9 +137,15 @@ def _dark(sprite: pygame.Surface) -> pygame.Surface:
     return s
 
 
-def draw_camp(surf: pygame.Surface, scene: pygame.Surface, assets: dict, save, class_order,
-              selected: str, mouse, hint_cid: Optional[str] = None) -> None:
-    """Кадр лагеря. selected — класс забега; hint_cid — класс под курсором (подсказка открытия)."""
+def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
+              selected: str, mouse, hint_cid: Optional[str] = None, fire_t: float = 0.0) -> None:
+    """Кадр лагеря. selected — класс забега; hint_cid — класс под курсором (подсказка открытия).
+
+    scene — CampScene (с анимацией огня по fire_t, секунды) или pygame.Surface (кадр без анимации).
+    """
+    if isinstance(scene, CampScene):
+        scene.draw_fire(fire_t)
+        scene = scene.surface
     surf.blit(scene, (SCENE_X, SCENE_Y))
 
     title = HT.render("ЛАГЕРЬ", "lg", HT.HEAD)

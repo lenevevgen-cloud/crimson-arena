@@ -25,6 +25,7 @@ import camp as CP  # noqa: E402
 import main as M  # noqa: E402
 from menu_fx import MENU_ORDER  # noqa: E402
 from player import CLASS_ORDER  # noqa: E402
+from scene_ai2.animated_campfire import FIRE_REGION  # noqa: E402
 from scene_ai2.background import CAMPFIRE_ANCHOR, CANVAS, FIRE_CLEARING, RING  # noqa: E402
 
 FRAME = pygame.Rect(0, 0, CP.FRAME_W, CP.FRAME_H)
@@ -199,6 +200,33 @@ def test_label_and_sprite_follow_position(g) -> None:
     print("  подпись и спрайт героя — на его позиции (CLASS_ORDER и обратный порядок)")
 
 
+def test_fire_animates_in_camp(g) -> None:
+    """Огонь в собранной сцене меняется во времени; вне области огня кадр не меняется (декор на месте)."""
+    scene = g.camp_scene
+    assert isinstance(scene, CP.CampScene), type(scene)
+    tobytes = getattr(pygame.image, "tobytes", None) or pygame.image.tostring
+    x0, y0, w, h = FIRE_REGION
+    ox, oy = CANVAS["ox"], CANVAS["oy"]
+    cx0, cy0 = x0 + ox, y0 + oy           # область огня на холсте (пиксели кадра)
+    scene.draw_fire(0.0)
+    a = tobytes(scene.surface, "RGB")
+    scene.draw_fire(0.4)                  # T/4
+    b = tobytes(scene.surface, "RGB")
+    assert a != b, "огонь не меняется"
+    row = CP.FRAME_W * 3
+    bad = 0
+    for y in range(CP.FRAME_H):
+        if cy0 <= y < cy0 + h:
+            left = slice(y * row, y * row + cx0 * 3)
+            right = slice(y * row + (cx0 + w) * 3, (y + 1) * row)
+            if a[left] != b[left] or a[right] != b[right]:
+                bad += 1
+        elif a[y * row:(y + 1) * row] != b[y * row:(y + 1) * row]:
+            bad += 1
+    assert bad == 0, f"вне области огня изменились строки: {bad}"
+    print("  огонь в лагере: кадры меняются, вне области огня — без изменений")
+
+
 def main() -> int:
     g = _game()
     failed = 0
@@ -213,6 +241,7 @@ def main() -> int:
         ("click_selects_only_unlocked_class", test_click_selects_only_unlocked_class),
         ("class_is_not_chosen_on_level_select", test_class_is_not_chosen_on_level_select),
         ("label_and_sprite_follow_position", test_label_and_sprite_follow_position),
+        ("fire_animates_in_camp", test_fire_animates_in_camp),
     ]:
         try:
             fn(g)

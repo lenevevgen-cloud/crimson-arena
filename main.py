@@ -2940,7 +2940,8 @@ class Game:
         mouse_pos = pygame.mouse.get_pos()
         if self.state == STATE_CAMP:
             CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
-                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos))
+                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos),
+                         fire_t=pygame.time.get_ticks() / 1000.0)
             self._present()
             return
         if self.state == STATE_LEVEL_SELECT:

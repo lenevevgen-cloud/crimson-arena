@@ -1,0 +1,18 @@
+{
+  "source": "oracle/scene/render_anim_1280.ts (сырой RGBA холста 1280x720, MD5); сверено побайтно с Python-портом 4п",
+  "canon_static_fnv1a": "51c14994",
+  "canon_md5": "495e054ab86a566b0c179d6b7fd2c7b1",
+  "hearth_md5": "585d9bc9be3f40ec6f41243dd6d031a1",
+  "anim_md5": {
+    "0": "882f402988ddf017e38c77e5bfd97c9b",
+    "0.25T": "6ec846b7974dbe37b7e3293bcef2b110",
+    "0.5T": "25c0dcc77e77dc4f6d4e3aabd0fd1f16",
+    "0.75T": "7ddfc338d1b4d0d3b1044e9244197fd4"
+  },
+  "anim_fnv1a": {
+    "0": "bbfc0a45",
+    "0.25T": "a4ec07d8",
+    "0.5T": "d9b665d7",
+    "0.75T": "b3a86094"
+  }
+}
