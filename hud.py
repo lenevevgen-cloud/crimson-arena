@@ -76,9 +76,38 @@ LEVEL_GRID_COLS = 5
 # как в макете 03.2 (ui2/screens.py), названия и подсказка ×2, заголовок ×4; кнопка «Назад» ×3 (HT.scale_of("md"))
 FONT_SMALL = HT.Face(1)
 FONT_TEXT = HT.Face(2)
-# Превью карточки уровня: верх опущен на 6 px от второй строки заголовка, низ прежний (y+124)
-LEVEL_MINI_DY = 68
-LEVEL_MINI_H = 56
+# Превью карточки уровня (y от верха карточки, низ у всех карточек y+124):
+#   однострочный заголовок — прежняя геометрия (y+62, высота 62);
+#   двухстрочный — верх опущен на 6 px от второй строки заголовка (y+68, высота 56).
+LEVEL_MINI_DY_1 = 62
+LEVEL_MINI_H_1 = 62
+LEVEL_MINI_DY_2 = 68
+LEVEL_MINI_H_2 = 56
+
+
+def wrap_lines(text: str, font, max_w: int, max_lines: int | None = None) -> list:
+    """Строки переноса по тому же алгоритму, что у _draw_wrapped_text (для выбора геометрии карточки)."""
+    lines = []
+    line = ""
+    for w in text.split(" "):
+        test = (line + " " + w).strip()
+        if font.size(test)[0] <= max_w:
+            line = test
+        else:
+            lines.append(line)
+            if max_lines is not None and len(lines) >= max_lines:
+                return lines
+            line = w
+    if line:
+        lines.append(line)
+    return lines
+
+
+def level_mini_geometry(title_lines: int) -> tuple:
+    """(dy, высота) превью карточки уровня по числу строк заголовка."""
+    if title_lines >= 2:
+        return LEVEL_MINI_DY_2, LEVEL_MINI_H_2
+    return LEVEL_MINI_DY_1, LEVEL_MINI_H_1
 FONT_TITLE = HT.Face(4)
 ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
 
@@ -2282,7 +2311,9 @@ class HUD:
             HT.HEAD if unlocked else HT.DIM,
             font=FONT_TEXT, line_h=20, max_lines=2,
         )
-        self._draw_level_mini(surf, pygame.Rect(x, card.y + LEVEL_MINI_DY, w, LEVEL_MINI_H), lvl, unlocked)
+        title_lines = len(wrap_lines(rest or lvl.name, FONT_TEXT, w, max_lines=2))
+        mini_dy, mini_h = level_mini_geometry(title_lines)
+        self._draw_level_mini(surf, pygame.Rect(x, card.y + mini_dy, w, mini_h), lvl, unlocked)
 
         if not unlocked:
             status, status_col = "ЗАКРЫТ", HT.DIM

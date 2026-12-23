@@ -163,18 +163,36 @@ def test_face_rejects_bad_input():
         raise AssertionError("тон вне палитры должен отвергаться")
 
 
-def test_two_line_title_clears_preview_by_6px():
-    """Карточка уровня 10 («Тронный зал Владыки», две строки): вторая строка заголовка не ближе 6 px к превью.
+def _title_lines_of(lvl) -> int:
+    _, _, rest = lvl.name.partition(": ")
+    return len(hud.wrap_lines(rest or lvl.name, hud.FONT_TEXT, CARD_INNER_W, max_lines=2))
 
-    Геометрия из _draw_level_card: заголовок с card.y + 24, шаг строки 20; превью — hud.LEVEL_MINI_DY / LEVEL_MINI_H.
-    Низ превью прежний (y + 124), статус ниже с y + 128.
+
+def test_two_line_title_clears_preview_by_6px():
+    """Карточка с двухстрочным заголовком (уровень 10, «Тронный зал Владыки»): превью на 6 px ниже строки.
+
+    Заголовок с card.y + 24, шаг строки 20; превью — hud.level_mini_geometry(2). Низ превью прежний (y + 124),
+    статус ниже с y + 128.
     """
+    lvl = LEVELS[9]
+    assert _title_lines_of(lvl) == 2, (lvl.name, _title_lines_of(lvl))
+    dy, h = hud.level_mini_geometry(2)
     line2_top = 24 + 20
     glyph_h = hud.FONT_TEXT.size("Ay")[1]
-    gap = hud.LEVEL_MINI_DY - (line2_top + glyph_h)
+    gap = dy - (line2_top + glyph_h)
     assert gap >= 6, (gap, glyph_h)
-    assert hud.LEVEL_MINI_DY + hud.LEVEL_MINI_H == 124, hud.LEVEL_MINI_DY + hud.LEVEL_MINI_H
-    assert hud.LEVEL_MINI_DY + hud.LEVEL_MINI_H < 128, "превью не должно заходить на строку статуса"
+    assert dy + h == 124, dy + h
+    assert dy + h < 128, "превью не должно заходить на строку статуса"
+
+
+def test_single_line_title_keeps_preview_place():
+    """Однострочные заголовки: превью на прежнем месте (y + 62, высота 62), низ y + 124 у всех карточек."""
+    lvl = LEVELS[0]
+    assert _title_lines_of(lvl) == 1, (lvl.name, _title_lines_of(lvl))
+    assert hud.level_mini_geometry(1) == (62, 62), hud.level_mini_geometry(1)
+    for other in LEVELS:
+        dy, h = hud.level_mini_geometry(_title_lines_of(other))
+        assert dy + h == 124, (other.name, dy + h)
 
 
 def main():
