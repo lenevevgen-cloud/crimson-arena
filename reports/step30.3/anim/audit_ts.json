@@ -1,0 +1,94 @@
+{
+  "canvas": {
+    "W": 1280,
+    "H": 720,
+    "ox": 160,
+    "oy": 55
+  },
+  "period": 1.6,
+  "frames": 32,
+  "checks": {
+    "canonFnv": "51c14994",
+    "canonDeterministic": true,
+    "moduleNoTEqualsCanon": true,
+    "noneFnv": "e35da1da",
+    "hearthFnv": "7b8c4d9a",
+    "hearthDeterministic": true,
+    "animDeterministic": true,
+    "periodic_t0_eq_tT": true,
+    "periodic_t_eq_tPlusT": true,
+    "framesDistinct": 32,
+    "fireBboxVsHearth": {
+      "x": 624,
+      "y": 445,
+      "w": 26,
+      "h": 51
+    },
+    "outsideFireBoxDiffMax": 0,
+    "betweenFramesOutsideBoxDiff": 0,
+    "table": [
+      {
+        "phase": "0",
+        "t": 0,
+        "fnv": "bbfc0a45",
+        "pureBlackPixels": 0,
+        "undocumentedPixels": 0,
+        "goldPixels": 0,
+        "quietViolations": 0,
+        "fireHasFlame": true,
+        "uniqueColors": 28,
+        "hearthPixels": 11653
+      },
+      {
+        "phase": "0.25T",
+        "t": 0.4,
+        "fnv": "a4ec07d8",
+        "pureBlackPixels": 0,
+        "undocumentedPixels": 0,
+        "goldPixels": 0,
+        "quietViolations": 0,
+        "fireHasFlame": true,
+        "uniqueColors": 28,
+        "hearthPixels": 11653
+      },
+      {
+        "phase": "0.5T",
+        "t": 0.8,
+        "fnv": "d9b665d7",
+        "pureBlackPixels": 0,
+        "undocumentedPixels": 0,
+        "goldPixels": 0,
+        "quietViolations": 0,
+        "fireHasFlame": true,
+        "uniqueColors": 28,
+        "hearthPixels": 11653
+      },
+      {
+        "phase": "0.75T",
+        "t": 1.2,
+        "fnv": "b3a86094",
+        "pureBlackPixels": 0,
+        "undocumentedPixels": 0,
+        "goldPixels": 0,
+        "quietViolations": 0,
+        "fireHasFlame": true,
+        "uniqueColors": 28,
+        "hearthPixels": 11653
+      }
+    ],
+    "allFramesGatesOk": true,
+    "worstAcrossFrames": {
+      "pureBlack": 0,
+      "undocumented": 0,
+      "gold": 0,
+      "quiet": 0
+    },
+    "canonGates": {
+      "pureBlackPixels": 0,
+      "undocumentedPixels": 0,
+      "goldPixels": 0,
+      "quietViolations": 0,
+      "fireHasFlame": true
+    }
+  }
+}

@@ -44,6 +44,7 @@ import {
   isQuiet,
 } from './background';
 import { drawCampfire } from './campfire';
+import { drawCampfire as drawCampfireModule, drawHearthOnly, drawFireOnly } from './animatedCampfire';
 
 export const SCENE_W = 960;
 export const SCENE_H = 640;
@@ -1260,7 +1261,22 @@ function applyHorizonHaze(s: Surface, rng: Rng): void {
  * Рендерит полную сцену главного меню в RGBA-буфер 960×640.
  * Детерминированно: один и тот же вызов всегда даёт одинаковый результат.
  */
-export function renderMenuScene(canvas: CanvasSpec = CANVAS): Uint8ClampedArray {
+/**
+ * Режим костра на шаге 12 (свет остаётся статичным во всех режимах):
+ *  static        — канон campfire.ts (эталон, FNV 51c14994);
+ *  static-module — animatedCampfire.drawCampfire без t (обязан совпасть с static);
+ *  none          — без костра (база для проверки разностью);
+ *  hearth        — только камни и поленья (база рантайма: кадр огня рисуется поверх);
+ *  anim          — камни + пламя и искры в момент t (кадр анимации).
+ */
+export type FireMode =
+  | { kind: 'static' }
+  | { kind: 'static-module' }
+  | { kind: 'none' }
+  | { kind: 'hearth' }
+  | { kind: 'anim'; t: number };
+
+export function renderMenuScene(canvas: CanvasSpec = CANVAS, fire: FireMode = { kind: 'static' }): Uint8ClampedArray {
   const s = new Surface(canvas.W, canvas.H, canvas.ox, canvas.oy);
   const rngGround = new Rng(SEED_GROUND);
   const rngWreck = new Rng(SEED_WRECK);
@@ -1307,8 +1323,17 @@ export function renderMenuScene(canvas: CanvasSpec = CANVAS): Uint8ClampedArray 
   enforceQuietZones(s);
   // 12. Свет костра
   applyFireLight(s);
-  // 12. Костёр
-  drawCampfire(s, CAMPFIRE_ANCHOR.x, CAMPFIRE_ANCHOR.y, new Rng(0xcafe01));
+  // 12. Костёр (свой Rng костра, rngScene не расходуется)
+  if (fire.kind === 'static') {
+    drawCampfire(s, CAMPFIRE_ANCHOR.x, CAMPFIRE_ANCHOR.y, new Rng(0xcafe01));
+  } else if (fire.kind === 'static-module') {
+    drawCampfireModule(s, CAMPFIRE_ANCHOR.x, CAMPFIRE_ANCHOR.y, new Rng(0xcafe01));
+  } else if (fire.kind === 'hearth') {
+    drawHearthOnly(s, CAMPFIRE_ANCHOR.x, CAMPFIRE_ANCHOR.y);
+  } else if (fire.kind === 'anim') {
+    drawHearthOnly(s, CAMPFIRE_ANCHOR.x, CAMPFIRE_ANCHOR.y);
+    drawFireOnly(s, CAMPFIRE_ANCHOR.x, CAMPFIRE_ANCHOR.y, fire.t);
+  }
   // 13. Дымка
   applyHorizonHaze(s, rngScene);
 
