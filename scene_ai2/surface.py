@@ -9,37 +9,51 @@ from .jsmath import jround, ti
 
 
 class Surface:
-    def __init__(self, W, H):
+    """Холст W×H. Дизайнерские координаты: канвас = дизайн + (ox, oy); область — [X0,X1)×[Y0,Y1).
+
+    Зеркало TS: reference-порт oracle/scene/ai2_1280/surface.ts (ox=oy=0 даёт прежнее поведение).
+    """
+
+    def __init__(self, W, H, ox=0, oy=0):
         self.W = W
         self.H = H
+        self.ox = ox
+        self.oy = oy
+        self.X0 = -ox
+        self.X1 = W - ox
+        self.Y0 = -oy
+        self.Y1 = H - oy
         self.data = [0] * (W * H)
         self.depth = [0] * (W * H)
 
+    def idx(self, x, y):
+        return (y + self.oy) * self.W + (x + self.ox)
+
     def inside(self, x, y):
-        return x >= 0 and y >= 0 and x < self.W and y < self.H
+        return x >= self.X0 and y >= self.Y0 and x < self.X1 and y < self.Y1
 
     def set(self, x, y, v, depth=1):
         px = ti(x)
         py = ti(y)
-        if px < 0 or py < 0 or px >= self.W or py >= self.H:
+        if px < self.X0 or py < self.Y0 or px >= self.X1 or py >= self.Y1:
             return
-        i = py * self.W + px
+        i = self.idx(px, py)
         self.data[i] = v
         self.depth[i] = depth
 
     def paint(self, x, y, v):
         px = ti(x)
         py = ti(y)
-        if px < 0 or py < 0 or px >= self.W or py >= self.H:
+        if px < self.X0 or py < self.Y0 or px >= self.X1 or py >= self.Y1:
             return
-        self.data[py * self.W + px] = v
+        self.data[self.idx(px, py)] = v
 
     def get(self, x, y):
         px = ti(x)
         py = ti(y)
-        if px < 0 or py < 0 or px >= self.W or py >= self.H:
+        if px < self.X0 or py < self.Y0 or px >= self.X1 or py >= self.Y1:
             return 0
-        return self.data[py * self.W + px]
+        return self.data[self.idx(px, py)]
 
     def rect(self, x, y, w, h, v, depth=1):
         x0 = jround(x)
@@ -84,8 +98,8 @@ class Surface:
                 min_y = p[1]
             if p[1] > max_y:
                 max_y = p[1]
-        y0 = max(0, math.floor(min_y))
-        y1 = min(self.H - 1, math.ceil(max_y))
+        y0 = max(self.Y0, math.floor(min_y))
+        y1 = min(self.Y1 - 1, math.ceil(max_y))
         n = len(pts)
         for py in range(y0, y1 + 1):
             yc = py + 0.5
@@ -100,8 +114,8 @@ class Surface:
             xs.sort()
             k = 0
             while k + 1 < len(xs):
-                xa = max(0, math.ceil(xs[k] - 0.5))
-                xb = min(self.W - 1, math.ceil(xs[k + 1] - 0.5) - 1)
+                xa = max(self.X0, math.ceil(xs[k] - 0.5))
+                xb = min(self.X1 - 1, math.ceil(xs[k + 1] - 0.5) - 1)
                 for px in range(xa, xb + 1):
                     self.set(px, py, v, depth)
                 k += 2
@@ -115,10 +129,10 @@ class Surface:
             self.line(a[0], a[1], b[0], b[1], v, depth)
 
     def fill_ellipse(self, cx, cy, rx, ry, v, depth=1):
-        x0 = max(0, math.floor(cx - rx))
-        x1 = min(self.W - 1, math.ceil(cx + rx))
-        y0 = max(0, math.floor(cy - ry))
-        y1 = min(self.H - 1, math.ceil(cy + ry))
+        x0 = max(self.X0, math.floor(cx - rx))
+        x1 = min(self.X1 - 1, math.ceil(cx + rx))
+        y0 = max(self.Y0, math.floor(cy - ry))
+        y1 = min(self.Y1 - 1, math.ceil(cy + ry))
         for py in range(y0, y1 + 1):
             dy = (py + 0.5 - cy) / ry
             for px in range(x0, x1 + 1):
@@ -127,10 +141,10 @@ class Surface:
                     self.set(px, py, v, depth)
 
     def fill_annulus(self, cx, cy, rx, ry, irx, iry, v, depth=1):
-        x0 = max(0, math.floor(cx - rx))
-        x1 = min(self.W - 1, math.ceil(cx + rx))
-        y0 = max(0, math.floor(cy - ry))
-        y1 = min(self.H - 1, math.ceil(cy + ry))
+        x0 = max(self.X0, math.floor(cx - rx))
+        x1 = min(self.X1 - 1, math.ceil(cx + rx))
+        y0 = max(self.Y0, math.floor(cy - ry))
+        y1 = min(self.Y1 - 1, math.ceil(cy + ry))
         thr = (irx / rx) ** 2 * (iry / ry) ** 2 * 0.85
         for py in range(y0, y1 + 1):
             dy = (py + 0.5 - cy) / ry
@@ -141,10 +155,10 @@ class Surface:
                     self.set(px, py, v, depth)
 
     def speckle(self, x, y, w, h, v, rnd, prob, depth=1):
-        x0 = max(0, jround(x))
-        y0 = max(0, jround(y))
-        x1 = min(self.W - 1, jround(x + w))
-        y1 = min(self.H - 1, jround(y + h))
+        x0 = max(self.X0, jround(x))
+        y0 = max(self.Y0, jround(y))
+        x1 = min(self.X1 - 1, jround(x + w))
+        y1 = min(self.Y1 - 1, jround(y + h))
         for py in range(y0, y1 + 1):
             for px in range(x0, x1 + 1):
                 if rnd() < prob:

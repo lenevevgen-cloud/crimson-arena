@@ -17,12 +17,11 @@ from .rng import Rng
 from .surface import Surface, point_in_poly
 from .background import (
     CAMPFIRE_ANCHOR,
-    HERO_BAND,
+    CANVAS,
     MENU_SLOTS,  # noqa: F401
-    arc_ground_y,
     fire_ellipse_radius,
+    hero_zone_blend,
     is_fire_clearing,
-    is_hero_band,
     is_quiet,
 )
 from .campfire import draw_campfire
@@ -86,17 +85,7 @@ def contact_shadow(s, x, y, rx, ry):
 
 
 def quiet_blend(x, y):
-    best = 0
-    u = (x - 480) / 280
-    if u >= HERO_BAND["uMin"] and u <= HERO_BAND["uMax"]:
-        gy = arc_ground_y(max(-1, min(1, u)))
-        top = gy - HERO_BAND["rise"]
-        bottom = gy + HERO_BAND["fall"]
-        if top <= y <= bottom:
-            best = 1
-        else:
-            d = (top - y) if y < top else (y - bottom)
-            best = max(best, 1 - d / 9)
+    best = hero_zone_blend(x, y)
     e = fire_ellipse_radius(x, y)
     if e <= 1:
         best = 1
@@ -108,8 +97,8 @@ def quiet_blend(x, y):
 def enforce_quiet_zones(s):
     """Вызывается ПОСЛЕ всех объектов: тихие зоны — чистый пол; очаг не трогаем."""
     floor = P["FLOOR"]
-    for y in range(SCENE_H):
-        for x in range(SCENE_W):
+    for y in range(s.Y0, s.Y1):
+        for x in range(s.X0, s.X1):
             hx = (x - HEARTH_ZONE["x"]) / HEARTH_ZONE["rx"]
             hy = (y - HEARTH_ZONE["y"]) / HEARTH_ZONE["ry"]
             if hx * hx + hy * hy <= 1:
@@ -123,8 +112,8 @@ def enforce_quiet_zones(s):
 
 def clear_quiet_zones(s):
     floor = P["FLOOR"]
-    for y in range(SCENE_H):
-        for x in range(SCENE_W):
+    for y in range(s.Y0, s.Y1):
+        for x in range(s.X0, s.X1):
             q = quiet_blend(x, y)
             if q >= 1:
                 s.set(x, y, floor, 0)
@@ -137,10 +126,12 @@ def clear_quiet_zones(s):
 
 
 def draw_far_horizon(s, rng):
-    for y in range(HORIZON_Y + 26):
-        t = max(0, 1 - y / (HORIZON_Y + 26))
-        for x in range(SCENE_W):
-            top = P["CYAN_DIM"] if y < 8 else P["CYAN_DIM2"]
+    sky_top = s.Y0
+    sky_span = HORIZON_Y + 26 - sky_top
+    for y in range(s.Y0, HORIZON_Y + 26):
+        t = min(1, max(0, 1 - (y - sky_top) / sky_span))
+        for x in range(s.X0, s.X1):
+            top = P["CYAN_DIM"] if (t > 0.5 and dither(x, y) < (t - 0.5) * 2) else P["CYAN_DIM2"]
             if dither(x, y) < t * 0.95:
                 s.set(x, y, top, 0)
             else:
@@ -170,7 +161,7 @@ def draw_far_horizon(s, rng):
         yy = rng.int(8, 30)
         v = P["EMBER"] if rng.chance(0.3) else P["EMBER_HOT"]
         s.set(xx, yy, v, 0)
-    for x in range(SCENE_W):
+    for x in range(s.X0, s.X1):
         h = HORIZON_Y + jround(
             math.sin(x * 0.021) * 2.2 + math.sin(x * 0.0057) * 3.2 + math.sin(x * 0.061) * 1.1
         )
@@ -189,16 +180,16 @@ def _range_int_inclusive_float(a):
 
 def draw_ground(s, rng):
     for _ in range(46):
-        cx = rng.range(-60, SCENE_W + 60)
-        cy = rng.range(HORIZON_Y + 10, SCENE_H + 20)
+        cx = rng.range(s.X0 - 60, s.X1 + 60)
+        cy = rng.range(HORIZON_Y + 10, s.Y1 + 20)
         rx = rng.range(60, 210)
         ry = rx * rng.range(0.14, 0.26)
         seed_a = rng.range(0, 10)
         seed_b = rng.range(0, 10)
         if is_fire_clearing(cx, cy):
             continue
-        for y in range(max(0, ti(cy - ry)), min(SCENE_H - 1, ti(cy + ry)) + 1):
-            for x in range(max(0, ti(cx - rx)), min(SCENE_W - 1, ti(cx + rx)) + 1):
+        for y in range(max(s.Y0, ti(cy - ry)), min(s.Y1 - 1, ti(cy + ry)) + 1):
+            for x in range(max(s.X0, ti(cx - rx)), min(s.X1 - 1, ti(cx + rx)) + 1):
                 dx = (x - cx) / rx
                 dy = (y - cy) / ry
                 ang = math.atan2(dy, dx)
@@ -217,8 +208,8 @@ def draw_ground(s, rng):
                 else:
                     s.set(x, y, P["FLOOR_D1"], 0)
     for _ in range(26):
-        cx = rng.range(0, SCENE_W)
-        cy = rng.range(HORIZON_Y + 30, SCENE_H)
+        cx = rng.range(s.X0, s.X1)
+        cy = rng.range(HORIZON_Y + 30, s.Y1)
         ln = rng.range(30, 120)
         ang = rng.range(-0.5, 0.5)
         wid = rng.range(5, 16)
@@ -233,15 +224,15 @@ def draw_ground(s, rng):
                 if dither(x, yy) < 0.75:
                     s.set(x, yy, P["FLOOR_D2"], 0)
     for _ in range(150):
-        cx = rng.range(0, SCENE_W)
-        cy = rng.range(HORIZON_Y + 24, SCENE_H)
+        cx = rng.range(s.X0, s.X1)
+        cy = rng.range(HORIZON_Y + 24, s.Y1)
         rx = rng.range(10, 34)
         ry = rx * rng.range(0.14, 0.34)
         seed_a = rng.range(0, 10)
         if is_fire_clearing(cx, cy):
             continue
-        for y in range(max(0, ti(cy - ry)), min(SCENE_H - 1, ti(cy + ry)) + 1):
-            for x in range(max(0, ti(cx - rx)), min(SCENE_W - 1, ti(cx + rx)) + 1):
+        for y in range(max(s.Y0, ti(cy - ry)), min(s.Y1 - 1, ti(cy + ry)) + 1):
+            for x in range(max(s.X0, ti(cx - rx)), min(s.X1 - 1, ti(cx + rx)) + 1):
                 dx = (x - cx) / rx
                 dy = (y - cy) / ry
                 ang = math.atan2(dy, dx)
@@ -255,8 +246,8 @@ def draw_ground(s, rng):
                 else:
                     s.set(x, y, P["ASH"], 0)
     for _ in range(52):
-        x = rng.range(0, SCENE_W)
-        y = rng.range(HORIZON_Y + 40, SCENE_H - 10)
+        x = rng.range(s.X0, s.X1)
+        y = rng.range(HORIZON_Y + 40, s.Y1 - 10)
         a = rng.range(0, PI * 2)
         ln = rng.int(6, 20)
         for _k in range(ln):
@@ -270,8 +261,8 @@ def draw_ground(s, rng):
             x = nx
             y = ny
     for _ in range(460):
-        x = rng.int(0, SCENE_W - 1)
-        y = rng.int(HORIZON_Y + 8, SCENE_H - 1)
+        x = rng.int(s.X0, s.X1 - 1)
+        y = rng.int(HORIZON_Y + 8, s.Y1 - 1)
         if is_quiet(x, y):
             continue
         depth = y / SCENE_H
@@ -303,10 +294,10 @@ def draw_crash_funnel(s, rng):
         oy = min(pt[1] + (ny / ln) * thickness, 219)
         outer.append([ox, oy])
 
-    x0 = max(0, ti(cx - rx - 50))
-    x1 = min(SCENE_W - 1, ti(cx + rx + 50))
-    y0 = max(0, ti(cy - ry - 40))
-    y1 = min(SCENE_H - 1, ti(cy + ry + 56))
+    x0 = max(s.X0, ti(cx - rx - 50))
+    x1 = min(s.X1 - 1, ti(cx + rx + 50))
+    y0 = max(s.Y0, ti(cy - ry - 40))
+    y1 = min(s.Y1 - 1, ti(cy + ry + 56))
 
     # 3.1 дно воронки
     for y in range(y0, y1 + 1):
@@ -925,7 +916,7 @@ def draw_hull_panel(s, x, y, w, h, angle):
 def draw_debris(s, rng):
     for _ in range(280):
         depth = rng.float()
-        x = rng.int(0, SCENE_W - 1)
+        x = rng.int(s.X0, s.X1 - 1)
         y = jround(HORIZON_Y + 24 + depth * depth * (SCENE_H - HORIZON_Y - 34))
         if is_quiet(x, y):
             continue
@@ -945,8 +936,8 @@ def draw_debris(s, rng):
             s.stroke_poly(poly, P["INK"], True)
 
     for _ in range(16):
-        x = rng.int(40, SCENE_W - 40)
-        y = rng.int(HORIZON_Y + 46, SCENE_H - 20)
+        x = rng.int(s.X0 + 40, s.X1 - 40)
+        y = rng.int(HORIZON_Y + 46, s.Y1 - 20)
         a = rng.range(0, PI * 2)
         k = 0
         while k < rng.int(10, 26):
@@ -960,8 +951,8 @@ def draw_debris(s, rng):
             k += 1
 
     for _ in range(30):
-        x = rng.int(-30, SCENE_W + 10)
-        y = SCENE_H - rng.int(2, 28)
+        x = rng.int(s.X0 - 30, s.X1 + 10)
+        y = s.Y1 - rng.int(2, 28)
         rx = rng.range(18, 58)
         ry = rng.range(5, 14)
         if is_quiet(x, y):
@@ -981,11 +972,11 @@ def light_bump(e, start, end):
 
 
 def apply_fire_light(s):
-    for y in range(SCENE_H):
-        for x in range(SCENE_W):
+    for y in range(s.Y0, s.Y1):
+        for x in range(s.X0, s.X1):
             if is_quiet(x, y):
                 continue
-            i = y * SCENE_W + x
+            i = s.idx(x, y)
             is_floor = s.depth[i] == 0
             e = fire_ellipse_radius(x, y)
             if is_floor:
@@ -1011,10 +1002,12 @@ def apply_fire_light(s):
 def apply_horizon_haze(s, rng):
     floor_like = (P["FLOOR"], P["FLOOR_D1"], P["FLOOR_D2"], P["PACKED"])
     cyan_dim2 = P["CYAN_DIM2"]
-    for y in range(HORIZON_Y + 22):
-        fade = max(0, 1 - y / (HORIZON_Y + 22))
-        for x in range(SCENE_W):
-            i = y * SCENE_W + x
+    haze_top = s.Y0
+    haze_span = HORIZON_Y + 22 - haze_top
+    for y in range(s.Y0, HORIZON_Y + 22):
+        fade = min(1, max(0, 1 - (y - haze_top) / haze_span))
+        for x in range(s.X0, s.X1):
+            i = s.idx(x, y)
             if s.depth[i] == 1:
                 continue
             if rng.float() > fade * 0.8:
@@ -1027,9 +1020,9 @@ def apply_horizon_haze(s, rng):
 # ---------------------------------------------------------------- главная
 
 
-def render_menu_scene():
-    """Возвращает bytearray RGBA 960×640 (как renderMenuScene в TS)."""
-    s = Surface(SCENE_W, SCENE_H)
+def render_menu_scene(canvas=CANVAS):
+    """Возвращает bytearray RGBA канваса (1280×720 по умолчанию; как renderMenuScene в TS)."""
+    s = Surface(canvas["W"], canvas["H"], canvas["ox"], canvas["oy"])
     rng_ground = Rng(SEED_GROUND)
     rng_wreck = Rng(SEED_WRECK)
     rng_debris = Rng(SEED_DEBRIS)
@@ -1057,10 +1050,10 @@ def render_menu_scene():
     draw_hull_panel(s, 556, 596, 78, 32, 0.2)
     draw_camp_pot(s, 528, 442)
     draw_debris(s, rng_debris)  # 9 передний план
-    draw_crate(s, 268, 470, 46, 30, rng_scene)  # 10 ящики у костра
-    draw_crate(s, 664, 452, 40, 26, rng_scene, stencil=False)
-    draw_crate(s, 300, 506, 34, 22, rng_scene, stencil=False, strap=False)
-    draw_crate(s, 700, 528, 30, 20, rng_scene)
+    draw_crate(s, 120, 470, 46, 30, rng_scene)  # 10 ящики по краям кольца, вне тихих зон
+    draw_crate(s, 820, 470, 40, 26, rng_scene, stencil=False)
+    draw_crate(s, 150, 528, 34, 22, rng_scene, stencil=False, strap=False)
+    draw_crate(s, 840, 540, 30, 20, rng_scene)
     enforce_quiet_zones(s)  # 11
     apply_fire_light(s)  # 12 свет
     draw_campfire(s, CAMPFIRE_ANCHOR["x"], CAMPFIRE_ANCHOR["y"], Rng(0xCAFE01))  # костёр

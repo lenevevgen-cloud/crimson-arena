@@ -1,49 +1,60 @@
-"""Порт reference/scene_ai2/background.ts: раскладка v1 и предикаты тихих зон.
+"""Порт oracle/scene/ai2_1280/background.ts: раскладка сцены 1280×720 и предикаты тихих зон.
 
-Раскладка v1 (менять нельзя): слоты на дуге y = 340 - 48*(1-u^2), x = 480 + 280*u,
-якорь костра (480, 438). Все числа и порядок операций — как в TS.
+Кольцо героев (решение автора): rx 300, ry 140 вокруг костра, углы 225/315/45/135.
+Тихие зоны: зона под каждым героем (footprint спрайта + запас) и круг у костра rx 128, ry 54.
+Все числа и порядок операций — как в TS.
 """
 import math
 
-from .jsmath import jround, hypot  # noqa: F401
+from .jsmath import hypot, jround
 
-MENU_CENTER_X = 480
+# Холст сцены: дизайн (объекты, якорь) смещён на (ox, oy). Якорь (480,438) -> (640,493).
+CANVAS = {"W": 1280, "H": 720, "ox": 160, "oy": 55}
+# Контроль нейтральности (фаза A): исходный холст 960×640, без смещения.
+CANVAS_960 = {"W": 960, "H": 640, "ox": 0, "oy": 0}
 
-HERO_BAND = {"uMin": -1.04, "uMax": 1.04, "rise": 64, "fall": 12}
+RING = {"cx": 480, "cy": 438, "rx": 300, "ry": 140}
+RING_ANGLES_DEG = (225, 315, 45, 135)
+
+# Зона под героем: halfW — полуширина (спрайт 88 px: 44 + запас 12), top — над ногами, bottom — под ногами.
+HERO_ZONE = {"halfW": 56, "top": 100, "bottom": 20}
+
 CAMPFIRE_ANCHOR = {"x": 480, "y": 438}
-# Решение автора (шаг 30.3, лагерь): круг у костра меньше, чем в порте ИИ2 (rx 124, ry 62).
-# Отклонение от эталона reference/scene_ai2 осознанное: сверку рендера пометить как устаревшую (REPORT 4е).
-FIRE_CLEARING = {"x": 480, "y": 438, "rx": 96, "ry": 48}
-# Герои лагеря стоят вокруг костра на полуэллипсе (передний план, y вниз): углы в градусах, слева направо.
-CAMP_HERO_ELLIPSE = {"rx": 200, "ry": 90}
-CAMP_HERO_ANGLES = (160, 110, 70, 20)
+FIRE_CLEARING = {"x": 480, "y": 438, "rx": 128, "ry": 54}
 
 
-def arc_ground_y(u):
-    return 340 - 48 * (1 - u * u)
+def ring_arc_y(u, lower):
+    h = RING["ry"] * math.sqrt(max(0, 1 - u * u))
+    return RING["cy"] + h if lower else RING["cy"] - h
 
 
-def slot_x(u):
-    return MENU_CENTER_X + 280 * u
+MENU_SLOTS = []
+for _a in RING_ANGLES_DEG:
+    _r = (_a * math.pi) / 180
+    MENU_SLOTS.append(
+        {
+            "angleDeg": _a,
+            "x": jround(RING["cx"] + RING["rx"] * math.cos(_r)),
+            "y": jround(RING["cy"] + RING["ry"] * math.sin(_r)),
+        }
+    )
 
 
-MENU_SLOTS = [
-    {"u": u, "x": jround(slot_x(u)), "y": jround(arc_ground_y(u))}
-    for u in (-0.88, -0.36, 0.36, 0.88)
-]
-
-
-def ground_y_at(x):
-    u = max(-1, min(1, (x - MENU_CENTER_X) / 280))
-    return arc_ground_y(u)
+def hero_zone_blend(x, y):
+    """Степень тишины у зон героев: 1 — внутри, мягкий спад 24 px за границей."""
+    best = 0
+    for slot in MENU_SLOTS:
+        ox = max(0, abs(x - slot["x"]) - HERO_ZONE["halfW"])
+        oy = max(0, slot["y"] - HERO_ZONE["top"] - y, y - (slot["y"] + HERO_ZONE["bottom"]))
+        d = hypot(ox, oy)
+        if d == 0:
+            return 1
+        best = max(best, 1 - d / 24)
+    return best
 
 
 def is_hero_band(x, y):
-    u = (x - MENU_CENTER_X) / 280
-    if u < HERO_BAND["uMin"] or u > HERO_BAND["uMax"]:
-        return False
-    gy = arc_ground_y(max(-1, min(1, u)))
-    return gy - HERO_BAND["rise"] <= y <= gy + HERO_BAND["fall"]
+    return hero_zone_blend(x, y) >= 1
 
 
 def is_fire_clearing(x, y):

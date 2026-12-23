@@ -1,23 +1,27 @@
 """Лагерь (шаг 30.3, решение автора): экран после «Играть».
 
-Сцена scene_ai2 — 960×640, без растяжения, по центру кадра 1280×720; поля заливаются тоном палитры #141018.
-Четыре героя (классы забега) стоят вокруг костра: клик по герою выбирает класс, закрытый не выбирается.
+Сцена scene_ai2 — холст 1280×720 на весь кадр (рендер TS-оракула ai2_1280, без растяжения и полей).
+Четыре героя (классы забега) стоят по кольцу вокруг костра: верх-лево, верх-право, низ-лево, низ-право
+(порядок CLASS_ORDER). Клик по герою выбирает класс, закрытый не выбирается.
+Заголовок, подписи героев и подсказка — на тёмных подложках (тексты читаются на тёмном полу).
 Кнопки: «Дерево умений», «Выбор уровня», «Назад [Esc]». Весь текст — шрифтом ui2 (hud_text).
 Сцена собирается один раз в загрузке (assets["camp_scene"]), в кадре — только вывод.
 """
-import math
 from typing import Dict, Optional, Tuple
 
 import pygame
 
 import hud_text as HT
 from player import CHARACTER_CLASSES
-from scene_ai2 import SCENE_H, SCENE_W, render_menu_scene
-from scene_ai2.background import CAMP_HERO_ANGLES, CAMP_HERO_ELLIPSE, CAMPFIRE_ANCHOR
+from scene_ai2 import render_menu_scene
+from scene_ai2.background import CANVAS, MENU_SLOTS
 
-FRAME_W, FRAME_H = 1280, 720
-SCENE_X = (FRAME_W - SCENE_W) // 2   # 160
-SCENE_Y = (FRAME_H - SCENE_H) // 2   # 40
+FRAME_W, FRAME_H = CANVAS["W"], CANVAS["H"]   # 1280×720
+SCENE_W, SCENE_H = CANVAS["W"], CANVAS["H"]   # холст сцены = кадр
+SCENE_X, SCENE_Y = 0, 0
+# Углы кольца по порядку CLASS_ORDER (индекс 0..3): верх-лево 225°, верх-право 315°,
+# низ-лево 135°, низ-право 45° (читается «сверху вниз, слева направо»).
+CAMP_SLOT_ANGLES = (225, 315, 135, 45)
 HERO_SCALE = 2                       # кадр игрока 44×44 → 88×88 (целое масштабирование)
 HERO_BOX = 44 * HERO_SCALE
 
@@ -33,7 +37,6 @@ def _rgb(hex_: str) -> Tuple[int, int, int]:
     return int(hex_[1:3], 16), int(hex_[3:5], 16), int(hex_[5:7], 16)
 
 
-MARGIN = _rgb(HT.PALETTE["P00"])       # поля кадра: тон палитры, не #000000
 PLATE = _rgb(HT.PALETTE["P02"])        # фон кнопки
 PLATE_HOVER = _rgb(HT.PALETTE["P03"])
 EDGE = _rgb(HT.PALETTE["P04"])
@@ -41,20 +44,21 @@ ACCENT = _rgb(HT.PALETTE["P08"])
 
 
 def build_camp_scene() -> pygame.Surface:
-    """Сцена лагеря: render_menu_scene (RGBA 960×640) → поверхность 1:1. Одноразово при загрузке."""
-    rgba = render_menu_scene()
+    """Сцена лагеря: render_menu_scene (RGBA 1280×720 = кадр) → поверхность 1:1. Одноразово при загрузке."""
+    rgba = render_menu_scene(CANVAS)
     return pygame.image.frombuffer(bytes(rgba), (SCENE_W, SCENE_H), "RGBA").convert()
 
 
 def hero_feet() -> Dict[int, Tuple[int, int]]:
-    """Точки ног героев в кадре 1280×720 по индексу класса (порядок CLASS_ORDER: слева направо)."""
-    cx, cy = CAMPFIRE_ANCHOR["x"], CAMPFIRE_ANCHOR["y"]
+    """Точки ног героев в кадре 1280×720 по индексу класса (CLASS_ORDER → углы кольца).
+
+    Координаты слотов — из scene_ai2.background.MENU_SLOTS (дизайн), смещение холста (ox, oy).
+    """
+    by_angle = {slot["angleDeg"]: slot for slot in MENU_SLOTS}
     out: Dict[int, Tuple[int, int]] = {}
-    for i, deg in enumerate(CAMP_HERO_ANGLES):
-        a = math.radians(deg)
-        x = cx + CAMP_HERO_ELLIPSE["rx"] * math.cos(a)
-        y = cy + CAMP_HERO_ELLIPSE["ry"] * math.sin(a)
-        out[i] = (SCENE_X + round(x), SCENE_Y + round(y))
+    for i, deg in enumerate(CAMP_SLOT_ANGLES):
+        slot = by_angle[deg]
+        out[i] = (SCENE_X + slot["x"] + CANVAS["ox"], SCENE_Y + slot["y"] + CANVAS["oy"])
     return out
 
 
@@ -89,6 +93,15 @@ def _button(surf: pygame.Surface, rect: pygame.Rect, label: str, hovered: bool, 
     surf.blit(txt, txt.get_rect(center=rect.center))
 
 
+def _plate_text(surf: pygame.Surface, txt: pygame.Surface, center, pad=(12, 6)) -> None:
+    """Текст на тёмной подложке (непрозрачной, тон палитры): читается на тёмном полу сцены."""
+    r = txt.get_rect(center=center)
+    box = r.inflate(pad[0] * 2, pad[1] * 2)
+    pygame.draw.rect(surf, PLATE, box, border_radius=4)
+    pygame.draw.rect(surf, EDGE, box, 1, border_radius=4)
+    surf.blit(txt, r)
+
+
 def _dark(sprite: pygame.Surface) -> pygame.Surface:
     """Заблокированный класс: приглушён умножением на тон палитры (без прозрачности)."""
     s = sprite.copy()
@@ -99,11 +112,10 @@ def _dark(sprite: pygame.Surface) -> pygame.Surface:
 def draw_camp(surf: pygame.Surface, scene: pygame.Surface, assets: dict, save, class_order,
               selected: str, mouse, hint_cid: Optional[str] = None) -> None:
     """Кадр лагеря. selected — класс забега; hint_cid — класс под курсором (подсказка открытия)."""
-    surf.fill(MARGIN)
     surf.blit(scene, (SCENE_X, SCENE_Y))
 
     title = HT.render("ЛАГЕРЬ", "lg", HT.HEAD)
-    surf.blit(title, title.get_rect(center=(FRAME_W // 2, SCENE_Y // 2)))  # заголовок в полях над сценой
+    _plate_text(surf, title, (FRAME_W // 2, 36), pad=(24, 8))  # заголовок на подложке, сверху кадра
 
     rects = hero_rects(class_order)
     hovered = hero_at(class_order, mouse)
@@ -126,7 +138,7 @@ def draw_camp(surf: pygame.Surface, scene: pygame.Surface, assets: dict, save, c
         else:
             color = HT.TEXT
         label = HT.fit(name, "xs", color, 180)
-        surf.blit(label, label.get_rect(center=(rect.centerx, rect.bottom + 14)))
+        _plate_text(surf, label, (rect.centerx, rect.bottom + 14), pad=(8, 3))
 
     _button(surf, BTN_SKILL, "Дерево умений", button_at(mouse) == "skill")
     _button(surf, BTN_LEVEL, "Выбор уровня", button_at(mouse) == "level", primary=True)
@@ -137,4 +149,4 @@ def draw_camp(surf: pygame.Surface, scene: pygame.Surface, assets: dict, save, c
     else:
         text = "Клик по герою — класс забега · Enter — выбор уровня"
     hint = HT.fit(text, "xs", HT.DIM, FRAME_W - 48)
-    surf.blit(hint, hint.get_rect(center=(FRAME_W // 2, FRAME_H - 14)))
+    _plate_text(surf, hint, (FRAME_W // 2, FRAME_H - 14), pad=(12, 3))

@@ -5,8 +5,8 @@
 - четыре героя (классы) стоят вокруг костра, точки в кадре; клики по героям и кнопкам;
 - закрытый класс не выбирается; выбор класса переехал из выбора уровня в лагерь (Tab на выборе уровня ничего не меняет);
 - назад (Esc, «НАЗАД») — в меню; «Дерево умений» и «Выбор уровня» ведут на свои экраны;
-- сцена 960×640 выводится 1:1 по центру кадра 1280×720 (без растяжения);
-- круг очага уменьшен относительно порта ИИ2 (осознанное отклонение, REPORT 4е).
+- сцена — холст 1280×720 на весь кадр (1:1, без растяжения и полей); герои по кольцу вокруг огня;
+- круг очага rx 128, ry 54 (решение автора, отклонение от порта ИИ2 отмечено в REPORT 4н).
 Запуск: python tests/test_camp.py
 """
 import os
@@ -25,7 +25,7 @@ import camp as CP  # noqa: E402
 import main as M  # noqa: E402
 from menu_fx import MENU_ORDER  # noqa: E402
 from player import CLASS_ORDER  # noqa: E402
-from scene_ai2.background import CAMPFIRE_ANCHOR, FIRE_CLEARING  # noqa: E402
+from scene_ai2.background import CAMPFIRE_ANCHOR, CANVAS, FIRE_CLEARING, RING  # noqa: E402
 
 FRAME = pygame.Rect(0, 0, CP.FRAME_W, CP.FRAME_H)
 
@@ -62,28 +62,36 @@ def test_start_goes_to_camp(g) -> None:
 def test_heroes_stand_around_fire(g) -> None:
     feet = CP.hero_feet()
     assert len(feet) == len(CLASS_ORDER) == 4
-    anchor_y = CP.SCENE_Y + CAMPFIRE_ANCHOR["y"]
+    ax = CANVAS["ox"] + CAMPFIRE_ANCHOR["x"]  # 640
+    ay = CANVAS["oy"] + CAMPFIRE_ANCHOR["y"]  # 493
     for i, (x, y) in feet.items():
-        assert y > anchor_y, f"герой {i} стоит за огнём, а не вокруг него: y={y} anchor={anchor_y}"
         assert FRAME.collidepoint(x, y), f"герой {i} вне кадра: {(x, y)}"
-    xs = [feet[i][0] for i in range(4)]
-    assert xs == sorted(xs), "слева направо — по CLASS_ORDER"
+        e = ((x - ax) / RING["rx"]) ** 2 + ((y - ay) / RING["ry"]) ** 2
+        assert abs(e - 1) < 0.02, f"герой {i} не на кольце: {(x, y)} e={e:.3f}"
+    cx = sum(p[0] for p in feet.values()) / 4
+    cy = sum(p[1] for p in feet.values()) / 4
+    assert abs(cx - ax) <= 1 and abs(cy - ay) <= 1, f"огонь не в центре группы: {(cx, cy)} vs {(ax, ay)}"
+    # порядок CLASS_ORDER: 0 верх-лево, 1 верх-право, 2 низ-лево, 3 низ-право
+    assert feet[0][1] == feet[1][1] < feet[2][1] == feet[3][1], feet
+    assert feet[0][0] < feet[1][0] and feet[2][0] < feet[3][0], feet
+    assert feet[0][0] == feet[2][0] < feet[1][0] == feet[3][0], feet
     rects = CP.hero_rects(CLASS_ORDER)
     for cid, r in rects.items():
         assert FRAME.contains(r), (cid, r)
-    print("  герои: четыре точки у костра, слева направо по CLASS_ORDER, в кадре")
+    print("  герои: четыре точки по кольцу вокруг огня (огонь в центре группы), в кадре, порядок CLASS_ORDER")
 
 
-def test_scene_is_1to1_centered(g) -> None:
-    assert g.camp_scene.get_size() == (960, 640), g.camp_scene.get_size()
-    assert CP.SCENE_X == 160 and CP.SCENE_Y == 40, (CP.SCENE_X, CP.SCENE_Y)
-    print("  сцена: 960×640 без растяжения, по центру кадра")
+def test_scene_is_frame_sized(g) -> None:
+    assert g.camp_scene.get_size() == (1280, 720), g.camp_scene.get_size()
+    assert CP.SCENE_X == 0 and CP.SCENE_Y == 0, (CP.SCENE_X, CP.SCENE_Y)
+    print("  сцена: холст 1280×720 на весь кадр (без растяжения и полей)")
 
 
-def test_fire_clearing_is_smaller_than_port(g) -> None:
-    # Порт ИИ2 — rx 124, ry 62; решение автора: круг у костра меньше (осознанное отклонение)
-    assert FIRE_CLEARING["rx"] < 124 and FIRE_CLEARING["ry"] < 62, FIRE_CLEARING
-    print("  круг у костра меньше эталонного порта (отклонение по решению автора)")
+def test_fire_clearing_is_per_decision(g) -> None:
+    # Решение автора (пункт 3b, 1280×720): круг у костра rx 128, ry 54.
+    # Порт ИИ2: rx 124, ry 62. Отклонение зафиксировано в REPORT 4н.
+    assert FIRE_CLEARING["rx"] == 128 and FIRE_CLEARING["ry"] == 54, FIRE_CLEARING
+    print("  круг у костра: rx 128, ry 54 (решение автора; отклонение от порта — REPORT 4н)")
 
 
 def test_buttons_route(g) -> None:
@@ -143,8 +151,8 @@ def main() -> int:
         ("menu_order_skills_moved_quit_last", test_menu_order_skills_moved_quit_last),
         ("start_goes_to_camp", test_start_goes_to_camp),
         ("heroes_stand_around_fire", test_heroes_stand_around_fire),
-        ("scene_is_1to1_centered", test_scene_is_1to1_centered),
-        ("fire_clearing_is_smaller_than_port", test_fire_clearing_is_smaller_than_port),
+        ("scene_is_frame_sized", test_scene_is_frame_sized),
+        ("fire_clearing_is_per_decision", test_fire_clearing_is_per_decision),
         ("buttons_route", test_buttons_route),
         ("skill_tree_and_level_back_return_to_camp", test_skill_tree_and_level_back_return_to_camp),
         ("click_selects_only_unlocked_class", test_click_selects_only_unlocked_class),

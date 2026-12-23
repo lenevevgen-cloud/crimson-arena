@@ -1521,7 +1521,7 @@ def _menu_art_path() -> str:
 
 
 def _generate_camp_scene() -> pygame.Surface:
-    """Сцена лагеря: scene_ai2 (960×640), рендер ~6 с — один раз в загрузке. Модуль camp — рядом с HUD."""
+    """Сцена лагеря: scene_ai2 на холсте 1280×720 (TS-оракул ai2_1280), рендер ~17 с — один раз в загрузке. Модуль camp — рядом с HUD."""
     import camp  # локально: camp тянет scene_ai2 и hud_text
     return camp.build_camp_scene()
 
@@ -1704,7 +1704,7 @@ class AssetBuild:
             "pickups": p["pickups"],
             "icons": p["icons"],
             "menu_background": p["menu_background"],  # 1280x720
-            "camp_scene": p["camp_scene"],            # 960x640, лагерь (шаг 30.3), 1:1 в кадре
+            "camp_scene": p["camp_scene"],            # 1280x720, лагерь (шаг 30.3), холст = кадр
             "shop_panel": p["shop_panel"],            # 256x256, тайлируется
             "shop_frame": p["shop_frame"],            # 96x96, 9-slice, border=SHOP_FRAME_BORDER
         }
