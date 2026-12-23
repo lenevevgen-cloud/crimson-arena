@@ -76,6 +76,9 @@ LEVEL_GRID_COLS = 5
 # как в макете 03.2 (ui2/screens.py), названия и подсказка ×2, заголовок ×4; кнопка «Назад» ×3 (HT.scale_of("md"))
 FONT_SMALL = HT.Face(1)
 FONT_TEXT = HT.Face(2)
+# Превью карточки уровня: верх опущен на 6 px от второй строки заголовка, низ прежний (y+124)
+LEVEL_MINI_DY = 68
+LEVEL_MINI_H = 56
 FONT_TITLE = HT.Face(4)
 ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
 
@@ -100,7 +103,7 @@ def _rgb(hex_color: str) -> Tuple[int, int, int]:
 SKILL_NODE_STYLE = {
     skilltree.NodeStatus.OWNED: ("active", HT.HEAD, HT.GOLD),
     skilltree.NodeStatus.AVAILABLE: ("open", HT.TEXT, HT.INFO),
-    skilltree.NodeStatus.LOCKED: ("closed", HT.OFF, HT.OFF),
+    skilltree.NodeStatus.LOCKED: ("locked", HT.DIM, HT.DIM),  # подписи и счётчик: P05 (~6:1 к подложке), было M04 (~2.9:1)
 }
 SKILL_STATUS_TONE = {
     skilltree.NodeStatus.OWNED: HT.GOLD,
@@ -2279,7 +2282,7 @@ class HUD:
             HT.HEAD if unlocked else HT.DIM,
             font=FONT_TEXT, line_h=20, max_lines=2,
         )
-        self._draw_level_mini(surf, pygame.Rect(x, card.y + 62, w, 62), lvl, unlocked)
+        self._draw_level_mini(surf, pygame.Rect(x, card.y + LEVEL_MINI_DY, w, LEVEL_MINI_H), lvl, unlocked)
 
         if not unlocked:
             status, status_col = "ЗАКРЫТ", HT.DIM

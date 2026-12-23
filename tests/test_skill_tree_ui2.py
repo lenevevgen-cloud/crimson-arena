@@ -249,6 +249,36 @@ def test_back_button_rect_follows_font():
     assert hud_obj.skill_back_rect.w >= HT.measure("НАЗАД [Esc]", "md") + 56, hud_obj.skill_back_rect
 
 
+def _lum(hex_):
+    h = hex_.lstrip("#")
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def _ratio(a, b):
+    la, lb = sorted([_lum(a), _lum(b)], reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def test_locked_node_contrast_and_counter():
+    """Закрытый узел (шаг 30.3, правка 4с-a/b): отличается от фона, но не выглядит активным.
+
+    Подложка — скин «locked» (тон P00, темнее скина «closed»), обводка M12; подписи и счётчик — P05
+    (было M04 ≈ 2.9:1 к подложке, стало ≈ 6:1). Активные тона (HEAD, TEXT, GOLD, INFO) не используются.
+    """
+    skin, name_col, rank_col = hud.SKILL_NODE_STYLE[skilltree.NodeStatus.LOCKED]
+    assert skin == "locked", skin
+    assert name_col == HT.DIM and rank_col == HT.DIM, (name_col, rank_col)
+    for active in (HT.HEAD, HT.TEXT, HT.GOLD, HT.INFO):
+        assert name_col != active and rank_col != active, active
+    assert _lum(rank_col) > _lum(HT.OFF), "счётчик закрытого узла должен быть светлее прежнего M04"
+    assert _ratio(name_col, HT.PALETTE["P00"]) >= 4.5, _ratio(name_col, HT.PALETTE["P00"])
+    assert _ratio(HT.PALETTE["M12"], "#10131b") >= 2.5, "обводка закрытого узла должна отличаться от фона"
+    assert HT.PLATE_SKINS["locked"]["face"] == HT.PALETTE["P00"]
+    assert HT.plate(132, 52, "locked").get_size() == (132, 52)
+
+
 TESTS = [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]
 
 

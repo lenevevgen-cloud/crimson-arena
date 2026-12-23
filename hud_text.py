@@ -173,6 +173,8 @@ PLATE_SKINS: Dict[str, Dict[str, str]] = {
     "done": {"edge": U.C.steel3, "face": U.C.face, "hi": U.C.steel2, "lo": U.C.steel0},
     "active": {"edge": U.C.ember, "face": U.C.face, "hi": U.C.ember_dark, "lo": U.C.steel0},
     "title": {"edge": U.C.steel3, "face": U.C.face, "hi": U.C.steel2, "lo": U.C.steel0},
+    # закрытый узел дерева умений: подложка — тон сцены P00 (глубже «closed»), обводка M12 (≈3:1 к фону)
+    "locked": {"edge": U.C.lo, "face": E.PALETTE_BY_CODE["P00"], "hi": U.C.lo, "lo": U.C.steel0},
 }
 
 _PLATE_CACHE: Dict[tuple, pygame.Surface] = {}

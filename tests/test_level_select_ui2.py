@@ -163,6 +163,20 @@ def test_face_rejects_bad_input():
         raise AssertionError("тон вне палитры должен отвергаться")
 
 
+def test_two_line_title_clears_preview_by_6px():
+    """Карточка уровня 10 («Тронный зал Владыки», две строки): вторая строка заголовка не ближе 6 px к превью.
+
+    Геометрия из _draw_level_card: заголовок с card.y + 24, шаг строки 20; превью — hud.LEVEL_MINI_DY / LEVEL_MINI_H.
+    Низ превью прежний (y + 124), статус ниже с y + 128.
+    """
+    line2_top = 24 + 20
+    glyph_h = hud.FONT_TEXT.size("Ay")[1]
+    gap = hud.LEVEL_MINI_DY - (line2_top + glyph_h)
+    assert gap >= 6, (gap, glyph_h)
+    assert hud.LEVEL_MINI_DY + hud.LEVEL_MINI_H == 124, hud.LEVEL_MINI_DY + hud.LEVEL_MINI_H
+    assert hud.LEVEL_MINI_DY + hud.LEVEL_MINI_H < 128, "превью не должно заходить на строку статуса"
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     fails = 0
