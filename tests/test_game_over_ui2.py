@@ -122,7 +122,7 @@ def test_text_fits_its_panels():
     left_inner = 560 - 36
     right_inner = 400 - 32
     assert HT.measure("Счёт: 12480   Убито: 69   Уровень героя: 7", "xs") <= left_inner
-    assert HT.measure("Погиб: Зомби (zombie), ур. 3, 17,4 с", "xs") <= left_inner
+    assert HT.measure("Погиб: Зомби (контакт), ур. 3, 17,4 с", "xs") <= left_inner
     assert HT.measure("В руках в момент смерти: Автомат", "xs") <= left_inner
     # damage: подпись (слева) до полосы x0+120, полоса 256, значение справа с зазором ≥ 8
     assert HT.measure("расходник", "xs") <= 120, HT.measure("расходник", "xs")
@@ -145,7 +145,7 @@ def test_render_paths_and_buttons_keep_click_geometry():
         "damage": {"weapon": 1840.0, "evolution": 362.0, "consumable": 96.0, "other": 41.0},
         "carry_time": {"smg": 121.0, "pistol": 300.0}, "fire_time": {"smg": 80.0, "pistol": 260.0},
         "kills": {"zombie": 41, "sprinter": 18}, "shield_homing_kills": 2,
-        "death": {"killer": "zombie", "source": "zombie", "level": 3, "time": 17.4, "weapon": "smg"},
+        "death": {"killer": "zombie", "source": "контакт", "level": 3, "time": 17.4, "weapon": "smg"},
     }
     surf = pygame.Surface((1280, 720))
     for victory, ent, run_v, mouse in [

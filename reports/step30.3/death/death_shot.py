@@ -40,7 +40,7 @@ def sample_run(victory: bool):
     if victory:
         run["death"] = None
     else:
-        run["death"] = {"killer": kinds[0], "source": "zombie", "level": 3, "time": 17.4, "weapon": "smg"}
+        run["death"] = {"killer": kinds[0], "source": "контакт", "level": 3, "time": 17.4, "weapon": "smg"}
     return run
 
 

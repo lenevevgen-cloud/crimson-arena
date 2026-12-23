@@ -57,10 +57,10 @@
       "note": "крупный план на обеих подложках: тёмный пол и стальная плашка",
       "width": 900,
       "height": 180,
-      "checksum": "0x3718bc21",
+      "checksum": "0x4798b783",
       "deterministic": true,
-      "pngBytes": 3279,
-      "pngChecksum": "0x46da4179",
+      "pngBytes": 3275,
+      "pngChecksum": "0xfb728ef0",
       "pureBlackPixels": 0
     },
     {
@@ -70,10 +70,10 @@
       "note": "большой = ровно 3× базового",
       "width": 790,
       "height": 204,
-      "checksum": "0xa1b98cad",
+      "checksum": "0xa70f5305",
       "deterministic": true,
-      "pngBytes": 3114,
-      "pngChecksum": "0x370d9490",
+      "pngBytes": 3119,
+      "pngChecksum": "0x2366d004",
       "pureBlackPixels": 0
     },
     {
@@ -83,10 +83,10 @@
       "note": "153 маски · кириллица, латиница, цифры, знаки и скобки",
       "width": 860,
       "height": 212,
-      "checksum": "0x60d774d5",
+      "checksum": "0x3d79c6c5",
       "deterministic": true,
-      "pngBytes": 4649,
-      "pngChecksum": "0x42f5e6e6",
+      "pngBytes": 4666,
+      "pngChecksum": "0x86202195",
       "pureBlackPixels": 0
     },
     {
@@ -96,10 +96,10 @@
       "note": "4 ступени · видна лестница",
       "width": 480,
       "height": 72,
-      "checksum": "0x3d43010d",
+      "checksum": "0x7bbff14d",
       "deterministic": true,
-      "pngBytes": 879,
-      "pngChecksum": "0xe2d1d55a",
+      "pngBytes": 866,
+      "pngChecksum": "0x14599225",
       "pureBlackPixels": 0
     },
     {
@@ -109,10 +109,10 @@
       "note": "переход разложен матрицей порогов",
       "width": 480,
       "height": 72,
-      "checksum": "0xee6ed4b1",
+      "checksum": "0xfddb9c09",
       "deterministic": true,
-      "pngBytes": 1575,
-      "pngChecksum": "0xd8773612",
+      "pngBytes": 1571,
+      "pngChecksum": "0x22d9192b",
       "pureBlackPixels": 0
     },
     {
@@ -122,10 +122,10 @@
       "note": "каждая строка — документированный тон",
       "width": 480,
       "height": 164,
-      "checksum": "0xb75b129a",
+      "checksum": "0x363977aa",
       "deterministic": true,
-      "pngBytes": 2579,
-      "pngChecksum": "0x63b53bb1",
+      "pngBytes": 2578,
+      "pngChecksum": "0xc148137b",
       "pureBlackPixels": 0
     },
     {
@@ -135,10 +135,10 @@
       "note": "тёмный текст на светлом, золото заменено на M06",
       "width": 480,
       "height": 164,
-      "checksum": "0x69d91f6a",
+      "checksum": "0x44e44a0a",
       "deterministic": true,
-      "pngBytes": 2627,
-      "pngChecksum": "0xa148c89d",
+      "pngBytes": 2619,
+      "pngChecksum": "0x58a5a908",
       "pureBlackPixels": 0
     },
     {
@@ -148,10 +148,10 @@
       "note": "углы 8×8, грань 8, кромка 1, срез 3",
       "width": 900,
       "height": 400,
-      "checksum": "0x263768fb",
+      "checksum": "0xeaa6cf07",
       "deterministic": true,
-      "pngBytes": 7178,
-      "pngChecksum": "0xd5bbb9f9",
+      "pngBytes": 7119,
+      "pngChecksum": "0xd9a3c2f0",
       "pureBlackPixels": 0
     },
     {
@@ -161,10 +161,10 @@
       "note": "плашка заголовка, панель, слот, кнопка, полоса, монеты",
       "width": 960,
       "height": 560,
-      "checksum": "0x8afffe69",
+      "checksum": "0x96d271c3",
       "deterministic": true,
-      "pngBytes": 16208,
-      "pngChecksum": "0xde727011",
+      "pngBytes": 16118,
+      "pngChecksum": "0x9bf7452e",
       "pureBlackPixels": 0
     },
     {
@@ -174,10 +174,10 @@
       "note": "960×640 · 3 состояния узлов, связи, панель описания",
       "width": 960,
       "height": 640,
-      "checksum": "0xfdc6ede4",
+      "checksum": "0xaa650a1a",
       "deterministic": true,
-      "pngBytes": 14495,
-      "pngChecksum": "0x223b185b",
+      "pngBytes": 14471,
+      "pngChecksum": "0x2a247054",
       "pureBlackPixels": 0
     },
     {
@@ -187,10 +187,10 @@
       "note": "960×640 · пройден / доступен / закрыт",
       "width": 960,
       "height": 640,
-      "checksum": "0xb9c8f19c",
+      "checksum": "0x3e76c356",
       "deterministic": true,
-      "pngBytes": 16834,
-      "pngChecksum": "0xb37ec493",
+      "pngBytes": 16810,
+      "pngChecksum": "0x5df42c97",
       "pureBlackPixels": 0
     },
     {
@@ -200,10 +200,10 @@
       "note": "960×640 · куплено / купить / не хватает",
       "width": 960,
       "height": 640,
-      "checksum": "0xc17e44e5",
+      "checksum": "0x9c0d2970",
       "deterministic": true,
-      "pngBytes": 15654,
-      "pngChecksum": "0xaf00e854",
+      "pngBytes": 15625,
+      "pngChecksum": "0x3ec1770b",
       "pureBlackPixels": 0
     }
   ]

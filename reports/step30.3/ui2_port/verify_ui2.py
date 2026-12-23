@@ -1,7 +1,7 @@
 """Шаг 30.3, порт UI-пакета ui2: побайтная сверка артефактов с эталоном TS.
 
 Эталон: reference/ui_ai2/artifacts/checksums.json (FNV-1a 32 по RGBA, offset 0x811c9dc5, prime 0x01000193).
-Общий чексум: FNV-1a от строки чексумов артефактов через '|' (как tools/harness.ts) = 0x2d90a2f3 (раунд 2).
+Общий чексум: FNV-1a от строки чексумов артефактов через '|' (как tools/harness.ts) = 0x2d2946df (раунд 2, после правки маски 30.3-4).
 Запуск из корня репозитория: python reports/step30.3/ui2_port/verify_ui2.py [id ...]
 Расхождение любого артефакта = блокер (см. отчёт).
 """
@@ -18,7 +18,7 @@ from ui2 import engine as E  # noqa: E402
 
 # Эталон раунда 2 (origin/main e7c652d, reference/ui_ai2/artifacts/checksums.json), скопирован в ui2/data
 REF = os.path.join(ROOT, "ui2", "data", "checksums_r2.json")
-TOTAL_EXPECTED = "0x2d90a2f3"
+TOTAL_EXPECTED = "0x2d2946df"
 
 
 def main():
