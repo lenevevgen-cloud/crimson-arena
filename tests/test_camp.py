@@ -144,6 +144,61 @@ def test_class_is_not_chosen_on_level_select(g) -> None:
     print("  выбор уровня: класс не выбирается (он в лагере)")
 
 
+def test_label_and_sprite_follow_position(g) -> None:
+    """Подпись и спрайт героя стоят на той же позиции, что его клик: класс берётся по позе, а не по порядку в коде.
+    Проверка по факту отрисовки: подписи по порядку вызовов и центр подложки; пиксель спрайта в центре позиции.
+    Порядок — CLASS_ORDER и обратный (сверка, что соответствие не зашито на порядок)."""
+    colors = {"rifleman": (255, 0, 0), "saboteur": (0, 255, 0), "drummer": (0, 0, 255), "berserker": (255, 255, 0)}
+
+    class _Save:
+        def class_unlocked(self, cid):
+            return True
+
+        def class_unlock_hint(self, cid):
+            return ""
+
+    frames = {}
+    for cid, col in colors.items():
+        surf = pygame.Surface((64, 64))
+        surf.fill(col)
+        frames[cid] = {"down": [surf]}
+    assets = {"player": frames["rifleman"], "player_classes": frames}
+    from player import CHARACTER_CLASSES
+    names = {cid: CHARACTER_CLASSES[cid].name for cid in CLASS_ORDER}
+
+    orig_fit, orig_plate = CP.HT.fit, CP._plate_text
+    for order in (tuple(CLASS_ORDER), tuple(reversed(CLASS_ORDER))):
+        events = []
+
+        def rec_fit(text, role, *a, **k):
+            if role == "xs" and text in names.values():
+                events.append(("label", text))
+            return orig_fit(text, role, *a, **k)
+
+        def rec_plate(surf, txt, center, pad=(12, 6)):
+            events.append(("plate", center))
+            return orig_plate(surf, txt, center, pad=pad)
+
+        CP.HT.fit, CP._plate_text = rec_fit, rec_plate
+        try:
+            surf = pygame.Surface((CP.FRAME_W, CP.FRAME_H))
+            scene = pygame.Surface((CP.FRAME_W, CP.FRAME_H))
+            scene.fill((0, 0, 0))
+            CP.draw_camp(surf, scene, assets, _Save(), order, selected=order[0], mouse=(0, 0))
+        finally:
+            CP.HT.fit, CP._plate_text = orig_fit, orig_plate
+
+        rects = CP.hero_rects(order)
+        got = [(events[i][1], events[i + 1][1]) for i in range(len(events) - 1)
+               if events[i][0] == "label" and events[i + 1][0] == "plate"]
+        want = [(names[cid], (rects[cid].centerx, rects[cid].bottom + 14)) for cid in order]
+        assert got == want, (order, got, want)
+        for cid in order:
+            px = surf.get_at(rects[cid].center)[:3]
+            assert px == colors[cid], (order, cid, px, colors[cid])
+    print("  подпись и спрайт героя — на его позиции (CLASS_ORDER и обратный порядок)")
+
+
 def main() -> int:
     g = _game()
     failed = 0
@@ -157,6 +212,7 @@ def main() -> int:
         ("skill_tree_and_level_back_return_to_camp", test_skill_tree_and_level_back_return_to_camp),
         ("click_selects_only_unlocked_class", test_click_selects_only_unlocked_class),
         ("class_is_not_chosen_on_level_select", test_class_is_not_chosen_on_level_select),
+        ("label_and_sprite_follow_position", test_label_and_sprite_follow_position),
     ]:
         try:
             fn(g)

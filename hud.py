@@ -90,55 +90,66 @@ SHOP_WIN_PAD_Y = 20
 SHOP_CARD_PAD = 12
 SHOP_FOOTER_H = 80
 
-BRANCH_COLORS: Dict[str, Tuple[int, int, int]] = {
-    "core": (210, 215, 230),
-    "attack": (225, 80, 90),
-    "survival": (95, 205, 125),
-    "mobility": (85, 205, 240),
-    "loot": (245, 205, 85),
+def _rgb(hex_color: str) -> Tuple[int, int, int]:
+    """Тон пакета (строка #rrggbb) — кортеж для pygame.draw."""
+    c = pygame.Color(hex_color)
+    return (c.r, c.g, c.b)
+
+
+# Дерево умений (3c): тона только из палитры ui2 (HT.PALETTE)
+SKILL_NODE_STYLE = {
+    skilltree.NodeStatus.OWNED: ("active", HT.HEAD, HT.GOLD),
+    skilltree.NodeStatus.AVAILABLE: ("open", HT.TEXT, HT.INFO),
+    skilltree.NodeStatus.LOCKED: ("closed", HT.OFF, HT.OFF),
 }
-
-STAT_LABELS: Dict[str, str] = {
-    "damage_mult": "Урон",
-    "fire_rate_mult": "Скорострел.",
-    "crit_chance_add": "Шанс крита",
-    "crit_damage_mult": "Урон крита",
-    "bullet_speed_mult": "Скор. пуль",
-    "max_hp_add": "Макс. HP",
-    "regen_add": "Регенерация",
-    "level_start_heal_add": "Лечение старта",
-    "damage_taken_mult": "Входящий урон",
-    "move_speed_mult": "Скорость",
-    "dash_cd_mult": "Перезар. рывка",
-    "dash_charges_add": "Заряды рывка",
-    "dash_iframes_add": "Неуяз. рывка",
-    "dash_speed_mult": "Скор. рывка",
-    "coin_mult": "Монеты",
-    "drop_luck_mult": "Шанс дропа",
-    "ammo_mult": "Патроны",
-    "magnet_radius_add": "Притяжение",
-    "elite_coin_add": "Монеты элиты",
-    "xp_mult": "Опыт",
+SKILL_STATUS_TONE = {
+    skilltree.NodeStatus.OWNED: HT.GOLD,
+    skilltree.NodeStatus.AVAILABLE: HT.INFO,
+    skilltree.NodeStatus.LOCKED: HT.ACCENT,
 }
-
-NODE_STATUS_COLORS: Dict[skilltree.NodeStatus, Tuple[int, int, int]] = {
-    skilltree.NodeStatus.OWNED: (110, 240, 155),
-    skilltree.NodeStatus.AVAILABLE: (110, 200, 255),
-    skilltree.NodeStatus.LOCKED: (240, 150, 90),
+SKILL_BRANCH_TONE = {
+    "core": HT.HEAD,
+    "attack": HT.DANGER,
+    "survival": HT.PALETTE["M05"],
+    "mobility": HT.INFO,
+    "loot": HT.GOLD,
 }
+SKILL_LINK_LIT = HT.PALETTE["M05"]
+SKILL_LINK_OFF = HT.PALETTE["P03"]
+
+def _face_lines(text: str, face: "HT.Face", max_w: int) -> List[str]:
+    """Перенос по словам под ширину max_w (тот же алгоритм, что у _draw_wrapped_text)."""
+    lines: List[str] = []
+    line = ""
+    for word in text.split(" "):
+        test = (line + " " + word).strip()
+        if face.size(test)[0] <= max_w:
+            line = test
+        else:
+            if line:
+                lines.append(line)
+            line = word
+    if line:
+        lines.append(line)
+    return lines
 
 
-def _format_bonus(stat: str, value: float) -> str:
-    """Запись бонуса для сводки: множители — в процентах, прибавки — в своих единицах."""
-    if skilltree.STAT_KINDS.get(stat) == "mult":
-        return f"{(value - 1.0) * 100:+.0f}%"
-    if stat in ("crit_chance_add", "level_start_heal_add"):
-        return f"{value * 100:+.0f}%"
-    if stat == "regen_add":
-        return f"{value:+.1f}/с"
-    if stat == "dash_iframes_add":
-        return f"{value:+.1f}с"
-    return f"{value:+g}"
+def _face_wrap(surf, text: str, x: int, y: int, max_w: int, color: str, face: "HT.Face",
+               gap: int = 3, max_lines: Optional[int] = None) -> int:
+    """Абзац на шрифте ui2; возвращает y после последней строки (с зазором gap)."""
+    lines = _face_lines(text, face, max_w)
+    if max_lines is not None:
+        lines = lines[:max_lines]
+    for line in lines:
+        surf.blit(face.render(line, True, color), (x, y))
+        y += face.get_linesize() + gap
+    return y
+
+
+def _face_line(surf, text: str, x: int, y: int, color: str, face: "HT.Face") -> int:
+    """Одна строка на шрифте ui2; возвращает y для следующей строки."""
+    surf.blit(face.render(text, True, color), (x, y))
+    return y + face.get_linesize() + 5
 
 
 def _weapons_word(n: int) -> str:
@@ -424,7 +435,7 @@ class HUD:
         self.shop_rects: List[pygame.Rect] = []
         # Экраны дерева умений и выбора уровня
         self.menu_skills_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ДЕРЕВО УМЕНИЙ", 260), 48)
-        self.skill_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 200), 48)
+        self.skill_back_rect = pygame.Rect(0, 0, max(200, HT.measure("НАЗАД [Esc]", "md") + 56), 48)
         self.level_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.level_assets: Optional[Dict[str, object]] = None  # assets для миниатюр уровня (main задаёт при старте)
         self._mini_cache: Dict[Tuple[int, int, int, bool], pygame.Surface] = {}  # миниатюры: собираются раз
@@ -1554,15 +1565,18 @@ class HUD:
         hover_uid: Optional[str] = None,
     ) -> Optional[str]:
         """
-        Экран дерева умений: узлы по сетке, панель выбранного узла и сводка бонусов.
+        Экран дерева умений (шаг 30.3, этап 3c): узлы — реальные skilltree.SKILL_NODES, плашки и шрифт ui2.
+        Сетка та же (SKILL_CX/CY, SKILL_CELL_*). «СВОДКА БОНУСОВ» здесь не выводится.
         Клик по узлу покупает его следующий ранг (skilltree.try_buy) и выбирает узел.
         Возвращает uid кликнутого узла или None.
         """
         mouse = pygame.mouse.get_pos()
         surf.fill((16, 19, 27))
 
-        title = self.font_md.render("ДЕРЕВО УМЕНИЙ", True, (255, 215, 90))
-        surf.blit(title, (self.w // 2 - title.get_width() // 2, 14))
+        title_w = FONT_TITLE.size("ДЕРЕВО УМЕНИЙ")[0]
+        plate_w = title_w + 56
+        surf.blit(HT.plate(plate_w, 54, "title"), (self.w // 2 - plate_w // 2, 6))
+        surf.blit(FONT_TITLE.render("ДЕРЕВО УМЕНИЙ", True, HT.HEAD), (self.w // 2 - title_w // 2, 15))
 
         self.skill_node_rects = {}
         for node in skilltree.SKILL_NODES:
@@ -1584,23 +1598,19 @@ class HUD:
             if node.parent_uid is None:
                 continue
             lit = skilltree.rank_of(save, node.parent_uid) >= skilltree.PARENT_MIN_RANK
-            line_col = (120, 130, 150) if lit else (48, 52, 64)
             pygame.draw.line(
                 surf,
-                line_col,
+                _rgb(SKILL_LINK_LIT if lit else SKILL_LINK_OFF),
                 self.skill_node_rects[node.parent_uid].center,
                 self.skill_node_rects[node.uid].center,
                 3,
             )
 
         for node in skilltree.SKILL_NODES:
-            self._draw_skill_node(surf, save, node, node.uid == hovered, node.uid == self._skill_selected)
+            self._draw_skill_node(surf, save, node, node.uid == self._skill_selected)
 
-        pygame.draw.rect(surf, (24, 28, 40), SKILL_PANEL, border_radius=10)
-        pygame.draw.rect(surf, (60, 68, 86), SKILL_PANEL, 2, border_radius=10)
         shown = hovered or self._skill_selected or skilltree.ROOT_UID
         self._draw_skill_details(surf, save, shown)
-        self._draw_bonus_summary(surf, save)
         return clicked
 
     def _draw_skill_node(
@@ -1608,72 +1618,46 @@ class HUD:
         surf: pygame.Surface,
         save: "SaveManager",
         node: skilltree.SkillNode,
-        hovered: bool,
         selected: bool,
     ) -> None:
         rect = self.skill_node_rects[node.uid]
         status = skilltree.node_status(save, node.uid)
         rank = skilltree.rank_of(save, node.uid)
-        branch_col = BRANCH_COLORS.get(node.branch, (200, 200, 210))
+        skin, name_col, rank_col = SKILL_NODE_STYLE[status]
 
-        if status is skilltree.NodeStatus.OWNED:
-            bg, border, text_col = (58, 46, 22), (255, 210, 80), (255, 240, 200)
-        elif status is skilltree.NodeStatus.AVAILABLE:
-            bg, border, text_col = (30, 38, 56), branch_col, (240, 244, 250)
-        else:
-            bg, border, text_col = (18, 20, 27), (58, 62, 74), (110, 115, 128)
-        if hovered and status is not skilltree.NodeStatus.LOCKED:
-            bg = tuple(min(255, c + 14) for c in bg)
-
-        pygame.draw.rect(surf, bg, rect, border_radius=8)
+        surf.blit(HT.plate(rect.w, rect.h, skin), rect.topleft)
         if selected:
-            pygame.draw.rect(surf, (255, 255, 255), rect, 3, border_radius=8)
-        else:
-            width = 3 if status is skilltree.NodeStatus.OWNED else 2
-            pygame.draw.rect(surf, border, rect, width, border_radius=8)
-
-        self._draw_wrapped_text(
-            surf, node.name, rect.x + 6, rect.y + 5, rect.w - 12, text_col,
-            font=self.font_xs, line_h=14, max_lines=2,
-        )
-        rank_col = branch_col if status is not skilltree.NodeStatus.LOCKED else (90, 95, 108)
-        rank_txt = self.font_sm.render(f"{rank}/{node.max_rank}", True, rank_col)  # sm: в 13 px слеш пропадает на тусклом фоне
-        surf.blit(rank_txt, (rect.right - rank_txt.get_width() - 6, rect.bottom - rank_txt.get_height() - 4))
+            pygame.draw.rect(surf, _rgb(HT.HEAD), rect.inflate(-2, -2), 2)
+        _face_wrap(surf, node.name, rect.x + 6, rect.y + 6, rect.w - 12, name_col, FONT_SMALL, gap=3, max_lines=2)
+        rank_txt = FONT_SMALL.render(f"{rank}/{node.max_rank}", True, rank_col)
+        surf.blit(rank_txt, (rect.right - rank_txt.get_width() - 6, rect.bottom - rank_txt.get_height() - 6))
 
     def _draw_skill_details(self, surf: pygame.Surface, save: "SaveManager", uid: str) -> None:
         node = skilltree.get_node(uid)
         if node is None:
             return
         panel = SKILL_PANEL
+        surf.blit(HT.plate(panel.w, panel.h, "title"), panel.topleft)
         x = panel.x + 16
         w = panel.w - 32
-        branch_col = BRANCH_COLORS.get(node.branch, (200, 200, 210))
+        y = panel.y + 14
+
         branch_name = skilltree.BRANCH_NAMES.get(node.branch, node.branch)
-        surf.blit(self.font_xs.render(f"Ветка: {branch_name}", True, branch_col), (x, panel.y + 12))
-        self._draw_wrapped_text(
-            surf, node.name, x, panel.y + 32, w, (250, 250, 255),
-            font=self.font_md, line_h=28, max_lines=2,
-        )
-        self._draw_wrapped_text(
-            surf, node.description, x, panel.y + 100, w, (200, 210, 225),
-            font=self.font_sm, line_h=20, max_lines=4,
-        )
+        surf.blit(FONT_SMALL.render(f"Ветка: {branch_name}", True, SKILL_BRANCH_TONE.get(node.branch, HT.TEXT)), (x, y))
+        y += 22
+        y = _face_wrap(surf, node.name, x, y, w, HT.HEAD, FONT_TEXT, gap=4, max_lines=2) + 8
+        y = _face_wrap(surf, node.description, x, y, w, HT.TEXT, FONT_SMALL, gap=3, max_lines=6) + 10
 
         rank = skilltree.rank_of(save, node.uid)
-        surf.blit(self.font_sm.render(f"Ранг: {rank} / {node.max_rank}", True, (235, 240, 250)), (x, panel.y + 190))
-
-        status = skilltree.node_status(save, node.uid)
-        surf.blit(
-            self.font_sm.render(skilltree.status_text(save, node.uid), True, NODE_STATUS_COLORS[status]),
-            (x, panel.y + 216),
-        )
-
+        y = _face_line(surf, f"Ранг: {rank} / {node.max_rank}", x, y, HT.HEAD, FONT_SMALL)
+        y = _face_line(surf, skilltree.status_text(save, node.uid), x, y,
+                       SKILL_STATUS_TONE[skilltree.node_status(save, node.uid)], FONT_SMALL)
         cost = skilltree.next_rank_cost(save, node.uid)
         if cost is not None:
-            cost_txt = self.font_sm.render(f"Цена следующего ранга: {cost} очк.", True, (255, 210, 80))
+            y = _face_line(surf, f"Цена следующего ранга: {cost} очк.", x, y, HT.GOLD, FONT_SMALL)
         else:
-            cost_txt = self.font_sm.render("Ранг полностью куплен", True, (140, 220, 120))
-        surf.blit(cost_txt, (x, panel.y + 242))
+            y = _face_line(surf, "Ранг полностью куплен", x, y, HT.INFO, FONT_SMALL)
+        y += 8
 
         if node.parent_uid is not None:
             parent = skilltree.get_node(node.parent_uid)
@@ -1681,48 +1665,12 @@ class HUD:
             parent_text = f"Родительский узел: {parent_name}"
         else:
             parent_text = "Корневой узел — открывает все ветки"
-        self._draw_wrapped_text(
-            surf, parent_text, x, panel.y + 270, w, (160, 170, 190),
-            font=self.font_xs, line_h=15, max_lines=2,
-        )
+        y = _face_wrap(surf, parent_text, x, y, w, HT.DIM, FONT_SMALL, gap=3, max_lines=2) + 8
 
         next_text = rankfx.skill_next_rank(node.uid, rank)
         if next_text:
-            pygame.draw.line(surf, (60, 70, 92), (x, panel.y + 318), (x + w, panel.y + 318))
-            self._draw_wrapped_text(
-                surf, next_text, x, panel.y + 326, w, (130, 230, 255),
-                font=self.font_xs, line_h=15, max_lines=6,
-            )
-
-    def _draw_bonus_summary(self, surf: pygame.Surface, save: "SaveManager") -> None:
-        """Сводка суммарных бонусов героя по дереву (только статы, отличающиеся от базы)."""
-        panel = SKILL_PANEL
-        bonuses = skilltree.compute_bonuses(save)
-        x = panel.x + 16
-        y0 = panel.y + 318
-        pygame.draw.line(surf, (60, 68, 86), (x, y0 - 8), (panel.right - 16, y0 - 8), 1)
-        surf.blit(self.font_sm.render("СВОДКА БОНУСОВ", True, (235, 170, 90)), (x, y0))
-
-        items: List[Tuple[str, str]] = []
-        for stat, kind in skilltree.STAT_KINDS.items():
-            base = 1.0 if kind == "mult" else 0.0
-            value = bonuses.get(stat, base)
-            if abs(value - base) < 1e-9:
-                continue
-            items.append((STAT_LABELS.get(stat, stat), _format_bonus(stat, value)))
-
-        if not items:
-            surf.blit(self.font_xs.render("Бонусов пока нет", True, (150, 160, 185)), (x, y0 + 30))
-            return
-
-        col_w = (panel.w - 32) // 2
-        for i, (label, text) in enumerate(items[:20]):
-            col, row = divmod(i, 10)
-            cx = x + col * col_w
-            cy = y0 + 30 + row * 17
-            surf.blit(self.font_xs.render(label, True, (205, 212, 226)), (cx, cy))
-            val = self.font_xs.render(text, True, (140, 245, 175))
-            surf.blit(val, (cx + col_w - val.get_width() - 10, cy))
+            pygame.draw.line(surf, _rgb(HT.PALETTE["P04"]), (x, y), (x + w, y))
+            _face_wrap(surf, next_text, x, y + 8, w, HT.INFO, FONT_SMALL, gap=3, max_lines=6)
 
     # ------------------------------------------------------------------
     # Кодекс (шаг 23 B): три вкладки; содержимое вкладок — в draw_codex_body
@@ -2129,17 +2077,21 @@ class HUD:
         """Нижняя полоса дерева: очки мастерства, подсказка и кнопка «Назад» (rect — skill_back_rect)."""
         mouse = pygame.mouse.get_pos()
         strip = pygame.Rect(0, self.h - 80, self.w, 80)
-        pygame.draw.rect(surf, (22, 26, 36), strip)
-        pygame.draw.line(surf, (60, 68, 86), (0, strip.y), (self.w, strip.y), 2)
+        surf.fill((16, 19, 27), strip)
+        pygame.draw.line(surf, _rgb(HT.PALETTE["P04"]), (0, strip.y), (self.w, strip.y), 2)
 
-        pts = self.font_md.render(f"Очки мастерства: {save.skill_points}", True, (255, 215, 90))
+        pts = FONT_TEXT.render(f"Очки мастерства: {save.skill_points}", True, HT.GOLD)
         surf.blit(pts, (24, strip.centery - pts.get_height() // 2))
 
-        hint = self.font_xs.render("ЛКМ по узлу — купить следующий ранг", True, (170, 180, 200))
+        hint = FONT_SMALL.render("ЛКМ по узлу — купить следующий ранг", True, HT.DIM)
         surf.blit(hint, (self.w // 2 - hint.get_width() // 2, strip.centery - hint.get_height() // 2))
 
         self.skill_back_rect.center = (self.w - 130, strip.centery)
-        self._draw_button(surf, self.skill_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78))
+        state = "primary" if self.skill_back_rect.collidepoint(mouse) else "normal"
+        surf.blit(
+            HT.button(self.skill_back_rect.w, self.skill_back_rect.h, "НАЗАД [Esc]", state, HT.scale_of("md")),
+            self.skill_back_rect.topleft,
+        )
 
     # ------------------------------------------------------------------
     # Выбор уровня. Возвращает (level_idx, diff_idx) по клику.
