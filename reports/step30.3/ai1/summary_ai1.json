@@ -1,0 +1,29 @@
+{
+  "project": "Пепельная арена",
+  "phase": 1,
+  "assets_total": 42,
+  "assets_by_kind": {
+    "scenes": 10,
+    "tiles": 30,
+    "objects": 2
+  },
+  "scenes": [
+    "scenes/01-ash_outpost.png",
+    "scenes/02-ash_depot.png",
+    "scenes/03-ash_reactor.png",
+    "scenes/04-ash_yard.png",
+    "scenes/05-ash_lair.png",
+    "scenes/06-lab.png",
+    "scenes/07-dock.png",
+    "scenes/08-wasteland.png",
+    "scenes/09-crypt.png",
+    "scenes/10-throne.png"
+  ],
+  "off_palette_sum": 0,
+  "black_pixels_sum": 0,
+  "gold_pixels_sum": 0,
+  "nondeterministic": [],
+  "colors_in_manifest": 109,
+  "unique_hex": 116,
+  "files_added": 114
+}
