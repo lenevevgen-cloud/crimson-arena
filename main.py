@@ -1390,8 +1390,6 @@ class Game:
                 "period": period, "kind": kind, "target": target, "owner": owner,
             }
         )
-        if kind == "acid":
-            self.particles.stamp(x, y, radius * 0.8, "acid")  # след кислоты остаётся на полу (шаг 29 A)
 
     def _update_puddles(self, dt: float) -> None:
         """Лужи живут t секунд; внутри каждые period секунд — урон цели (игроку или монстрам)."""
@@ -1501,20 +1499,6 @@ class Game:
                 (int(px - cx - surf.get_width() / 2), int(py - cy - surf.get_height() / 2)),
             )
             surf.set_alpha(255)
-            if kind == "acid" and fade > 0.0:
-                self._draw_acid_sparkles(px - cx, py - cy, radius, t, variant, fade)
-
-    def _draw_acid_sparkles(self, sx: float, sy: float, radius: int, t: float, variant: int, fade: float) -> None:
-        """Искры кислотной лужи (шаг 28 A): три точки по сиду, вспыхивают по фазе. Только маленькие круги, без поверхностей."""
-        for k in range(3):
-            ang = variant * 2.399 + k * 2.094
-            dist = radius * (0.35 + 0.35 * ((variant * 0.37 + k * 0.61) % 1.0))
-            bright = math.sin(t * 11.0 + k * 2.1 + variant)
-            if bright < 0.55 or fade < 0.5:
-                continue  # искра гаснет — не рисуем (экономия кадра)
-            x = int(sx + math.cos(ang) * dist)
-            y = int(sy + math.sin(ang) * dist)
-            pygame.draw.circle(self.screen, (255, 255, 210), (x, y), 2)
 
     def _spawn_toxic_puddle(self, x: float, y: float) -> None:
         """Кислотная лужа Отравителя: вред игроку, живёт TOXIC_PUDDLE_S секунд."""
