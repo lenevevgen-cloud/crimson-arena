@@ -1,0 +1,97 @@
+/* Final typography and desktop workspace rhythm. */
+.nav-item{font-size:12px}
+.nav-section-label{font-size:8.5px}
+.sidebar-project small{font-size:9px}
+.sidebar-help-link{font-size:11px}
+.sidebar-phase-card>p{font-size:10.5px}
+.sidebar-phase-card>button{font-size:9px}
+.sidebar-footer{font-size:9px}
+.breadcrumbs{font-size:11.5px}
+.saved-status{font-size:9.5px}
+.main-content{padding-top:23px}
+.page-heading{margin-bottom:12px}
+.page-heading>div:first-child>.eyebrow{display:flex;width:max-content;line-height:1.25}
+.page-heading h1{font-size:32px;line-height:1.18;margin:7px 0 6px}
+.page-heading p{font-size:12px;line-height:1.45}
+.page-heading-actions>.button{font-size:11.5px;height:38px}
+.project-metadata{font-size:10.5px;line-height:1.35;padding:0 0 11px}
+.project-metadata-note{font-size:8px}
+.workspace-tabs{height:40px;margin-bottom:17px}
+.workspace-tabs>button{font-size:11px}
+.workspace-tabs>button>small{font-size:8px}
+.sector-controls>button{font-size:11px;line-height:1.25;padding:5px 9px}
+.sector-controls>button>span{font-size:8.5px}
+.level-section-heading{margin-bottom:10px}
+.level-section{margin-bottom:16px}
+.level-card{height:70px}
+.level-thumbnail{height:47px}
+.level-card-copy strong{font-size:11.5px}
+.level-card-copy>span{font-size:8px}
+.level-hint{font-size:9.5px}
+.viewer-heading-label>span{font-size:8.5px}
+.viewer-heading-label>strong{font-size:11px}
+.zone-toggle{font-size:9px}
+.scene-stage{height:330px}
+.scene-resolution{font-size:9px}
+.scene-legend{font-size:9px}
+.pixel-label{font-size:7.5px}
+.schematic-note{font-size:8.5px}
+.inspector-heading{padding:12px 14px 9px}
+.inspector-heading>.technical-label{font-size:8px;line-height:1.3}
+.inspector-title-row{margin-top:4px}
+.inspector-title-row h2{font-size:23px;line-height:1.2}
+.inspector-theme-id{font-size:9px;line-height:1.3;margin-top:2px}
+.inspector-tabs>button{font-size:11px}
+.inspector-body{padding:12px 14px 10px}
+.inspector-description{font-size:11.5px;line-height:1.5;margin-bottom:9px}
+.theme-tags{margin-bottom:10px}
+.theme-tags>span{font-size:8.5px;line-height:1.25;padding:2px 5px}
+.floor-base-swatch{width:29px;height:29px}
+.floor-base .technical-label{font-size:7.5px;line-height:1.3}
+.floor-base strong{font-size:11.5px;line-height:1.3}
+.floor-base small{font-size:8px;line-height:1.35}
+.floor-sketch-value{font-size:8px;line-height:1.3;margin-top:3px;margin-left:38px}
+.inspector-floor{margin-bottom:10px}
+.obstacle-counts{padding:8px 0;gap:10px}
+.obstacle-counts>span{font-size:9px}
+.obstacle-counts small{font-size:7px}
+.inspector-zones{margin-top:9px}
+.inspector-zones>.technical-label{font-size:8px;line-height:1.3;margin-bottom:3px}
+.inspector-zone>button{height:23px}
+.zone-code{width:18px;height:18px}
+.inspector-zone strong{font-size:10px}
+.inspector-zone p{font-size:9.5px;line-height:1.55}
+.inspector-footer{padding:9px 14px 8px}
+.approval-button{height:32px;font-size:10.5px}
+.inspector-footnote{font-size:7.5px;line-height:1.25;margin-top:4px}
+.theme-decor-section{margin-top:19px}
+.section-heading h2{font-size:15px}
+.section-heading p{font-size:10.5px}
+.object-card-compact .object-name-row h3{font-size:10.5px}
+.object-card-compact .object-card-meta{font-size:8.5px}
+.catalog-view-tabs>button{font-size:11px}
+.search-field input{font-size:11px}
+.catalog-object-grid .object-name-row h3{font-size:12px}
+.object-card-meta{font-size:9px}
+.object-card-meta>.mono{font-size:8.5px}
+.core-swatch-info strong{font-size:12px}
+.core-swatch-info code{font-size:11px}
+.core-swatch-info small{font-size:9px}
+.mixture-card strong{font-size:10.5px}
+.mixture-card code{font-size:9.5px}
+.rule-card h3{font-size:14px}
+.rule-card p{font-size:11px}
+.audit-metric>span{font-size:10px}
+.audit-table td:first-child>button{font-size:9px}
+.document-section p{font-size:12px;line-height:1.95}
+.document-section ul,.document-section ol{font-size:11.5px}
+.document-section h4{font-size:13px}
+.document-theme-content p{font-size:11px}
+.document-theme-content ol{font-size:10.5px}
+.document-object-table td{font-size:9px}
+@media(min-width:901px){.inspector-footnote{display:none}.inspector-footer{padding-top:10px;padding-bottom:10px}.level-card-copy>span{font-size:8px}.scene-inspector{min-height:424px}.scene-viewer{min-height:424px}}
+@media(min-width:901px) and (max-width:1280px){.nav-item{font-size:11px}.level-card-copy strong{font-size:10.5px}.level-card-copy>span{font-size:7px}.workspace-tabs>button{font-size:10px}.project-metadata-note{font-size:7px}.scene-stage{height:312px}.inspector-body{padding-left:12px;padding-right:12px}.inspector-heading{padding-left:12px;padding-right:12px}.inspector-zone strong{font-size:9.5px}.viewer-heading-label>strong{font-size:10px}.viewer-heading-label>span{font-size:7.5px}.object-card-compact .object-name-row h3{font-size:9.5px}.page-heading-actions>.button{font-size:10px}}
+@media(min-width:1550px){.scene-stage{height:370px}.scene-inspector{min-height:465px}.scene-viewer{min-height:465px}.level-card{height:77px}}
+@media(max-width:900px){.nav-item{font-size:12px}.page-heading h1{font-size:29px}.page-heading p{font-size:11px}.page-heading-actions>.button{font-size:10px;height:35px}.project-metadata{font-size:9.5px}.project-metadata-note{font-size:7px}.workspace-tabs>button{font-size:10px}.sector-controls>button{font-size:10px}.level-card-copy strong{font-size:10.5px}.level-card-copy>span{font-size:7.5px}.scene-stage{height:305px}.inspector-heading>.technical-label{font-size:8px}.inspector-title-row h2{font-size:23px}.inspector-description{font-size:11px}.inspector-zone strong{font-size:10px}.object-card-compact .object-name-row h3{font-size:10px}.object-card-compact .object-card-meta{font-size:8px}.document-section p{font-size:11px}.document-section ul,.document-section ol{font-size:10.5px}}
+@media(max-width:740px){.page-heading h1{font-size:28px}.page-heading p{font-size:10.5px}.page-heading-actions>.button{font-size:9px;height:34px}.workspace-tabs>button{font-size:9px}.level-card{height:69px}.level-card-copy strong{font-size:10px}.scene-stage{height:305px}.inspector-description{font-size:11.5px}.section-heading h2{font-size:14px}.section-heading p{font-size:9px}.inspector-footer{padding:10px 14px}.scene-resolution{font-size:8px}.scene-legend{font-size:8px}.schematic-note{font-size:7.5px}}
+@media(max-width:480px){.main-content{padding-top:21px}.page-heading h1{font-size:29px}.page-heading p{font-size:11px}.page-heading-actions>.button{font-size:9.5px;height:34px}.project-metadata{font-size:8.5px}.workspace-tabs>button{font-size:9px}.sector-controls>button{font-size:9.5px}.level-card-copy strong{font-size:10px}.scene-stage{height:235px}.viewer-heading-label>span{font-size:6.5px}.viewer-heading-label>strong{font-size:8px}.scene-resolution{font-size:7px}.scene-legend{font-size:7px}.schematic-note{font-size:7px}.inspector-zone strong{font-size:10px}.inspector-footnote{font-size:7.5px}.object-card-compact .object-name-row h3{font-size:10px}.object-card-compact .object-card-meta{font-size:8px}.section-heading h2{font-size:13px}.section-heading p{font-size:8px}.section-heading .text-link{font-size:8.5px}.catalog-view-tabs>button{font-size:8px}.catalog-object-grid .object-name-row h3{font-size:10.5px}.object-card-meta{font-size:8px}.core-swatch-info strong{font-size:11px}.core-swatch-info code{font-size:10px}.core-swatch-info small{font-size:8px}.mixture-card strong{font-size:9px}.mixture-card code{font-size:8.5px}.rule-card h3{font-size:12px}.rule-card p{font-size:10px}.audit-metric>span{font-size:8.5px}.document-section p{font-size:10.5px}.document-section ul,.document-section ol{font-size:10px}.document-section h4{font-size:12px}.document-theme-content p{font-size:10px}.document-object-table td{font-size:8px}}
