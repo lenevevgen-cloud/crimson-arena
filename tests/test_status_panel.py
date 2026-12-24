@@ -68,7 +68,9 @@ def run() -> int:
                     for score, coins in SCORE_COINS:
                         total += 1
                         rows = hud.right_panel_rows(name, wave_num, total_waves, next_in, score, coins)
-                        problems = check_rows(rows, panel_rect)
+                        # высота панели по числу строк (шаг 30.3 W0.1: двустрочное название — 128 px, иначе 104)
+                        rect = pygame.Rect(panel_rect.x, panel_rect.y, panel_rect.w, 128 if len(rows) == 5 else 104)
+                        problems = check_rows(rows, rect)
                         if problems:
                             failures.append((scale, name, wave_num, total_waves, next_in, score, coins, problems))
     print(f"[ui2] сочетаний: {total}, масштабов: {len(SCALES)}, ошибок: {len(failures)}")

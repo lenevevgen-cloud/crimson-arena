@@ -1262,6 +1262,8 @@ class Monster:
             bh = 4
             bx = sx - bw // 2
             by = sy - int(self.radius) - 10
+            if by < 4:  # у верхнего края полоска уходила за экран (п.20): ставим под монстра
+                by = sy + int(self.radius) + 8
             pygame.draw.rect(surf, (20, 20, 25), (bx - 1, by - 1, bw + 2, bh + 2))
             ratio = max(0.0, self.hp / self.max_hp)
             pygame.draw.rect(surf, self.elite_color if self.elite else (225, 65, 65),

@@ -357,7 +357,7 @@ def _shop_card(size: Tuple[int, int], state: str, hovered: bool) -> Optional[pyg
 
 PANEL_INNER_W = 236  # внутренняя ширина правой панели HUD (260 минус отступы)
 PANEL_ROW_H = 24     # шаг строк правой панели (y = 22, 46, 70, 94)
-RIGHT_ROW_Y = (22, 46, 70, 94)  # y строк правой панели: уровень, волна, счёт, монеты
+RIGHT_ROW_Y = (22, 46, 70, 94, 118)  # y строк правой панели: название (1–2 строки), волна, счёт, монеты (шаг 30.3 W0.1, п.17/21)
 # баннеры «СИНЕРГИЯ» / «НОВЫЙ ВИД»: текст не шире BANNER_MAX_W (между боковыми панелями HUD по центру 702 px)
 BANNER_MAX_W = 660
 BANNER_PAD = 12  # по вертикали: 6 сверху, 2 между строками, 4 снизу (раньше 16: баннер доходил до 153 и наезжал на 150)
@@ -521,12 +521,23 @@ class HUD:
     ) -> List[Tuple[int, pygame.Surface]]:
         """Строки правой панели HUD: (y относительно панели, поверхность). Тот же код рисует игра и тесты."""
         status_text, status_col = wave_status(wave_num, total_waves, next_wave_in)
-        return [
-            (RIGHT_ROW_Y[0], self._fit_line(level_name, HT.HEAD)),
-            (RIGHT_ROW_Y[1], self._fit_line(status_text, status_col)),
-            (RIGHT_ROW_Y[2], self._fit_line(f"Счёт: {score}", HT.TEXT)),
-            (RIGHT_ROW_Y[3], self._fit_line(f"Монеты: {coins}", HT.GOLD)),
+        # название уровня: в одну строку, если влезает; иначе перенос после «Уровень N:» (вторая строка — до ширины панели)
+        name_rows: List[pygame.Surface] = []
+        if HT.measure(level_name, "sm") <= PANEL_INNER_W or ": " not in level_name:
+            name_rows.append(self._fit_line(level_name, HT.HEAD))
+        else:
+            head, _, rest = level_name.partition(": ")
+            name_rows.append(HT.render(head + ":", "sm", HT.HEAD))
+            name_rows.append(HT.fit(rest, "sm", HT.HEAD, PANEL_INNER_W))
+        # строки идут подряд: при однострочном названии остальные поднимаются (5 строк — панель 128, иначе 104)
+        rows = [(RIGHT_ROW_Y[i], surf) for i, surf in enumerate(name_rows)]
+        k = len(name_rows)
+        rows += [
+            (RIGHT_ROW_Y[k], self._fit_line(status_text, status_col)),
+            (RIGHT_ROW_Y[k + 1], self._fit_line(f"Счёт: {score}", HT.TEXT)),
+            (RIGHT_ROW_Y[k + 2], self._fit_line(f"Монеты: {coins}", HT.GOLD)),
         ]
+        return rows
 
     def draw_hud(
         self,
@@ -588,28 +599,36 @@ class HUD:
             self._draw_combo(surf, combo_mult, combo_decay, combo_flash, text_y=combo_y)
 
         # --- Правый верхний угол: уровень, волна, счёт, монеты ---
-        rpanel = pygame.Surface((260, 104), pygame.SRCALPHA)
+        right_rows = self.right_panel_rows(level_name, wave_num, total_waves, next_wave_in, player.score, player.coins)
+        rh = 128 if len(right_rows) == 5 else 104  # высота по числу строк: двустрочное название — 5 строк
+        rpanel = pygame.Surface((260, rh), pygame.SRCALPHA)
         rpanel.fill((14, 16, 22, 185))
         rx = self.w - 274
         surf.blit(rpanel, (rx, 14))
-        pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, 104), 2, border_radius=6)
-        for row_y, row in self.right_panel_rows(level_name, wave_num, total_waves, next_wave_in, player.score, player.coins):
+        pygame.draw.rect(surf, (60, 68, 86), (rx, 14, 260, rh), 2, border_radius=6)
+        for row_y, row in right_rows:
             surf.blit(row, (rx + 12, row_y))
 
-        # --- Полоса Босса ---
+        # --- Полоса Босса (шаг 30.3 W0.1, п.24–26): имя с фазой целиком, ширина по содержимому,
+        # не шире свободной зоны между левой и правой панелями; HP — на полосе, не в заголовке ---
         if boss is not None and not boss.dead:
-            bw = 480
+            phase_txt = "ФАЗА II: ЯРОСТЬ" if boss.phase == 2 else "ФАЗА I"
+            title_src = f"{boss.display_name} ({phase_txt})"
+            free_w = (self.w - 274) - 304 - 16  # между панелями: правая начинается с w-274, левая кончается на 304
+            bw = min(max(480, HT.measure(title_src, "xs") + 16), free_w)
             bx = (self.w - bw) // 2
             by = 18
-            pygame.draw.rect(surf, (20, 16, 22), (bx - 4, by - 4, bw + 8, 38), border_radius=6)
-            pygame.draw.rect(surf, (190, 45, 70), (bx - 4, by - 4, bw + 8, 38), 2, border_radius=6)
+            box_h = 46
+            pygame.draw.rect(surf, (20, 16, 22), (bx - 4, by - 4, bw + 8, box_h), border_radius=6)
+            pygame.draw.rect(surf, (190, 45, 70), (bx - 4, by - 4, bw + 8, box_h), 2, border_radius=6)
+            surf.blit(HT.fit(title_src, "xs", HT.HEAD, bw - 8), (bx + 4, by - 1))
             bratio = max(0.0, boss.hp / max(1.0, boss.max_hp))
             bar_col = (210, 35, 65) if boss.phase == 1 else (255, 85, 35)
-            pygame.draw.rect(surf, (45, 20, 28), (bx, by + 16, bw, 14), border_radius=3)
-            pygame.draw.rect(surf, bar_col, (bx, by + 16, int(bw * bratio), 14), border_radius=3)
-            phase_txt = "ФАЗА II: ЯРОСТЬ" if boss.phase == 2 else "ФАЗА I"
-            btitle = HT.fit(f"{boss.display_name} ({phase_txt}) — {int(boss.hp)}/{int(boss.max_hp)}", "xs", HT.HEAD, bw - 8)
-            surf.blit(btitle, (bx + 4, by - 1))
+            bar_y, bar_h = by + 17, 20
+            pygame.draw.rect(surf, (45, 20, 28), (bx, bar_y, bw, bar_h), border_radius=3)
+            pygame.draw.rect(surf, bar_col, (bx, bar_y, int(bw * bratio), bar_h), border_radius=3)
+            hp_txt = HT.render(f"{int(boss.hp)} / {int(boss.max_hp)}", "xs", HT.HEAD)
+            surf.blit(hp_txt, (bx + (bw - hp_txt.get_width()) // 2, bar_y + (bar_h - hp_txt.get_height()) // 2))
 
         # --- Нижняя панель оружия: 4 слота инвентаря (шаг 27 E). Слот 1 — пистолет ---
         gap = 10
@@ -1238,7 +1257,7 @@ class HUD:
         Состав информации и логика не менялись.
         """
         overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
-        overlay.fill((*_rgb(HT.PALETTE["P00"]), 215))  # тон сцены P00 вместо прежнего (14, 10, 14)
+        overlay.fill((*_rgb(HT.PALETTE["P00"]), 255 if victory else 215))  # тон сцены P00; победа — непрозрачно: HUD не просвечивает (п.27)
         surf.blit(overlay, (0, 0))
         run = run or {}
 
@@ -1263,7 +1282,7 @@ class HUD:
             surf.blit(ht, (hx, hy))
 
         # --- левая панель: сводка ---
-        left = pygame.Rect(40, 140, 560, 500)
+        left = pygame.Rect(40, 140, 600, 500)  # шире (600): колонка «носил/стрелял» не налезает на названия (п.27)
         self._plate(surf, left)
         x0, x1 = left.x + 18, left.right - 18
         surf.blit(HT.render("ИТОГИ ЗАБЕГА", "md", HT.ACCENT_LT), (x0, left.y + 10))
@@ -1315,18 +1334,20 @@ class HUD:
         order = sorted(carry.keys(), key=lambda w: -float(carry[w]))[:6]
         if not order:
             surf.blit(HT.render("оружие не использовалось", "xs", HT.TEXT), (x0, left.y + 316))
+        # колонки: названия слева; «носил» — после самого длинного названия; «стрелял» — прижат к правому краю (п.27)
+        names = {wid: (WEAPONS[wid].name if WEAPONS.get(wid) is not None else wid) for wid in order}
+        name_col = max((HT.measure(n, "xs") for n in names.values()), default=0) + 16
         for i, wid in enumerate(order):
-            spec = WEAPONS.get(wid)
-            name = spec.name if spec is not None else wid
             y = left.y + 316 + i * 22
-            surf.blit(HT.render(name, "xs", HT.HEAD), (x0, y))
-            rt = HT.render(
-                f"носил {_fmt_mmss(float(carry[wid]))}   стрелял {_fmt_mmss(float(fire.get(wid, 0.0)))}",
-                "xs", HT.TEXT)
-            surf.blit(rt, (x1 - rt.get_width(), y))
+            surf.blit(HT.render(names[wid], "xs", HT.HEAD), (x0, y))
+            carry_t = HT.render(f"носил {_fmt_mmss(float(carry[wid]))}", "xs", HT.TEXT)
+            fire_t = HT.render(f"стрелял {_fmt_mmss(float(fire.get(wid, 0.0)))}", "xs", HT.TEXT)
+            surf.blit(carry_t, (x0 + name_col, y))
+            surf.blit(fire_t, (x1 - fire_t.get_width(), y))
 
-        ver = HT.render(f"версия {VERSION}", "xs", HT.TEXT)
-        surf.blit(ver, (x1 - ver.get_width(), left.bottom - 22))
+        if not victory:  # версия на окне победы убрана (п.27); на главном экране она есть (шаг 26а)
+            ver = HT.render(f"версия {VERSION}", "xs", HT.TEXT)
+            surf.blit(ver, (x1 - ver.get_width(), left.bottom - 22))
 
         # --- правая колонка: топ-5 и убийства (ширина 400: строки «герой ур.N • лв.N» и подпись щитоносцев не режутся) ---
         rx, rw = self.w - 40 - 400, 400
