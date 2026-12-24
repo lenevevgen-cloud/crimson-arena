@@ -73,12 +73,15 @@ def check_sizes_and_tiles(assets):
             assert t[f"floor_{i}"].get_size() == (64, 64), (th, i)
         assert t["crate"].get_size() == (48, 48), (th, t["crate"].get_size())
         assert t["pillar"].get_size() == (64, 64), (th, t["pillar"].get_size())
-        # пиксели пола — выборка тайлов пакета: variant k -> a/b/c по k % 3
-        for k, v in enumerate(A.AI1_VARIANTS):
+        # пиксели пола — выборка тайлов пакета: цикл k -> a/b/c по k % 3; для темы с фиксированным вариантом — он во всех floor_k
+        for k in range(A.FLOOR_VARIANTS):
+            v = A.AI1_FIXED_VARIANT.get(th, A.AI1_VARIANTS[k % len(A.AI1_VARIANTS)])
             src = pygame.image.load(os.path.join(REPO, "scene_ai1", "tiles", f"{A.AI1_TILE_FILES[th]}-{v}.png"))
             fl = t[f"floor_{k}"]
             for (x, y) in ((0, 0), (17, 9), (63, 63), (31, 40)):
                 assert tuple(fl.get_at((x, y)))[:3] == tuple(src.get_at((4 * x, 4 * y)))[:3], (th, v, x, y)
+        if th in A.AI1_FIXED_VARIANT:
+            assert A.AI1_FIXED_VARIANT[th] == "b" and th == "wasteland", th
     print("ok: размеры полов 64×64, ящик 48×48, колонна 64×64; пиксели — выборка тайлов ИИ1")
 
 

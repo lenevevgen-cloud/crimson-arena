@@ -1189,6 +1189,9 @@ AI1_TILE_FILES: Dict[str, str] = {
     "throne": "10-throne",
 }
 AI1_VARIANTS: Tuple[str, ...] = ("a", "b", "c")
+# Тема с фиксированным вариантом пола (решение автора): все floor_0..floor_7 — один и тот же вариант.
+# Остальные темы — циклически a/b/c (floor_i = variants[i % 3]).
+AI1_FIXED_VARIANT: Dict[str, str] = {"wasteland": "b"}
 AI1_FLOOR_SIZE = 64
 
 
@@ -1219,7 +1222,11 @@ def _ai1_floor_variants(theme: str) -> List[pygame.Surface]:
 def _ai1_theme_set(theme: str) -> Dict[str, pygame.Surface]:
     """Набор темы: floor_0..floor_7 циклом по a/b/c (выбор варианта в main.py не меняется); препятствия — ИИ1 (obstacles_ai1)."""
     variants = _ai1_floor_variants(theme)
-    result: Dict[str, pygame.Surface] = {f"floor_{i}": variants[i % len(variants)] for i in range(FLOOR_VARIANTS)}
+    if theme in AI1_FIXED_VARIANT:
+        fixed = variants[AI1_VARIANTS.index(AI1_FIXED_VARIANT[theme])]
+        result: Dict[str, pygame.Surface] = {f"floor_{i}": fixed for i in range(FLOOR_VARIANTS)}
+    else:
+        result = {f"floor_{i}": variants[i % len(variants)] for i in range(FLOOR_VARIANTS)}
     result["crate"] = obstacles_ai1.crate_surface(theme)    # 48×48
     result["pillar"] = obstacles_ai1.pillar_surface(theme)  # 64×64
     return result
