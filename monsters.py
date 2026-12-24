@@ -1069,7 +1069,7 @@ class Monster:
                                 explosion_radius=0.0,
                                 knockback=100.0,
                                 sprite_key="enemy",
-                                color=(255, 80, 120),
+                                color=(216, 129, 143),  # #d8818f: снаряд = цвет кольца телеграфа (шаг 30.3)
                                 is_enemy=True,
                                 life=3.2,
                             )
@@ -1167,11 +1167,11 @@ class Monster:
         for kind, left in self.tg_left.items():
             progress = 1.0 - max(0.0, min(1.0, left / BOSS_TELEGRAPH_S))
             if kind == "nova":
-                color = (255, 80, 120)
+                color = (216, 129, 143)  # #d8818f, шаг 30.3: светлый вариант A (пол lab, контраст ≥2:1)
                 ring = int(r + 70 * (1.0 - progress) + 6)  # кольцо сжимается к боссу
                 pygame.draw.circle(surf, color, (sx, sy), max(r + 2, ring), 3)
             elif kind == "charge":
-                color = (255, 70, 60)
+                color = (221, 126, 121)  # #dd7e79, шаг 30.3: светлый вариант A
                 dx, dy = self.tg_dir
                 length = r + 24 + int(progress * 150)  # стрелка растёт к игроку
                 ex, ey = sx + dx * length, sy + dy * length
@@ -1182,7 +1182,7 @@ class Monster:
                 pygame.draw.circle(surf, color, (sx, sy), 90, 2)  # зона, где появятся миньоны
         # один маркер «!» над боссом; цвет — у атаки, которая сработает первой
         first = min(self.tg_left, key=self.tg_left.get)
-        color = {"nova": (255, 80, 120), "charge": (255, 70, 60)}.get(first, (190, 120, 255))
+        color = {"nova": (216, 129, 143), "charge": (221, 126, 121)}.get(first, (190, 120, 255))  # шаг 30.3: «!» = цвет телеграфа (вариант A)
         top = sy - r - 26
         pygame.draw.polygon(surf, color, [(sx, top - 12), (sx - 12, top + 8), (sx + 12, top + 8)])
         pygame.draw.rect(surf, (25, 20, 30), (sx - 2, top - 6, 4, 10))

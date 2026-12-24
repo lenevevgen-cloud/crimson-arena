@@ -31,7 +31,11 @@ import assets as A  # noqa: E402
 THEMES = ["ash_outpost", "ash_depot", "ash_reactor", "ash_yard", "ash_lair",
           "lab", "dock", "wasteland", "crypt", "throne"]
 MARKER = (235, 186, 146)          # E2: mix(orangeLight,P06,0.35), juice.DEATH_MARKER_FILL
-TELEGRAPH = {"nova": (255, 80, 120), "charge": (255, 70, 60), "summon": (190, 120, 255)}
+# Шаг 30.3, решение автора (вариант A): телеграф nova/charge и снаряд nova — светлые тона (monsters.py)
+TELEGRAPH = {"nova": (216, 129, 143), "charge": (221, 126, 121), "summon": (190, 120, 255)}
+TELEGRAPH_BEFORE = {"nova": (255, 80, 120), "charge": (255, 70, 60), "summon": (190, 120, 255)}  # до шага 30.3
+# Маркер «!» над боссом (monsters.py, _draw_telegraph, dict первой атаки): НЕ менялся по решению автора
+TELEGRAPH_BANG = {"nova": (216, 129, 143), "charge": (221, 126, 121)}  # шаг 30.3: «!» = цвет телеграфа
 ORANGE_CYAN = {"P08", "M01", "M02", "M03", "P09", "M04", "M05"}
 LIGHT_FLOOR_RULE = {"lab", "wasteland"}   # правило автора 3e: эти полы «светлые» — прежняя классификация
 

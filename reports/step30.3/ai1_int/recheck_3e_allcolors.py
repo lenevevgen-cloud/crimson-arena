@@ -26,7 +26,7 @@ pygame.display.set_mode((1280, 720))
 import contrast_3e as C  # noqa: E402
 import juice  # noqa: E402
 import assets as A  # noqa: E402
-from recheck_3e import MARKER, TELEGRAPH, THEMES  # noqa: E402
+from recheck_3e import MARKER, TELEGRAPH, TELEGRAPH_BANG, THEMES  # noqa: E402
 
 REPO_CWD = REPO
 os.chdir(REPO_CWD)
@@ -95,6 +95,17 @@ def main():
         # телеграфы
         tg = {k: (min_over(refs, v, 255), min_over(colors, v, 255)) for k, v in TELEGRAPH.items()}
         tele_rows.append((th, tg))
+        # порог автора ≥2:1 для телеграфов (все цвета пола) и для маркера «!» (не менялся)
+        for k, v in TELEGRAPH.items():
+            for c in colors:
+                t = C.contrast(C.effective(v, c, 255), c)
+                if t < 2.0:
+                    violations.append(f"телеграф {k} < 2:1 | {th} | {'#%02x%02x%02x' % c} | {t:.3f}")
+        for k, v in TELEGRAPH_BANG.items():
+            for c in colors:
+                b = C.contrast(C.effective(v, c, 255), c)
+                if b < 2.0:
+                    violations.append(f"«!» {k} < 2:1 | {th} | {'#%02x%02x%02x' % c} | {b:.3f}")
     out("")
 
     out("## 2. Нарушения (ниже порога или ярче маркера) — по всем цветам пола")
@@ -106,13 +117,14 @@ def main():
         out("нет")
     out("")
 
-    out("## 3. Телеграфы: минимумы контраста (α255), без порога")
+    out("## 3. Телеграфы: минимумы контраста (α255); порог автора ≥2:1 (шаг 30.3)")
     out("тема | nova штатно | nova все цвета | charge штатно | charge все цвета | summon штатно | summon все цвета")
     for th, tg in tele_rows:
         out(f"{th} | {tg['nova'][0]:.3f} | {tg['nova'][1]:.3f} | {tg['charge'][0]:.3f} | {tg['charge'][1]:.3f} | "
             f"{tg['summon'][0]:.3f} | {tg['summon'][1]:.3f}")
     out("")
-    out("Цвета телеграфов: nova (255, 80, 120), charge (255, 70, 60), summon (190, 120, 255). Порог не задан — выбирает автор.")
+    out("Цвета телеграфов (шаг 30.3, вариант A): nova (216, 129, 143), charge (221, 126, 121), summon (190, 120, 255).")
+    out("Маркер «!» над боссом (шаг 30.3, как телеграф): nova (216, 129, 143), charge (221, 126, 121). Порог автора для телеграфов ≥2:1 без исключений.")
 
     with open(os.path.join(HERE, "recheck_3e_allcolors.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

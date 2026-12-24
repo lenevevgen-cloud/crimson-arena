@@ -1,0 +1,9 @@
+# Эскизы телеграфов на полах lab (×1; ×4 — sketch_x4.png)
+пол lab: ['#455172', '#465273', '#4d5b7f', '#536188']
+
+текущий: nova #ff5078 min 1.943 | charge #ff463c min 1.804
+A светлый (nova mix(P07,P11,0.62), charge mix(P07,M13,0.72)): nova #d8818f min 2.172 | charge #dd7e79 min 2.136
+B тёмный nova mix(P00,P11,0.15), charge — светлый как A: nova #2f1620 min 2.127 | charge #dd7e79 min 2.136
+C светлый, ближе к оригиналу (nova mix(P07,P11,0.65), charge mix(P06,M13,0.71)): nova #d77b89 min 2.063 | charge #d87b78 min 2.046
+
+столбцы: nova (кольцо), charge (стрелка), «!» (маркер над боссом, цвет первой атаки); строки — варианты.
