@@ -59,9 +59,13 @@ def test_contour_colors_core_palette_only() -> None:
 
 
 def test_contour_tone_follows_floor_brightness() -> None:
-    light_floor = {"lab", "wasteland"}  # светлые полы → тёмный тон; остальные тёмные → светлый тон
+    # шаг 30.3, пакет ИИ1: полы всех тем тёмные-средние (lab L50 91, wasteland L50 72) → светлый тон P07
+    # (решение автора, вариант B). Темы без записи (ash_*) — fallback «default», тоже P07.
+    light_floor: set = set()
     for theme in set(LEVEL_THEMES.values()):
-        color, _ = juice.DEATH_CONTOUR_STYLE[theme]
+        color, _ = juice.DEATH_CONTOUR_STYLE.get(theme, juice.DEATH_CONTOUR_STYLE["default"])
+        if theme.startswith("ash_"):
+            assert theme not in juice.DEATH_CONTOUR_STYLE, f"{theme}: появилась своя запись — проверить 3e"
         if theme in light_floor:
             assert color == (20, 16, 24), f"{theme}: тёмный тон P00 на светлом полу"
         else:

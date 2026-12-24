@@ -14,7 +14,9 @@ a = Analysis(
     pathex=[],
     binaries=[],
     # Иллюстрация фона главного меню (menu_art/): читается из _MEIPASS в сборке (assets._menu_art_path)
-    datas=[(PYGAME_FONT, 'pygame'), (os.path.join(SPECPATH, 'menu_art', 'menu_bg_illustration.png'), 'menu_art')],
+    datas=[(PYGAME_FONT, 'pygame'), (os.path.join(SPECPATH, 'menu_art', 'menu_bg_illustration.png'), 'menu_art'),
+           # Полы тем (шаг 30.3, пакет ИИ1): читаются из _MEIPASS (assets._ai1_tiles_dir)
+           (os.path.join(SPECPATH, 'scene_ai1', 'tiles'), os.path.join('scene_ai1', 'tiles'))],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
