@@ -1,0 +1,17 @@
+# сверка манифест.colors (109) с .colors.txt (файлы)
+только в файлах (нет в манифесте):
+  #22273a ['05-ash_lair-a.colors.txt', '05-ash_lair-b.colors.txt', '05-ash_lair-c.colors.txt']
+  #293048 ['01-ash_outpost-a.colors.txt', '01-ash_outpost-b.colors.txt', '01-ash_outpost-c.colors.txt']
+  #342730 ['07-dock-a.colors.txt', '07-dock-b.colors.txt', '07-dock-c.colors.txt']
+  #3a476c ['03-ash_reactor-a.colors.txt', '03-ash_reactor-b.colors.txt', '03-ash_reactor-c.colors.txt']
+  #4a2f32 ['10-throne-a.colors.txt', '10-throne-b.colors.txt', '10-throne-c.colors.txt']
+  #4d5b7f ['06-lab-a.colors.txt', '06-lab-b.colors.txt', '06-lab-c.colors.txt']
+  #58443b ['08-wasteland-a.colors.txt', '08-wasteland-b.colors.txt', '08-wasteland-c.colors.txt']
+только в манифесте (нет в файлах):
+  #4a5b8c {'a': 'steel', 'b': 'steel', 't': 0}
+  #d4a437 {'a': 'gold', 'b': 'gold', 't': 0}
+  #2f364d {'a': 'darkest', 'b': 'steelLight', 't': 0.24}
+  #313951 {'a': 'darkest', 'b': 'steelLight', 't': 0.27}
+  #272c40 {'a': 'darkest', 'b': 'steelLight', 't': 0.14}
+  #526086 {'a': 'darkest', 'b': 'steelLight', 't': 0.68}
+  #292e43 {'a': 'darkest', 'b': 'steelLight', 't': 0.16}
