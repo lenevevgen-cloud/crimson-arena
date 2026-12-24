@@ -255,7 +255,7 @@ def test_new_card_draw_and_icons() -> None:
 
 
 def test_progress_v12_migration_and_fields() -> None:
-    assert PROGRESS_VERSION == 13  # шаг 29б: поле display_mode
+    assert PROGRESS_VERSION == 14  # W1.1: полный экран по умолчанию (версия 14)
     p = os.path.join(WORK, "v11.json")
     with open(p, "w", encoding="utf-8") as f:
         json.dump({"version": 11, "best_score": 77, "codex_monsters": ["tank"], "presented": ["burrower"]}, f)
@@ -268,7 +268,7 @@ def test_progress_v12_migration_and_fields() -> None:
     sm.save()
     with open(p, encoding="utf-8") as f:
         data = json.load(f)
-    assert data["version"] == 13 and data["codex_seen"] == ["wasp"]
+    assert data["version"] == PROGRESS_VERSION and data["codex_seen"] == ["wasp"]
     assert data["kill_counts"] == {"wasp": 1} and data["death_by"] == {"wasp": 1}
     assert data["codex_monsters"] == ["tank"] and data["presented"] == ["burrower"], "старые поля не меняются"
     # мусор в файле отбрасывается, а не падает

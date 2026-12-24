@@ -22,7 +22,7 @@ def _tmp_path() -> str:
 
 
 def test_version_is_10() -> None:
-    assert PROGRESS_VERSION == 13  # шаг 29б
+    assert PROGRESS_VERSION == 14  # W1.1 (версия 14)
 
 
 def test_migration_v9_to_v10_marks_empty() -> None:

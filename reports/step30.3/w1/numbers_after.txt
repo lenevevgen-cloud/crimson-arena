@@ -1,0 +1,14 @@
+код: /home/user/crimson-arena
+режим: after
+menu: fbc63527ca9f661d
+  1920x1080 tw=1920 th=1080 ox=0 oy=0
+  2560x1440 tw=2560 th=1440 ox=0 oy=0
+settings: 235a4c194f990f03
+  1920x1080 tw=1920 th=1080 ox=0 oy=0
+  2560x1440 tw=2560 th=1440 ox=0 oy=0
+battle: 75c6f13499ceee13
+  1920x1080 tw=1920 th=1080 ox=0 oy=0
+  2560x1440 tw=2560 th=1440 ox=0 oy=0
+pause: 722d01c3f7e4a2ef
+  1920x1080 tw=1920 th=1080 ox=0 oy=0
+  2560x1440 tw=2560 th=1440 ox=0 oy=0

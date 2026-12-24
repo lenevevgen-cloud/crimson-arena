@@ -413,7 +413,9 @@ class Game:
         pygame.display.set_caption(WINDOW_TITLE)
         self.save = SaveManager()  # один экземпляр на игру; до окна — режим экрана берётся из progress.json (шаг 29б)
         self.display_mode = screen_modes.MODE_WINDOW
-        self._apply_display_mode(self.save.display_mode)  # окно сразу в сохранённом режиме
+        self._display = None      # поверхность окна/монитора (W1.1)
+        self._layout = None       # раскладка вывода: (tw, th, ox, oy) или None в окне 1:1
+        self._apply_display_mode(self.save.display_mode)  # в сохранённом режиме (по умолчанию — полный экран)
         self.clock = pygame.time.Clock()
         # Окно загрузки — только при холодном старте (ассеты ещё не собраны в процессе); повторные Game() — без окна.
         self._handoff: Optional[pygame.Surface] = None  # последний кадр окна: один полупрозрачный кадр перехода в меню
@@ -1322,7 +1324,7 @@ class Game:
         rank = self.player.shop_rank("orbital_strike")
         damage = orbital_damage(rank)
         radius = orbital_radius(rank)
-        mx, my = pygame.mouse.get_pos()
+        mx, my = screen_modes.mouse_pos()
         wx, wy = mx + self.cam_x, my + self.cam_y
         for m in list(self.monsters):
             if m.dead:
@@ -1890,21 +1892,27 @@ class Game:
 
     # ------------------------------------------------------------------
     def _apply_display_mode(self, mode: int) -> bool:
-        """Применяет режим экрана (шаг 29б, модуль display.py). Перебирает варианты флагов; если ни один не
-        применился — остаётся прежний режим. Мир и интерфейс рисуются в логическом 1280×720: SCALED
-        масштабирует этот кадр с сохранением пропорций, шрифты и спрайты не привязаны к дисплею."""
-        for flags in screen_modes.flag_candidates(mode):
-            try:
-                self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
-            except pygame.error:
-                continue
-            self.display_mode = mode
-            return True
-        try:  # ни один вариант не применился: возвращаем прежний режим
-            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), screen_modes.flag_candidates(self.display_mode)[0])
+        """Применяет режим экрана (W1.1). Окно 1:1 — поверхность 1280×720. Без рамки и полный экран — на весь
+        монитор; кадр рисуется в логическом 1280×720 (self.screen) и выводится целым k (_present).
+        Если режим не применился — окно 1:1 (не падаем)."""
+        flags = screen_modes.flag_candidates(mode)[0]
+        size = (SCREEN_W, SCREEN_H) if mode == screen_modes.MODE_WINDOW else screen_modes.desktop_size()
+        try:
+            surf = pygame.display.set_mode(size, flags)
+            ok = True
         except pygame.error:
-            pass
-        return False
+            surf = pygame.display.set_mode((SCREEN_W, SCREEN_H), 0)
+            mode, ok = screen_modes.MODE_WINDOW, False
+        self._display = surf
+        if mode == screen_modes.MODE_WINDOW:
+            self.screen = surf
+            self._layout = None
+        else:
+            self.screen = pygame.Surface((SCREEN_W, SCREEN_H)).convert()
+            self._layout = screen_modes.fit_layout(*size)
+        screen_modes.set_layout(self._layout)
+        self.display_mode = mode
+        return ok
 
     def set_display_mode(self, mode: int) -> None:
         """Выбор режима экрана (Настройки или Alt+Enter): применяется сразу и запоминается в progress.json."""
@@ -2124,7 +2132,7 @@ class Game:
             self.menu_fire.roll_weapon(self._open_weapon_ids())  # каждый показ меню — случайный открытый ствол
         self._menu_was_open = menu_open
         if self.state == STATE_MENU:
-            self.menu_fire.update(dt, pygame.mouse.get_pos())
+            self.menu_fire.update(dt, screen_modes.mouse_pos())
         if self._menu_pending is not None:
             t, key = self._menu_pending
             t -= dt
@@ -2155,6 +2163,11 @@ class Game:
             shade = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
             shade.fill((0, 0, 0, max(0, min(255, int(255 * self._fade_t / self._fade_total)))))
             self.screen.blit(shade, (0, 0))
+        if self._layout is not None:  # полный экран / без рамки: кадр 1280×720 — с сохранением пропорций, линейно
+            tw, th, ox, oy = self._layout
+            self._display.fill((0, 0, 0))
+            frame = self.screen if (tw, th) == (SCREEN_W, SCREEN_H) else pygame.transform.smoothscale(self.screen, (tw, th))
+            self._display.blit(frame, (ox, oy))
         pygame.display.flip()
 
     def _start_level(self, level_idx: int, diff_idx: int) -> None:
@@ -2236,12 +2249,15 @@ class Game:
         sys.exit(0)
 
     def handle_events(self) -> None:
-        mouse_pos = pygame.mouse.get_pos()
-        for ev in pygame.event.get():
+        mouse_pos = screen_modes.mouse_pos()
+        for ev in (screen_modes.map_event(e) for e in pygame.event.get()):
             if ev.type == pygame.QUIT:
                 self._on_quit()
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_RETURN and ev.mod & pygame.KMOD_ALT:
                 self.toggle_fullscreen()  # Alt+Enter: в любом состоянии, дальше не передаём
+                continue
+            if ev.type == pygame.KEYDOWN and ev.key == pygame.K_F11:
+                self.toggle_fullscreen()  # F11 (W1.1): то же переключение, в любом состоянии
                 continue
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_1 and ev.mod & pygame.KMOD_ALT:
                 self._cheat_alt1()  # Alt+1: чит, в любом состоянии
@@ -2549,7 +2565,7 @@ class Game:
         self.ice_slow_timer = max(0.0, self.ice_slow_timer - dt)
         self._update_puddles(dt)
         keys = pygame.key.get_pressed()
-        mx, my = pygame.mouse.get_pos()
+        mx, my = screen_modes.mouse_pos()
         mouse_world = (mx + self.cam_x, my + self.cam_y)
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
@@ -2946,7 +2962,7 @@ class Game:
 
     # ------------------------------------------------------------------
     def draw(self) -> None:
-        mouse_pos = pygame.mouse.get_pos()
+        mouse_pos = screen_modes.mouse_pos()
         if self.state == STATE_CAMP:
             CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
                          mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos),

@@ -38,7 +38,7 @@ from typing import Dict, Optional, Tuple
 
 from appdir import data_path
 from version import VERSION
-from display import MODE_WINDOW, valid_mode
+from display import MODE_FULLSCREEN, valid_mode
 
 PROGRESS_FILE = data_path("progress.json")
 
@@ -115,7 +115,7 @@ def sanitize_name(raw: str) -> str:
 
 
 DEATH_MARKS_MAX = 30       # контуры смертей прошлых забегов (шаг 29 F): хранится не больше стольких, старые уходят первыми
-PROGRESS_VERSION = 13         # текущая версия формата progress.json (13 — режим экрана, шаг 29б; ниже — см. историю) (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F; 11 — презентации новых видов, шаг 30 V; 12 — встречи, счётчики убийств и смертей от видов, шаг 30 K)
+PROGRESS_VERSION = 14         # текущая версия формата progress.json (14 — полный экран по умолчанию, W1.1; 13 — режим экрана, шаг 29б; ниже — см. историю) (шаг 23 A; 2 — накопители Кодекса, C; 3 — бестиарий, D; 4 — эволюции, шаг 26 D; 5 — телеметрия последнего забега, шаг 27 A; 6 — счётчики подсказок, шаг 27 E; 7 — флаг альтернативной темы, шаг 27 F; 8 — последний выбранный уровень, шаг 29 C; 9 — тряска экрана, шаг 29 A; 10 — контуры смертей прошлых забегов, шаг 29 F; 11 — презентации новых видов, шаг 30 V; 12 — встречи, счётчики убийств и смертей от видов, шаг 30 K)
 _log = logging.getLogger("crimson_arena.save")
 
 
@@ -157,7 +157,7 @@ def _default_data() -> Dict[str, object]:
             "sound_volume": DEFAULT_SOUND_VOLUME,
             "all_weapons_open": False,
             "screen_shake": True,
-            "display_mode": 0,  # режим экрана: 0 окно, 1 без рамки, 2 полный экран (шаг 29б)
+            "display_mode": 2,  # режим экрана: 0 окно, 1 без рамки, 2 полный экран (шаг 29б; по умолчанию — полный экран, W1.1)
         },
     }
 
@@ -186,6 +186,11 @@ def _migrate(raw: Dict[str, object]) -> Dict[str, object]:
         # существующие значения не трогаем
         for key, default in _default_data().items():
             data.setdefault(key, default)
+    if version < 14:
+        # W1.1: полный экран по умолчанию. Файлы до версии 14 переводятся однократно (до этого по умолчанию было окно)
+        settings = dict(data["settings"]) if isinstance(data.get("settings"), dict) else {}
+        settings["display_mode"] = 2  # MODE_FULLSCREEN
+        data["settings"] = settings
     data["version"] = version
     return data
 
@@ -235,7 +240,7 @@ class SaveManager:
         self.death_by: Dict[str, int] = {}     # смерти игрока от вида (шаг 30 K); пишутся при save()
         self.music_volume = DEFAULT_MUSIC_VOLUME  # громкость музыки (0..1), блок settings
         self.sound_volume = DEFAULT_SOUND_VOLUME  # громкость звуков (0..1), блок settings
-        self.display_mode = MODE_WINDOW       # режим экрана: окно / без рамки / полный экран (шаг 29б)
+        self.display_mode = MODE_FULLSCREEN   # режим экрана: окно / без рамки / полный экран (шаг 29б; по умолчанию — полный, W1.1)
         self._last_payload: Optional[str] = None  # последний записанный (или загруженный) JSON, шаг 30 часть 3
         self.load()  # _last_payload = None: при выходе первый раз пишем файл (в т. ч. миграция старого формата)
 
@@ -297,7 +302,7 @@ class SaveManager:
         self.screen_shake = settings_raw.get("screen_shake") is not False
         # режим экрана (шаг 29б); мусор и поле из старых файлов — окно (миграция v12→v13)
         mode_raw = settings_raw.get("display_mode")
-        self.display_mode = mode_raw if valid_mode(mode_raw) else MODE_WINDOW
+        self.display_mode = mode_raw if valid_mode(mode_raw) else MODE_FULLSCREEN
         last_run_raw = data.get("last_run")
         self.last_run = dict(last_run_raw) if isinstance(last_run_raw, dict) else {}
         marks_raw = data.get("death_marks")  # шаг 29 F; в старых файлах поля нет — пусто (миграция v9→v10)
@@ -536,7 +541,7 @@ class SaveManager:
 
     def set_display_mode(self, mode: int) -> bool:
         """Режим экрана (шаг 29б): запоминается в progress.json и применяется при старте. Мусор — окно."""
-        self.display_mode = mode if valid_mode(mode) else MODE_WINDOW
+        self.display_mode = mode if valid_mode(mode) else MODE_FULLSCREEN
         return self.save()
 
     def set_all_weapons_open(self, flag: bool) -> bool:

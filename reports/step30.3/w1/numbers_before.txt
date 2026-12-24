@@ -1,0 +1,6 @@
+код: /tmp/w1_head
+режим: before
+menu: fbc63527ca9f661d
+settings: f81968da38d47853
+battle: 75c6f13499ceee13
+pause: 722d01c3f7e4a2ef

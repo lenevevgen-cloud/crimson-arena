@@ -14,6 +14,7 @@ import pygame
 from typography import HINT_ROLE, make_font
 import hud_text as HT
 from display import MODE_NAMES
+from display import mouse_pos as _mouse_pos  # W1.1: координаты курсора — в логическом кадре 1280×720
 
 import assets
 import rankfx
@@ -888,7 +889,7 @@ class HUD:
         t2 = self.font_sm.render("Нажмите Esc или P чтобы продолжить • R — рестарт", True, (190, 200, 220))
         surf.blit(t1, (self.w // 2 - t1.get_width() // 2, self.h // 2 - 50))
         surf.blit(t2, (self.w // 2 - t2.get_width() // 2, self.h // 2 + 16))
-        mouse = pygame.mouse.get_pos()
+        mouse = _mouse_pos()
         self.pause_settings_rect.center = (self.w // 2, self.h // 2 + 84)
         self.pause_menu_rect.center = (self.w // 2, self.h // 2 + 144)
         self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78))
@@ -1013,7 +1014,7 @@ class HUD:
         pygame.draw.rect(surf, d_bg, disp_rect, border_radius=8)
         pygame.draw.rect(surf, gold if d_active else (70, 78, 98), disp_rect, 2, border_radius=8)
         d_txt = MODE_NAMES.get(display_mode, MODE_NAMES[0]).upper()
-        d_label = self.font_sm.render("Режим экрана (Alt+Enter):", True, (235, 240, 250))
+        d_label = self.font_sm.render("Режим экрана (Alt+Enter, F11):", True, (235, 240, 250))
         d_state = self.font_sm.render(d_txt, True, (120, 200, 255))
         surf.blit(d_label, (disp_rect.x + 14, disp_rect.centery - d_label.get_height() // 2))
         surf.blit(d_state, (disp_rect.right - d_state.get_width() - 14, disp_rect.centery - d_state.get_height() // 2))
@@ -1666,7 +1667,7 @@ class HUD:
         Клик по узлу покупает его следующий ранг (skilltree.try_buy) и выбирает узел.
         Возвращает uid кликнутого узла или None.
         """
-        mouse = pygame.mouse.get_pos()
+        mouse = _mouse_pos()
         surf.fill((16, 19, 27))
 
         title_w = FONT_TITLE.size("ДЕРЕВО УМЕНИЙ")[0]
@@ -1789,7 +1790,7 @@ class HUD:
         monster_sprites: "Dict | None" = None,
     ) -> None:
         """Экран «Кодекс»: вкладки сверху, панель содержимого, «Назад» внизу (Esc — в меню из любой вкладки)."""
-        mouse = pygame.mouse.get_pos()
+        mouse = _mouse_pos()
         surf.fill((16, 19, 27))
         title = self.font_lg.render("КОДЕКС", True, (255, 215, 90))
         surf.blit(title, (self.w // 2 - title.get_width() // 2, 24))
@@ -1984,7 +1985,7 @@ class HUD:
             )
 
     def _draw_codex_arsenal(self, surf, save, panel, scroll, icons=None) -> None:
-        mouse = pygame.mouse.get_pos()
+        mouse = _mouse_pos()
         wes = codex.weapon_entries(save)
         ces = codex.class_entries(save)
         on = save.all_weapons_open
@@ -2171,7 +2172,7 @@ class HUD:
 
     def draw_skill_tree_footer(self, surf: pygame.Surface, save: "SaveManager") -> None:
         """Нижняя полоса дерева: очки мастерства, подсказка и кнопка «Назад» (rect — skill_back_rect)."""
-        mouse = pygame.mouse.get_pos()
+        mouse = _mouse_pos()
         strip = pygame.Rect(0, self.h - 80, self.w, 80)
         surf.fill((16, 19, 27), strip)
         pygame.draw.line(surf, _rgb(HT.PALETTE["P04"]), (0, strip.y), (self.w, strip.y), 2)
@@ -2249,7 +2250,7 @@ class HUD:
         Возвращает (level_idx, diff_idx) или None. Кнопка «Назад» — level_back_rect.
         Шрифт — ui2 (FONT_*), плашки и кнопки — из пакета (HT.plate, HT.button); раскладка та же.
         """
-        mouse = pygame.mouse.get_pos()
+        mouse = _mouse_pos()
         surf.fill((16, 19, 27))
 
         title = "ВЫБОР УРОВНЯ"
