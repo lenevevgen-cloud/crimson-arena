@@ -257,23 +257,53 @@ def shadow_sprite(rx: int) -> pygame.Surface:
     return surf
 
 
-# Контуры смертей прошлых забегов (шаг 29 F): пунктирный круг — ориентир места, не хитбокс
-DEATH_CONTOUR_R = 30          # радиус контура, px (≈ ширина монстра на экране)
-DEATH_CONTOUR_COLOR = (205, 80, 90)   # приглушённый красный: не путать с врагами и вспышкой урона
-DEATH_CONTOUR_ALPHA = 120     # прозрачность контура (0..255): видно, но не перекрывает бой
+# Контуры смертей прошлых забегов (шаг 29 F; шаг 30.3, 3e): пунктирный круг — ориентир места, не хитбокс.
+# Тон — из ядра ui2 (P07 на тёмных полах, P00 на светлых), α — из замера reports/step30.3/3e/contrast_3e_past.py:
+# старт 120/255, шаг 0.05, потолок 0.75; стандарт 2:1 композитно. Оранжевый и cyan сюда не входят.
+DEATH_CONTOUR_R = 30          # радиус контура, px (≈ ширина монстра на экране), без изменений
+DEATH_CONTOUR_ARCS = 16       # дуг в пунктире (3e: было 8), геометрия дуги та же: 0.6 слота
+DEATH_CONTOUR_STYLE: Dict[str, Tuple[Tuple[int, int, int], int]] = {
+    # тема: (цвет ядра, α 0..255)
+    "default": ((242, 246, 255), 120),    # P07, тёмный пол
+    "crypt": ((242, 246, 255), 120),      # P07, тёмный пол
+    "dock": ((242, 246, 255), 120),       # P07, тёмный пол
+    "throne": ((242, 246, 255), 120),     # P07, тёмный пол
+    "lab": ((20, 16, 24), 146),           # P00, светлый пол (лаборатория)
+    "wasteland": ((20, 16, 24), 120),     # P00, светлый пол (песок)
+}
+# Маркер текущей смерти (3e, вариант E2): заливка mix(orangeLight,P06,0.35), обводка 1 px P01.
+DEATH_MARKER_FILL = (235, 186, 146)
+DEATH_MARKER_OUTLINE = (28, 31, 46)   # P01 #1c1f2e
+DEATH_MARKER_RX = 16          # наземная метка под ногами: эллипс, а не круг на игроке (3e, ответ автора)
+DEATH_MARKER_RY = 7
+DEATH_MARKER_DY = 12          # центр эллипса ниже центра спрайта игрока (ступни)
 
 
-@lru_cache(maxsize=1)
-def death_contour_sprite() -> pygame.Surface:
-    """Пунктирный круг 8 дуг с зазорами; один спрайт на игру (шаг 29 F)."""
+@lru_cache(maxsize=8)
+def death_contour_sprite(theme: str = "default") -> pygame.Surface:
+    """Пунктирный круг из DEATH_CONTOUR_ARCS дуг с зазорами; один спрайт на тему (шаг 29 F, 3e)."""
+    color, alpha = DEATH_CONTOUR_STYLE.get(theme, DEATH_CONTOUR_STYLE["default"])
     r = DEATH_CONTOUR_R
     size = 2 * r + 8
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
     rect = pygame.Rect(4, 4, 2 * r, 2 * r)
-    col = (*DEATH_CONTOUR_COLOR, DEATH_CONTOUR_ALPHA)
-    for i in range(8):
-        a0 = i * math.tau / 8.0
-        pygame.draw.arc(surf, col, rect, a0, a0 + math.tau / 8.0 * 0.6, 2)
+    col = (*color, alpha)
+    step = math.tau / DEATH_CONTOUR_ARCS
+    for i in range(DEATH_CONTOUR_ARCS):
+        a0 = i * step
+        pygame.draw.arc(surf, col, rect, a0, a0 + step * 0.6, 2)
+    return surf
+
+
+@lru_cache(maxsize=1)
+def death_marker_sprite() -> pygame.Surface:
+    """Маркер текущей смерти (E2) на полу: заливка эллипса и обводка 1 px P01; один спрайт на игру (шаг 30.3, 3e)."""
+    w = 2 * DEATH_MARKER_RX + 4
+    h = 2 * DEATH_MARKER_RY + 4
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    rect = pygame.Rect(2, 2, 2 * DEATH_MARKER_RX, 2 * DEATH_MARKER_RY)
+    pygame.draw.ellipse(surf, (*DEATH_MARKER_FILL, 255), rect)
+    pygame.draw.ellipse(surf, (*DEATH_MARKER_OUTLINE, 255), rect, 1)
     return surf
 
 

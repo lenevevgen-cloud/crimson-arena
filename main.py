@@ -176,7 +176,7 @@ from ru_plural import ammo_word, coins_word  # склонения подбора
 import hints
 from particles import SUPER_ORBITAL_COLOR, SUPER_SLOWMO_COLOR, ParticleSystem
 from juice import (  # hitstop (п.3), пол, декали, фон (п.4–5), виньетка (п.6), шаг 29 A
-    HITSTOP_COOLDOWN_S, HITSTOP_S, VIGNETTE_COLOR, Ambient, Vignette, bake_floor, blit_flash_band, death_contour_sprite, decal_sprite,
+    DEATH_MARKER_DY, HITSTOP_COOLDOWN_S, HITSTOP_S, VIGNETTE_COLOR, Ambient, Vignette, bake_floor, blit_flash_band, death_contour_sprite, death_marker_sprite, decal_sprite,
     vignette_flash_band, vignette_sprite,
 )
 import player as player_module
@@ -216,6 +216,7 @@ SCREEN_W = 1280
 SCREEN_H = 720
 FPS = 60
 CHEAT_COINS = 5000  # чит Alt+1: монеты в активном забеге
+DEATH_FREEZE_S = 0.6  # заморозка мира при смерти до итогов, с: маркер E2 виден на арене (шаг 30.3, 3e; на утверждении автора)
 HITSTOP_KILL_FRAMES = 3  # hit-stop при убийстве: мир замирает на 3 кадра (игрок и таймеры не замирают)
 
 # Комбо: каждые COMBO_STEP_KILLS убийств без перерыва дают +COMBO_STEP_BONUS к множителю очков,
@@ -476,6 +477,7 @@ class Game:
         self.player_bullets: List[Bullet] = []
         self.telemetry = RunTelemetry()          # телеметрия забега (шаг 27 A/B): только данные
         self.contours_on = False                 # контуры смертей прошлых забегов видны до первой смерти нового забега (шаг 29 F)
+        self._death_freeze_t: Optional[float] = None  # таймер заморозки перед итогами; None — мир идёт (шаг 30.3, 3e)
         self._replace_hold = 0.0                 # сколько секунд удержан F рядом с дропом (шаг 27 E)
         self._replace_pick: Optional[Pickup] = None  # дроп, который заменит слот по цифре (после удержания)
         self._replace_target: Optional[Pickup] = None  # ближайший дроп у игрока (полоска удержания рисуется у него)
@@ -575,6 +577,7 @@ class Game:
         self.shop = ShopState()
         self.telemetry = RunTelemetry()   # телеметрия нового забега (шаг 27 A/B)
         self.contours_on = True           # контуры прошлых смертей — до первой смерти этого забега (шаг 29 F)
+        self._death_freeze_t = None
         self._last_hit = ("", "")
         self._replace_hold = 0.0
         self._replace_pick = None
@@ -1223,10 +1226,25 @@ class Game:
         """Пунктирные контуры мест прошлых смертей; только рисование, на бой не влияет (шаг 29 F)."""
         if not self.contours_on or self.level_rt is None or self.state != STATE_PLAYING:
             return
-        spr = death_contour_sprite()
+        theme = theme_for_level(self.level_idx + 1)  # тон и α — по теме уровня (шаг 30.3, 3e)
+        spr = death_contour_sprite(theme)
         half = spr.get_width() // 2
         for mk in self._death_marks_for_level(self.level_idx + 1):  # номер уровня как у смерти (reached_level)
             self.screen.blit(spr, (int(mk["x"] - cx) - half, int(mk["y"] - cy) - half))
+
+    def _draw_death_marker(self, cx: float, cy: float, aw: int, ah: int) -> None:
+        """Наземный маркер текущей смерти E2 под ногами игрока, в заморозке до итогов (шаг 30.3, 3e).
+        Рисуется сразу после пола и до рамки и препятствий: стены и ящики его перекрывают.
+        Клип — прямоугольник арены: за пределами арены метка не рисуется. Только рисование."""
+        if self._death_freeze_t is None or self.player is None or self.state != STATE_PLAYING:
+            return
+        spr = death_marker_sprite()
+        x = int(self.player.x - cx) - spr.get_width() // 2
+        y = int(self.player.y + DEATH_MARKER_DY - cy) - spr.get_height() // 2
+        old_clip = self.screen.get_clip()
+        self.screen.set_clip(pygame.Rect(int(-cx), int(-cy), aw, ah).clip(self.screen.get_rect()))
+        self.screen.blit(spr, (x, y))
+        self.screen.set_clip(old_clip)
 
     def _update_music_intensity(self) -> None:
         """Раз в кадр: интенсивность для стемов музыки (шаг 29 E). Без аллокаций: окно урона — короткий список."""
@@ -2519,6 +2537,13 @@ class Game:
     def update(self, dt: float) -> None:
         if self.state != STATE_PLAYING or self.player is None or self.level_rt is None:
             return
+        if self._death_freeze_t is not None:  # смерть: мир стоит, маркер на арене, затем итоги (шаг 30.3, 3e)
+            self._death_freeze_t -= dt
+            if self._death_freeze_t > 0.0:
+                return
+            self._death_freeze_t = None
+            self._finish_run(victory=False, reached_level=self.level_idx + 1)
+            return
         if self.ambient is not None:
             self.ambient.update(dt)  # фоновые объекты дрейфуют (визуально, без влияния на бой)
         self.vignette_t += dt  # время пульсации виньетки при низком HP (шаг 29 A, п.6)
@@ -2895,7 +2920,7 @@ class Game:
         self.particles.update(dt)
 
         if self.player.hp <= 0.0:
-            self._finish_run(victory=False, reached_level=self.level_idx + 1)
+            self._death_freeze_t = DEATH_FREEZE_S  # итоги — после заморозки (шаг 30.3, 3e)
             return
 
         if level_cleared:
@@ -2997,6 +3022,7 @@ class Game:
 
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
+        self._draw_death_marker(cx, cy, aw, ah)  # маркер смерти на полу, до рамки и препятствий (шаг 30.3, 3e)
         pygame.draw.rect(self.screen, (195, 55, 65), (int(-cx), int(-cy), aw, ah), 4)
 
         self.particles.draw_decals(self.screen, cx, cy)
