@@ -29,6 +29,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import pygame
 
 from appdir import data_path
+import obstacles_ai1
 from scene_ai2 import SCENE_H, SCENE_W, render_menu_scene
 
 ASSETS_DIR = data_path("assets")
@@ -1215,12 +1216,12 @@ def _ai1_floor_variants(theme: str) -> List[pygame.Surface]:
     return out
 
 
-def _ai1_theme_set(theme: str, crate: pygame.Surface, pillar: pygame.Surface) -> Dict[str, pygame.Surface]:
-    """Набор темы: floor_0..floor_7 циклом по a/b/c (выбор варианта в main.py не меняется), препятствия — прежние."""
+def _ai1_theme_set(theme: str) -> Dict[str, pygame.Surface]:
+    """Набор темы: floor_0..floor_7 циклом по a/b/c (выбор варианта в main.py не меняется); препятствия — ИИ1 (obstacles_ai1)."""
     variants = _ai1_floor_variants(theme)
     result: Dict[str, pygame.Surface] = {f"floor_{i}": variants[i % len(variants)] for i in range(FLOOR_VARIANTS)}
-    result["crate"] = crate
-    result["pillar"] = pillar
+    result["crate"] = obstacles_ai1.crate_surface(theme)    # 48×48
+    result["pillar"] = obstacles_ai1.pillar_surface(theme)  # 64×64
     return result
 
 
@@ -1416,30 +1417,19 @@ def _generate_theme_tiles(
     Темы уровней 6-10: {theme_id: {"floor_0", "floor_1", "crate", "pillar"}}.
     Файлы: tile_floor_<theme>_<0|1>.png, obstacle_<theme>_crate.png, obstacle_<theme>_pillar.png.
     """
-    builders = {
-        "lab": (_tile_lab_floor, _obstacle_lab_crate, _obstacle_lab_pillar),
-        "dock": (_tile_dock_floor, _obstacle_dock_crate, _obstacle_dock_pillar),
-        "wasteland": (_tile_wasteland_floor, _obstacle_wasteland_crate, _obstacle_wasteland_pillar),
-        "crypt": (_tile_crypt_floor, _obstacle_crypt_crate, _obstacle_crypt_pillar),
-        "throne": (_tile_throne_floor, _obstacle_throne_crate, _obstacle_throne_pillar),
-    }
     if decor is None:
         decor = _generate_decor()
     result: Dict[str, Dict[str, pygame.Surface]] = {}
-    for theme, (_floor_fn, crate_fn, pillar_fn) in builders.items():
-        # шаг 30.3, ИИ1: полы — тайлы пакета ИИ1; процедурные полы темы больше не строятся
-        result[theme] = _ai1_theme_set(
-            theme,
-            _save_and_return(crate_fn(), f"obstacle_{theme}_crate.png"),
-            _save_and_return(pillar_fn(), f"obstacle_{theme}_pillar.png"),
-        )
+    # шаг 30.3, ИИ1: полы и препятствия — пакет ИИ1; процедурные полы и спрайты темы больше не строятся
+    for theme in ("lab", "dock", "wasteland", "crypt", "throne"):
+        result[theme] = _ai1_theme_set(theme)
     return result
 
 
-def _generate_ash_tiles(base: Dict[str, pygame.Surface]) -> Dict[str, Dict[str, pygame.Surface]]:
-    """Темы уровней 1–5 (пепельные): полы ИИ1, препятствия — базовые спрайты заставы (без изменений)."""
+def _generate_ash_tiles() -> Dict[str, Dict[str, pygame.Surface]]:
+    """Темы уровней 1–5 (пепельные): полы и препятствия — пакет ИИ1 (шаг 30.3)."""
     return {
-        theme: _ai1_theme_set(theme, base["crate"], base["pillar"])
+        theme: _ai1_theme_set(theme)
         for theme in ("ash_outpost", "ash_depot", "ash_reactor", "ash_yard", "ash_lair")
     }
 
@@ -1793,7 +1783,7 @@ class AssetBuild:
             p["tiles"] = _generate_tiles_and_obstacles(p["decor"])
             p["theme_tiles"] = {DEFAULT_THEME: p["tiles"]}
             p["theme_tiles"].update(_generate_theme_tiles(p["decor"]))
-            p["theme_tiles"].update(_generate_ash_tiles(p["tiles"]))  # шаг 30.3, ИИ1: уровни 1–5
+            p["theme_tiles"].update(_generate_ash_tiles())  # шаг 30.3, ИИ1: уровни 1–5
 
         def player() -> None:
             p["player"] = _generate_player_sprites()  # базовые кадры: один раз, классы — перекраской
