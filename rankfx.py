@@ -78,9 +78,10 @@ def upgrade_next_rank(uid: str, level: int) -> str:
     for label, fn in UPGRADE_EFFECTS[uid]:
         before, after = fn(level), fn(level + 1)
         if before != after:
-            parts.append(f"{label} {before} → {after}")
+            # «+0 → +1» связано неразрывными пробелами: перенос не рвёт пару (этап C, п.3)
+            parts.append(f"{label} {before}\u00a0→\u00a0{after}")
     body = "; ".join(parts) if parts else "без изменений"
-    return f"Ранг {level} → {level + 1}: {body}"
+    return f"Ранг {level}\u00a0→\u00a0{level + 1}: {body}"
 
 
 # ----------------------------------------------------------------------

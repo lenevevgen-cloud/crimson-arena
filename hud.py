@@ -653,19 +653,32 @@ class HUD:
 
             label = f"[{idx + 1}] {spec.name}" if owned else f"[{idx + 1}] пусто"
             name_col = HT.HEAD if usable else (HT.DIM if owned else HT.OFF)
-            name_txt = HT.fit(label, "xs", name_col, slot_w - 12)
-            surf.blit(name_txt, (x + 6, sy0 + 4))
+            name_lines = HT.wrap_lines(label, "xs", slot_w - 12) if owned else [label]
+            wrapped = len(name_lines) > 1
+            if not wrapped:
+                surf.blit(HT.fit(label, "xs", name_col, slot_w - 12), (x + 6, sy0 + 4))
+            else:
+                # имя длиннее поля: две строки по смысловым единицам; значок встаёт справа от второй строки
+                for li, ltxt in enumerate(name_lines):
+                    surf.blit(HT.fit(ltxt, "xs", name_col, slot_w - 12), (x + 6, sy0 + 4 + li * HT.line_height("xs")))
             if owned:
                 wspr = weapon_sprites.get(wid)
                 if wspr is not None:
                     spr = wspr if usable else wspr.copy()
                     if not usable:
                         spr.set_alpha(60)
-                    surf.blit(spr, (x + 8, sy0 + 24))
+                    if wrapped:
+                        line2_w = HT.measure(name_lines[1], "xs")
+                        # ink значка 24 px от смещения (3, 4): зазор 8 px после второй строки
+                        surf.blit(spr, (x + 6 + line2_w + 8 - 3, sy0 + 16))
+                    else:
+                        surf.blit(spr, (x + 8, sy0 + 24))
 
             if evo_uid:
                 etxt = HT.fit("ЭВО: " + EVOLUTION_MAP[evo_uid].name, "xs", HT.GOLD, slot_w - 12)
-                surf.blit(etxt, (x + 6, sy0 + slot_h - etxt.get_height() - 3))
+                # при двух строках имени «ЭВО» сдвигается вниз (ink второй строки кончается на y+37, ЭВО с y+39)
+                evo_dy = 1 if wrapped else 3
+                surf.blit(etxt, (x + 6, sy0 + slot_h - etxt.get_height() - evo_dy))
 
             if not owned:
                 ammo_str, ammo_col = "—", HT.OFF
@@ -1010,17 +1023,40 @@ class HUD:
         lvl_txt = self.font_xs.render(f"Ранг {cur_lvl} → {cur_lvl + 1} / {upg.max_level}", True, (130, 230, 255))
         surf.blit(lvl_txt, (rect.centerx - lvl_txt.get_width() // 2, rect.y + 72))
 
-        name_txt = self.font_md.render(upg.name, True, (250, 250, 255))
-        surf.blit(name_txt, (rect.centerx - name_txt.get_width() // 2, rect.y + 100))
+        # Раскладка по правилу этапа C, п.3: имя — до двух строк по словам (внутренняя ширина rect.w - 32);
+        # при одной строке описание стоит на y+140, как раньше; при двух имя сдвигает описание, линию и ранг вниз.
+        name_lh = self.font_md.get_linesize()
+        name_lines = self._wrap_px(self.font_md, upg.name, rect.w - 32, max_lines=2)
+        for li, ln in enumerate(name_lines):
+            name_txt = self.font_md.render(ln, True, (250, 250, 255))
+            surf.blit(name_txt, (rect.centerx - name_txt.get_width() // 2, rect.y + 100 + li * name_lh))
+        desc_y = rect.y + 140 + (len(name_lines) - 1) * name_lh
 
-        self._draw_wrapped_text(surf, upg.description, rect.x + 16, rect.y + 140, rect.w - 32, (200, 210, 225))
+        self._draw_wrapped_text(surf, upg.description, rect.x + 16, desc_y, rect.w - 32, (200, 210, 225))
 
         # Что даёт следующий ранг (значения из тех же формул, что и в игре)
-        pygame.draw.line(surf, (60, 70, 92), (rect.x + 16, rect.y + 206), (rect.right - 16, rect.y + 206))
+        desc_end = desc_y + len(self._wrap_px(self.font_sm, upg.description, rect.w - 32)) * 22
+        sep_y = max(rect.y + 206, desc_end + 8)
+        pygame.draw.line(surf, (60, 70, 92), (rect.x + 16, sep_y), (rect.right - 16, sep_y))
         self._draw_wrapped_text(
-            surf, rankfx.upgrade_next_rank(upg.uid, cur_lvl), rect.x + 16, rect.y + 212,
+            surf, rankfx.upgrade_next_rank(upg.uid, cur_lvl), rect.x + 16, sep_y + 6,
             rect.w - 32, (130, 230, 255), font=self.font_xs, line_h=15, max_lines=3,
         )
+
+    def _wrap_px(self, font, text: str, max_w: int, max_lines: int | None = None) -> List[str]:
+        """Перенос по пробелам той же логикой, что _draw_wrapped_text, но возвращает строки (для раскладки)."""
+        lines: List[str] = []
+        line = ""
+        for w in text.split(" "):
+            test = (line + " " + w).strip()
+            if font.size(test)[0] <= max_w:
+                line = test
+            else:
+                lines.append(line)
+                line = w
+        if line:
+            lines.append(line)
+        return lines if max_lines is None else lines[:max_lines]
 
 
     def _paint_evolution_card(self, surf, rect: pygame.Rect, evo: EvolutionDef, hovered: bool, icon=None) -> None:

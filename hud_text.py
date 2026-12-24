@@ -97,6 +97,33 @@ def _render_scaled(text: str, s: int, color: str, shadow: bool = False) -> pygam
     return surf
 
 
+def wrap_lines(text: str, role: str, max_w: int, max_lines: int = 2) -> List[str]:
+    """Перенос по словам: строки не шире max_w, разрыв только между словами (смысловые единицы).
+    Если строк больше max_lines — последняя строка обрезается с «...» (как в fit). Слово шире max_w
+    не делится: оно идёт отдельной строкой и обрезается через fit при отрисовке."""
+    words = normalize(text).split(" ")
+    lines: List[str] = []
+    cur = ""
+    for w in words:
+        cand = w if not cur else cur + " " + w
+        if not cur or measure(cand, role) <= max_w:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        rest = " ".join(lines[max_lines - 1:])
+        lines = lines[:max_lines - 1] + [rest]
+        if measure(lines[-1], role) > max_w:
+            cut = lines[-1]
+            while cut and measure(cut + ELLIPSIS, role) > max_w:
+                cut = cut[:-1]
+            lines[-1] = cut.rstrip() + ELLIPSIS
+    return lines
+
+
 def fit(text: str, role: str, color: str, max_w: int, shadow: bool = False) -> pygame.Surface:
     """Строка не шире max_w: если не влезает — обрезка с «...». Масштаб не уменьшается (минимум ×2)."""
     t = normalize(text)
