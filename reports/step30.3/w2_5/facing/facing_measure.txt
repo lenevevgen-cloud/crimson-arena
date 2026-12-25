@@ -1,0 +1,13 @@
+rifleman   down  px=19 сдвиг_визора=+7.8
+rifleman   right px=19 сдвиг_визора=+7.8
+rifleman   left  px=19 сдвиг_визора=-7.8
+saboteur   down  px=19 сдвиг_визора=+7.8
+saboteur   right px=19 сдвиг_визора=+7.8
+saboteur   left  px=19 сдвиг_визора=-7.8
+drummer    down  px=19 сдвиг_визора=+7.8
+drummer    right px=19 сдвиг_визора=+7.8
+drummer    left  px=19 сдвиг_визора=-7.8
+berserker  down  px=19 сдвиг_визора=+7.8
+berserker  right px=19 сдвиг_визора=+7.8
+berserker  left  px=19 сдвиг_визора=-7.8
+ИТОГ: все классы смотрят в одну сторону
