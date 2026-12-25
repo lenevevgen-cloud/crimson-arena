@@ -627,6 +627,9 @@ def _generate_weapon_sprites() -> Dict[str, pygame.Surface]:
             pygame.draw.circle(surf, (210, 255, 160), (22, 9), 2)
             pygame.draw.circle(surf, (190, 255, 120), (22, 19), 2)
         result[wname] = _save_and_return(surf, f"weapon_{wname}.png")
+    # W3.5: шесть видов — эскизы weapons_w35 (ствол вправо, якорь рукояти = точка руки героя)
+    from weapons_w35 import build_all as _w35_build_all
+    result.update(_w35_build_all())
     return result
 
 

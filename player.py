@@ -116,6 +116,10 @@ def slowmo_duration_for(rank: int) -> float:
 HURT_BLINK_S = 0.06  # видимая вспышка спрайта при уроне: ~4 кадра при 60 FPS (окно «Ярости боли» не трогаем)
 
 
+from weapons_w35 import BUILDERS as _W35_BUILDERS, grip_offset_rotated  # noqa: E402  (W3.5)
+W35_WEAPONS = frozenset(_W35_BUILDERS)
+
+
 class Player:
     """Игрок: позиция, здоровье, опыт, арсенал, способности Q/E."""
 
@@ -726,9 +730,16 @@ class Player:
                 wspr = pygame.transform.flip(wspr, False, True)
             rot = pygame.transform.rotate(wspr, -deg)
             dist = 14.0 - self.recoil * 0.45
-            gx = int(sx + math.cos(self.aim_angle) * dist)
-            gy = int(sy + math.sin(self.aim_angle) * dist)
-            surf.blit(rot, rot.get_rect(center=(gx, gy)))
+            if self.current_weapon in W35_WEAPONS:
+                # W3.5: якорь рукояти спрайта — в точке руки героя; смещение поворачивается с прицелом и отдачей
+                hx = sx + math.cos(self.aim_angle) * dist
+                hy = sy + math.sin(self.aim_angle) * dist
+                ox, oy = grip_offset_rotated(deg, flipped=abs(deg) > 90)
+                surf.blit(rot, rot.get_rect(center=(int(round(hx - ox)), int(round(hy - oy)))))
+            else:
+                gx = int(sx + math.cos(self.aim_angle) * dist)
+                gy = int(sy + math.sin(self.aim_angle) * dist)
+                surf.blit(rot, rot.get_rect(center=(gx, gy)))
 
         # Вспышка на дуле
         if self.muzzle_timer > 0.0:
