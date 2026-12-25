@@ -179,7 +179,8 @@ def test_shop_status_and_unknown_icon() -> None:
     icon_u = g.hud._codex_icon(unknown, icons)
     icon_k = g.hud._codex_icon(known, icons)
     assert icon_u is not icon_k, "не встреченное рисуется силуэтом, а не цветной иконкой"
-    assert icon_u.get_size() == icon_k.get_size() == (40, 40)
+    # W2.9 (часть 1): иконки улучшений/узлов/товаров — пак ИИ3 64 px (целый масштаб от базы 128)
+    assert icon_u.get_size() == icon_k.get_size() == (64, 64)
     print("  магазин: статусы; силуэт неизвестной иконки отличается от цветной")
 
 

@@ -1088,7 +1088,8 @@ class HUD:
         pygame.draw.rect(surf, border, rect, 2, border_radius=10)
 
         if icon is not None:
-            surf.blit(icon, (rect.centerx - 20, rect.y + 22))
+            # W2.9 (часть 1): иконка пака ИИ3 64 px; раскладка сверху вниз: синергия, иконка, ранг, название
+            surf.blit(icon, (rect.centerx - icon.get_width() // 2, rect.y + 20))
         # пометка синергии рисуется после фона: иначе фон стирает её
         for syn in SYNERGIES_BY_UPGRADE.get(upg.uid, [])[:1]:
             col = (230, 170, 255) if syn_active else (170, 140, 210)
@@ -1096,7 +1097,7 @@ class HUD:
             surf.blit(note, (rect.centerx - note.get_width() // 2, rect.y + 6))
 
         lvl_txt = self.font_xs.render(f"Ранг {cur_lvl} → {cur_lvl + 1} / {upg.max_level}", True, (130, 230, 255))
-        surf.blit(lvl_txt, (rect.centerx - lvl_txt.get_width() // 2, rect.y + 72))
+        surf.blit(lvl_txt, (rect.centerx - lvl_txt.get_width() // 2, rect.y + 86))
 
         # Раскладка по правилу этапа C, п.3: имя — до двух строк по словам (внутренняя ширина rect.w - 32);
         # при одной строке описание стоит на y+140, как раньше; при двух имя сдвигает описание, линию и ранг вниз.
@@ -1939,10 +1940,10 @@ class HUD:
 
         tag = self.cx_font["xs"].render(STATUS_LABEL[entry.status], True, status_col)
         surf.blit(tag, (rect.x + 10, rect.y + 6))
-        surf.blit(icon, (rect.x + 10, rect.y + 24))
+        surf.blit(icon, (rect.x + 10, rect.y + 24))  # W2.9: иконка 64 px; текст сдвинут правее
 
-        text_x = rect.x + 58
-        text_w = rect.w - 68
+        text_x = rect.x + 84
+        text_w = rect.w - 94
         name_col = (250, 250, 255) if known else (120, 126, 140)
         name = self.cx_font["sm"].render(self._fit_text(entry.name, self.cx_font["sm"], text_w), True, name_col)
         surf.blit(name, (text_x, rect.y + 24))

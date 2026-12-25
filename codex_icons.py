@@ -8,11 +8,19 @@
 Иконка 40×40 (как была у улучшений). Нет записи в UPGRADE_ICON_SPEC — KeyError (сборка падает, без буквы).
 """
 import math
+import os
 from typing import Dict, Tuple
 
 import pygame
 
 BOX = 40
+# W2.9 (часть 1): иконки улучшений, узлов дерева и товаров — пак ИИ3 (56 PNG, база 128×128 в icons_ai3/).
+# В игре — только целые масштабы: 64 или 128 (nearest от базы 128). Дробные размеры запрещены (решение автора).
+ICON_AI3_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons_ai3")
+ICON_AI3_BASE = 128
+ICON_AI3_SIZES = (64, 128, 256)
+ICON_SIZE = 64          # размер иконки улучшения/узла/товара в кодексе и на экране выбора
+_AI3_CACHE: Dict[Tuple[str, int], pygame.Surface] = {}
 CENTER = (20, 20)
 
 # uid улучшения -> (категория, символ). Категории — решение по смыслу (в upgrades.py категории нет).
@@ -320,13 +328,29 @@ def _sym(surf: pygame.Surface, sym: str, c: Tuple[int, int, int]) -> None:
         raise KeyError(f"нет символа {sym!r}")
 
 
+def ai3_icon(uid: str, size: int = ICON_SIZE) -> pygame.Surface:
+    """Иконка пака ИИ3 по uid: база icons_ai3/<uid>.png (128×128), масштаб nearest до size (64 или 128).
+    Нет файла или дробный размер — исключение (без фолбэка и без буквы-заглушки)."""
+    if size not in ICON_AI3_SIZES:
+        raise ValueError(f"размер иконки {size} не целое кратное пака (допустимо: {ICON_AI3_SIZES})")
+    key = (uid, size)
+    if key not in _AI3_CACHE:
+        path = os.path.join(ICON_AI3_DIR, uid + ".png")
+        base = pygame.image.load(path).convert_alpha()  # FileNotFoundError — иконки нет в паке
+        if base.get_size() != (ICON_AI3_BASE, ICON_AI3_BASE):
+            raise ValueError(f"{path}: размер {base.get_size()}, ожидалось {ICON_AI3_BASE}×{ICON_AI3_BASE}")
+        if size == ICON_AI3_BASE:
+            _AI3_CACHE[key] = base
+        else:
+            _AI3_CACHE[key] = pygame.transform.scale(base, (size, size))  # nearest
+    return _AI3_CACHE[key]
+
+
 def make_upgrade_icon(uid: str) -> pygame.Surface:
-    """Иконка записи Кодекса (улучшение, узел дерева или товар магазина) по CODEX_ICON_SPEC."""
-    cat, sym = CODEX_ICON_SPEC[uid]  # KeyError: нет спецификации — ошибка сборки, без фолбэка
-    surf = pygame.Surface((BOX, BOX), pygame.SRCALPHA)
-    _backing(surf, cat)
-    _sym(surf, sym, CATEGORY_COLORS[cat])
-    return surf
+    """Иконка записи Кодекса (улучшение, узел дерева или товар магазина): пак ИИ3, 64 px.
+    Прежняя процедурная иконка (категория + символ) сохранена в _backing/_sym для тестов уникальности."""
+    CODEX_ICON_SPEC[uid]  # KeyError: нет записи в каталоге — ошибка сборки, без фолбэка
+    return ai3_icon(uid, ICON_SIZE)
 
 
 def build_upgrade_icons(uids) -> Dict[str, pygame.Surface]:
