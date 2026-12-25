@@ -437,6 +437,48 @@ GROUP_LABEL_RU = {"weapon": "оружие", "evolution": "эволюция", "co
 DAMAGE_GROUP_TONE = {"weapon": HT.ACCENT, "evolution": HT.INFO, "consumable": HT.TEXT, "other": HT.DIM}
 
 
+# W2.2: шрифты кодекса — ui2 (адаптер hud_text.Face). Старый RGB кодекса → тон палитры ui2.
+# Таблица и контраст по фонам: reports/step30.3/w2_2/REPORT_w22.md (порог текста ≥3:1, измерением).
+CODEX_TONE = {
+    (255, 215, 90): "M07",    # заголовки кодекса (золото UI → светлый тон золота)
+    (250, 250, 255): "P07",   # имя известного
+    (235, 240, 250): "P07",   # заголовок раздела
+    (255, 255, 255): "P07",   # подпись кнопки
+    (200, 210, 225): "P06",   # описание известного
+    (130, 230, 255): "P09",   # эффект / «открыто» (информация)
+    (120, 225, 150): "P09",   # статус «открыто» — в ui2 нет зелёного
+    (114, 151, 172): "M05",   # статус «встречено» (было 130,230,255 — совпадало с эффектом)
+    (120, 126, 140): "P05",   # имя/описание неизвестного
+    (150, 156, 170): "P05",   # вторичное в арсенале
+    (105, 112, 128): "M10",   # отключено / «не встречено»
+    (150, 165, 190): "P05",   # подсказка переключателя арсенала (вторичное)
+    (150, 200, 255): "P09",   # подпись «появляется» в бестиарии (информация)
+    (205, 212, 226): "P06",   # тело записи бестиария
+    (255, 170, 130): "P08",   # строка смертей: тёплый акцент ui2
+}
+
+
+class CodexFace:
+    """Шрифт кодекса: ui2 через hud_text.Face; цвет — кортеж RGB из CODEX_TONE (или hex палитры)."""
+
+    def __init__(self, scale: int) -> None:
+        self._f = HT.Face(scale)
+
+    def _c(self, color) -> str:
+        if isinstance(color, str):
+            return color
+        return HT.PALETTE[CODEX_TONE[tuple(color[:3])]]
+
+    def get_linesize(self) -> int:
+        return self._f.get_linesize()
+
+    def size(self, text: str):
+        return self._f.size(text)
+
+    def render(self, text: str, antialias: bool = True, color=(255, 255, 255), background=None) -> pygame.Surface:
+        return self._f.render(text, antialias, self._c(color), background)
+
+
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
 
@@ -451,6 +493,8 @@ class HUD:
         self.font_lg = make_font("lg")
         self.font_xl = make_font("xl")
         self.font_tiny = make_font("tiny")  # запасной для правой панели HUD
+        # W2.2: шрифты кодекса — ui2 (локально в кодексе; общие font_* HUD не меняются)
+        self.cx_font = {"xs": CodexFace(1), "sm": CodexFace(2), "md": CodexFace(2), "lg": CodexFace(4)}
         self.font_hint = make_font(HINT_ROLE)  # подсказка на итогах забега (шаг 29б)
 
         # Прямоугольники кликабельных элементов
@@ -1792,7 +1836,7 @@ class HUD:
         """Экран «Кодекс»: вкладки сверху, панель содержимого, «Назад» внизу (Esc — в меню из любой вкладки)."""
         mouse = _mouse_pos()
         surf.fill((16, 19, 27))
-        title = self.font_lg.render("КОДЕКС", True, (255, 215, 90))
+        title = self.cx_font["lg"].render("КОДЕКС", True, (255, 215, 90))
         surf.blit(title, (self.w // 2 - title.get_width() // 2, 24))
 
         tab_w, gap, tab_h = 260, 16, 48
@@ -1804,6 +1848,7 @@ class HUD:
             self._draw_button(
                 surf, rect, label, mouse,
                 (195, 48, 60) if idx == tab else (55, 62, 78),
+                font=self.cx_font["md"],
             )
 
         panel = pygame.Rect(self.w // 2 - 560, 164, 1120, self.h - 164 - 100)
@@ -1815,7 +1860,7 @@ class HUD:
                              monster_sprites or {})
 
         self.codex_back_rect.center = (self.w // 2, self.h - 50)
-        self._draw_button(surf, self.codex_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78))
+        self._draw_button(surf, self.codex_back_rect, "НАЗАД [Esc]", mouse, (55, 62, 78), font=self.cx_font["md"])
 
     def draw_codex_body(
         self,
@@ -1837,7 +1882,7 @@ class HUD:
             self._draw_codex_bestiary(surf, save, panel, monster_sprites or {}, scroll)
             return
         if tab != 1:
-            head = self.font_md.render(CODEX_TABS[tab], True, (235, 240, 250))
+            head = self.cx_font["md"].render(CODEX_TABS[tab], True, (235, 240, 250))
             surf.blit(head, (panel.centerx - head.get_width() // 2, panel.y + 20))
             self.codex_scroll_max = 0
             return
@@ -1875,28 +1920,28 @@ class HUD:
         known = entry.status != STATUS_UNKNOWN
         status_col = {
             STATUS_OPEN: (120, 225, 150),
-            STATUS_SEEN: (130, 230, 255),
+            STATUS_SEEN: (114, 151, 172),
         }.get(entry.status, (105, 112, 128))
         pygame.draw.rect(surf, (28, 33, 46) if known else (20, 22, 29), rect, border_radius=10)
         pygame.draw.rect(surf, status_col if known else (58, 64, 78), rect, 2, border_radius=10)
 
-        tag = self.font_xs.render(STATUS_LABEL[entry.status], True, status_col)
+        tag = self.cx_font["xs"].render(STATUS_LABEL[entry.status], True, status_col)
         surf.blit(tag, (rect.x + 10, rect.y + 6))
         surf.blit(icon, (rect.x + 10, rect.y + 24))
 
         text_x = rect.x + 58
         text_w = rect.w - 68
         name_col = (250, 250, 255) if known else (120, 126, 140)
-        name = self.font_sm.render(self._fit_text(entry.name, self.font_sm, text_w), True, name_col)
+        name = self.cx_font["sm"].render(self._fit_text(entry.name, self.cx_font["sm"], text_w), True, name_col)
         surf.blit(name, (text_x, rect.y + 24))
         self._draw_wrapped_text(
             surf, entry.description, text_x, rect.y + 46, text_w,
-            (200, 210, 225) if known else (120, 126, 140), font=self.font_xs, line_h=14, max_lines=2,
+            (200, 210, 225) if known else (120, 126, 140), font=self.cx_font["xs"], line_h=14, max_lines=2,
         )
         pygame.draw.line(surf, (60, 70, 92), (rect.x + 10, rect.y + 82), (rect.right - 10, rect.y + 82))
         self._draw_wrapped_text(
             surf, entry.effect, rect.x + 10, rect.y + 86, rect.w - 20,
-            (130, 230, 255) if known else (120, 126, 140), font=self.font_xs, line_h=13, max_lines=2,
+            (130, 230, 255) if known else (120, 126, 140), font=self.cx_font["xs"], line_h=13, max_lines=2,
         )
 
     def _draw_codex_grid(self, surf, panel, sections, scroll, top_pad: int = 0) -> None:
@@ -1930,7 +1975,7 @@ class HUD:
                 top = area.y + ry - off
                 if top > area.bottom or top + CODEX_HEAD_H < area.y:
                     continue
-                head = self.font_sm.render(title, True, (255, 215, 90))
+                head = self.cx_font["sm"].render(title, True, (255, 215, 90))
                 surf.blit(head, (x0, top + 6))
                 pygame.draw.line(surf, (60, 70, 92), (x0, top + CODEX_HEAD_H - 4), (x0 + grid_w, top + CODEX_HEAD_H - 4))
             else:
@@ -1975,20 +2020,20 @@ class HUD:
             surf.blit(icon, (rect.x + 10, rect.y + (rect.h - icon.get_height()) // 2))
             tx = rect.x + 10 + icon.get_width() + 8
 
-        tag = self.font_xs.render(ARSENAL_LABEL[entry.status], True, col)
+        tag = self.cx_font["xs"].render(ARSENAL_LABEL[entry.status], True, col)
         surf.blit(tag, (rect.right - 12 - tag.get_width(), rect.y + 10))
         text_w = rect.right - tx - 14 - tag.get_width() - 12
         name_col = (250, 250, 255) if is_open else (150, 156, 170)
-        name = self.font_sm.render(self._fit_text(entry.name, self.font_sm, text_w), True, name_col)
+        name = self.cx_font["sm"].render(self._fit_text(entry.name, self.cx_font["sm"], text_w), True, name_col)
         surf.blit(name, (tx, rect.y + 8))
         self._draw_wrapped_text(
             surf, entry.condition, tx, rect.y + 30, rect.right - 14 - tx,
-            (130, 230, 255) if is_open else (150, 156, 170), font=self.font_xs, line_h=14, max_lines=1,
+            (130, 230, 255) if is_open else (150, 156, 170), font=self.cx_font["xs"], line_h=14, max_lines=1,
         )
         if entry.detail:
             self._draw_wrapped_text(
                 surf, entry.detail, tx, rect.y + 48, rect.right - 14 - tx,
-                (200, 210, 225) if is_open else (120, 126, 140), font=self.font_xs, line_h=14, max_lines=2,
+                (200, 210, 225) if is_open else (120, 126, 140), font=self.cx_font["xs"], line_h=14, max_lines=2,
             )
 
     def _draw_codex_arsenal(self, surf, save, panel, scroll, icons=None) -> None:
@@ -1998,8 +2043,8 @@ class HUD:
         on = save.all_weapons_open
         self.codex_toggle_rect = pygame.Rect(panel.x + 12, panel.y + 12, 380, 40)
         label = "Всё оружие открыто: " + ("ВКЛ" if on else "ВЫКЛ")
-        self._draw_button(surf, self.codex_toggle_rect, label, mouse, (60, 120, 80) if on else (55, 62, 78))
-        hint = self.font_xs.render("клик — переключить; оружие открывается по кампании или этим переключателем",
+        self._draw_button(surf, self.codex_toggle_rect, label, mouse, (60, 120, 80) if on else (55, 62, 78), font=self.cx_font["md"])
+        hint = self.cx_font["xs"].render("клик — переключить; оружие открывается по кампании или этим переключателем",
                                    True, (150, 165, 190))
         surf.blit(hint, (self.codex_toggle_rect.right + 14, self.codex_toggle_rect.centery - hint.get_height() // 2))
 
@@ -2085,8 +2130,8 @@ class HUD:
         """Строка «Появляется» справа в верхней строке карточки (шаг 30, часть 3, п.5): полный список с диапазонами,
         если помещается между меткой и правым краем; иначе сокращённый «ур. N+»."""
         avail = rect.right - 12 - left_x
-        text = appears_text(levels, lambda s: self.font_xs.size(s)[0] <= avail)
-        lv = self.font_xs.render(text, True, (130, 230, 255))
+        text = appears_text(levels, lambda s: self.cx_font["xs"].size(s)[0] <= avail)
+        lv = self.cx_font["xs"].render(text, True, (130, 230, 255))
         surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
 
     def _paint_new_bestiary_card(self, surf, rect: pygame.Rect, entry) -> None:
@@ -2097,7 +2142,7 @@ class HUD:
         pygame.draw.rect(surf, (28, 33, 46) if met else (20, 22, 29), rect, border_radius=10)
         pygame.draw.rect(surf, status_col if met else (58, 64, 78), rect, 2, border_radius=10)
 
-        tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
+        tag = self.cx_font["xs"].render(MET_LABEL if met else UNMET_LABEL, True, status_col)
         surf.blit(tag, (rect.x + BEST_ICON_BOX + 16, rect.y + 6))  # метка над текстом, не над иконкой (шаг 30 K)
         if met:
             self._paint_appears(surf, rect, entry.levels, rect.x + 12 + tag.get_width() + 12)
@@ -2113,21 +2158,21 @@ class HUD:
         y_name = rect.y + 22
         death_w = 0
         if met:
-            death = self.font_xs.render(deaths_line(entry.deaths), True, (255, 170, 130))
+            death = self.cx_font["xs"].render(deaths_line(entry.deaths), True, (255, 170, 130))
             surf.blit(death, (rect.right - 12 - death.get_width(), y_name + 4))
             death_w = death.get_width() + 10
-        name = self.font_sm.render(self._fit_text(name_txt, self.font_sm, text_w - death_w), True, name_col)
+        name = self.cx_font["sm"].render(self._fit_text(name_txt, self.cx_font["sm"], text_w - death_w), True, name_col)
         surf.blit(name, (text_x, y_name))
 
         y = rect.y + 42
         if not met:
-            surf.blit(self.font_xs.render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, y))
+            surf.blit(self.cx_font["xs"].render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, y))
             return
         for label, text in bestiary.new_card_rows(entry.mtype, entry.kills):
-            lab = self.font_xs.render(label + ": ", True, (150, 200, 255))
+            lab = self.cx_font["xs"].render(label + ": ", True, (150, 200, 255))
             surf.blit(lab, (text_x, y))
-            body = self._fit_text(text, self.font_xs, text_w - lab.get_width())
-            surf.blit(self.font_xs.render(body, True, (205, 212, 226)), (text_x + lab.get_width(), y))
+            body = self._fit_text(text, self.cx_font["xs"], text_w - lab.get_width())
+            surf.blit(self.cx_font["xs"].render(body, True, (205, 212, 226)), (text_x + lab.get_width(), y))
             y += 13
 
     def _paint_bestiary_card(self, surf, rect: pygame.Rect, entry, sprite: pygame.Surface) -> None:
@@ -2139,7 +2184,7 @@ class HUD:
         pygame.draw.rect(surf, (28, 33, 46) if met else (20, 22, 29), rect, border_radius=10)
         pygame.draw.rect(surf, status_col if met else (58, 64, 78), rect, 2, border_radius=10)
 
-        tag = self.font_xs.render(MET_LABEL if met else UNMET_LABEL, True, status_col)
+        tag = self.cx_font["xs"].render(MET_LABEL if met else UNMET_LABEL, True, status_col)
         surf.blit(tag, (rect.x + 12, rect.y + 6))
         if met:
             self._paint_appears(surf, rect, entry.levels, rect.x + BEST_ICON_BOX + 16 + tag.get_width() + 12)
@@ -2151,13 +2196,13 @@ class HUD:
         text_x = rect.x + BEST_ICON_BOX + 16  # та же текстовая колонка, что у карточек новых видов
         text_w = rect.right - text_x - 12
         name_col = (250, 250, 255) if met else (120, 126, 140)
-        name = self.font_sm.render(self._fit_text(entry.name, self.font_sm, text_w), True, name_col)
+        name = self.cx_font["sm"].render(self._fit_text(entry.name, self.cx_font["sm"], text_w), True, name_col)
         surf.blit(name, (text_x, rect.y + 24))
         if met:
             self._draw_wrapped_text(surf, entry.mechanic, text_x, rect.y + 48, text_w,
-                                    (200, 210, 225), font=self.font_xs, line_h=14, max_lines=3)
+                                    (200, 210, 225), font=self.cx_font["xs"], line_h=14, max_lines=3)
         else:
-            surf.blit(self.font_xs.render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, rect.y + 48))
+            surf.blit(self.cx_font["xs"].render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, rect.y + 48))
 
     def _draw_codex_bestiary(self, surf, save, panel, sprites, scroll) -> None:
         es = bestiary.entries(save)
@@ -2448,12 +2493,13 @@ class HUD:
         label: str,
         mouse_pos: Tuple[int, int],
         base_color: Tuple[int, int, int],
+        font=None,
     ) -> None:
         hovered = rect.collidepoint(mouse_pos)
         col = tuple(min(255, c + 28) for c in base_color) if hovered else base_color
         pygame.draw.rect(surf, col, rect, border_radius=8)
         pygame.draw.rect(surf, (235, 240, 250), rect, 2, border_radius=8)
-        txt = self.font_md.render(label, True, (255, 255, 255))
+        txt = (font or self.font_md).render(label, True, (255, 255, 255))
         surf.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
 
     def _draw_wrapped_text(
