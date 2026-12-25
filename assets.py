@@ -11,7 +11,7 @@
 - оружие: детальные иконки 28x28 с металлическими градиентами, стволом и
   рукоятью + вспышки выстрела для каждого ствола;
 - пули: вытянутый след (капсула-трейсер);
-- игрок 44x44: объём (тень, блики, затенение, рюкзак, ботинки), пиксельная обводка;
+- игрок (W1.3): Vanguard из menu_v2, 68x68, см. hero_vanguard.py (ходьба, стойка, стрельба; контур P07 1 px);
 - декали пола (трещины, пятна, решётки, руны, кровь) и мелкий реквизит для всех тем,
   без коллизий: запекаются в тайлы пола, файлы decal_<тема>_<вид>.png / prop_<тема>_<имя>.png;
 - темы арен уровней 6-10 (лаборатория, док, пустошь, криптохрам, тронный зал):
@@ -219,90 +219,14 @@ def _outline_surface(src: pygame.Surface, color: Tuple[int, int, int]) -> pygame
     return out
 
 
-def _player_frame(direction: str, frame: int) -> pygame.Surface:
-    """Один кадр игрока 44x44: вид сверху с объёмом, фаза шага frame 0..3."""
-    cx, cy = 22, 22
-    walk = math.sin(frame * math.pi / 2)        # 0, 1, 0, -1 — фаза шага
-    step = int(round(walk * 2))                  # смещение ног и рук, px
-    bob = 1 if frame % 2 == 1 else 0             # корпус чуть поднимается на шаге
-    body = _make_surface((44, 44))
-    shadow = _make_surface((44, 44))
-    pygame.draw.ellipse(shadow, (0, 0, 0, 105), (cx - 10, cy + 12, 20, 8))
-
-    def boot(x: int, y: int) -> None:
-        pygame.draw.rect(body, PLAYER_BOOT, (x, y, 6, 6), border_radius=2)
-        pygame.draw.line(body, PLAYER_BOOT_HI, (x + 1, y + 1), (x + 4, y + 1))
-
-    def helmet(x: int, y: int, r: int = 8) -> None:
-        pygame.draw.circle(body, PLAYER_SUIT_DARK, (x + 1, y + 1), r)   # теневая кромка справа-снизу
-        pygame.draw.circle(body, PLAYER_SUIT, (x, y), r - 1)
-        pygame.draw.circle(body, PLAYER_HELMET_HI, (x - 3, y - 3), 2)
-        pygame.draw.circle(body, (255, 255, 255), (x - 4, y - 4), 1)
-
-    if direction in ("down", "up"):
-        boot(cx - 7, cy + 12 + step)
-        boot(cx + 1, cy + 12 - step)
-        # руки — за корпусом
-        pygame.draw.circle(body, PLAYER_SUIT_DARK, (cx - 10, cy - 2 - bob), 3)
-        pygame.draw.circle(body, PLAYER_SUIT_DARK, (cx + 10, cy - 2 - bob), 3)
-        pygame.draw.circle(body, PLAYER_SKIN, (cx - 10, cy + 5 - step), 2)
-        pygame.draw.circle(body, PLAYER_SKIN, (cx + 10, cy + 5 + step), 2)
-        # корпус: тёмная основа и светлая «верхняя» пластина
-        pygame.draw.rect(body, PLAYER_SUIT_SHADE, (cx - 9, cy - 3 - bob, 18, 16), border_radius=4)
-        pygame.draw.rect(body, PLAYER_SUIT, (cx - 9, cy - 3 - bob, 16, 13), border_radius=4)
-        pygame.draw.line(body, PLAYER_SUIT_HI, (cx - 6, cy - 1 - bob), (cx + 2, cy - 1 - bob))
-        pygame.draw.rect(body, PLAYER_BELT, (cx - 9, cy + 9 - bob, 18, 2))
-        pygame.draw.rect(body, PLAYER_BOOT_HI, (cx, cy + 9 - bob, 2, 2))
-        if direction == "up":
-            # рюкзак на спине и затылок шлема
-            pygame.draw.rect(body, PLAYER_PACK, (cx - 6, cy - 1 - bob, 12, 9), border_radius=2)
-            pygame.draw.line(body, PLAYER_PACK_HI, (cx - 4, cy - 1 - bob), (cx + 3, cy - 1 - bob))
-            pygame.draw.rect(body, (60, 66, 80), (cx - 2, cy + 2 - bob, 4, 5))
-            helmet(cx, cy - 8 - bob)
-            pygame.draw.rect(body, (48, 118, 195), (cx - 5, cy - 12 - bob, 10, 3), border_radius=1)
-        else:
-            helmet(cx, cy - 8 - bob)
-            pygame.draw.rect(body, PLAYER_VISOR, (cx - 6, cy - 8 - bob, 12, 5), border_radius=2)
-            pygame.draw.rect(body, (255, 255, 255), (cx - 4, cy - 7 - bob, 2, 1))
-            # руки поверх корпуса по бокам
-            pygame.draw.circle(body, PLAYER_SKIN, (cx - 10, cy + 5 - step), 2)
-            pygame.draw.circle(body, PLAYER_SKIN, (cx + 10, cy + 5 + step), 2)
-    else:
-        sgn = -1 if direction == "left" else 1
-        boot(cx - 4 + step, cy + 12)
-        boot(cx - 1 - step, cy + 12)
-        # рюкзак — со стороны спины (противоположной взгляду)
-        back_x = cx - 9 if sgn > 0 else cx + 5
-        pygame.draw.rect(body, PLAYER_PACK, (back_x, cy - 2 - bob, 4, 11), border_radius=2)
-        pygame.draw.line(body, PLAYER_PACK_HI, (back_x + 1, cy - 1 - bob), (back_x + 1, cy + 7 - bob))
-        # корпус: тёмная основа и светлая пластина
-        pygame.draw.rect(body, PLAYER_SUIT_SHADE, (cx - 6, cy - 3 - bob, 12, 16), border_radius=4)
-        pygame.draw.rect(body, PLAYER_SUIT, (cx - 6, cy - 3 - bob, 10, 13), border_radius=4)
-        pygame.draw.line(body, PLAYER_SUIT_HI, (cx - 4, cy - 1 - bob), (cx + 1, cy - 1 - bob))
-        pygame.draw.rect(body, PLAYER_BELT, (cx - 6, cy + 9 - bob, 12, 2))
-        # дальняя рука, затем шлем и визор на стороне взгляда
-        pygame.draw.circle(body, PLAYER_SUIT_DARK, (cx + sgn * 2, cy - 1 - bob), 3)
-        pygame.draw.circle(body, PLAYER_SKIN, (cx + sgn * 6, cy + 3 + step), 2)
-        helmet(cx + sgn, cy - 8 - bob)
-        vx = cx + 2 if sgn > 0 else cx - 8
-        pygame.draw.rect(body, PLAYER_VISOR, (vx, cy - 8 - bob, 6, 5), border_radius=2)
-        pygame.draw.rect(body, (255, 255, 255), (vx + 1, cy - 7 - bob, 2, 1))
-
-    out = shadow.copy()
-    out.blit(_outline_surface(body, OUTLINE_COLOR), (0, 0))
-    return out
-
-
 def _generate_player_sprites() -> Dict[str, List[pygame.Surface]]:
-    """Игрок: 4 направления x 4 кадра, 44x44. Имена файлов: player_<направление>_<кадр>.png."""
-    directions = ["down", "up", "left", "right"]
+    """Игрок (W1.3): Vanguard из menu_v2, 8 кадров на направление (ходьба 0–3, стойка 4–5, стрельба 6–7), 68x68.
+    Имена файлов: player_<направление>_<кадр>.png. Скин рядового — осветление по метрике (hero_vanguard.LIGHTEN)."""
+    import hero_vanguard as HV
+    raw = HV.frames_for(HV.skin_for("rifleman", None))
     result: Dict[str, List[pygame.Surface]] = {}
-    for d in directions:
-        frames: List[pygame.Surface] = []
-        for f in range(4):
-            surf = _player_frame(d, f)
-            frames.append(_save_and_return(surf, f"player_{d}_{f}.png"))
-        result[d] = frames
+    for d, frames in raw.items():
+        result[d] = [_save_and_return(surf, f"player_{d}_{f}.png") for f, surf in enumerate(frames)]
     return result
 
 
@@ -321,31 +245,16 @@ CLASS_SKINS: Dict[str, Optional[Dict[str, Tuple[int, int, int]]]] = {
 }
 
 
-def _recolor_player_frames(base: Dict[str, List[pygame.Surface]], skin: Dict[str, Tuple[int, int, int]]) -> Dict[str, List[pygame.Surface]]:
-    """Копия кадров игрока с заменой цветов корпуса и пояса. Точная замена цвета (PixelArray.replace) — дёшево, один раз."""
-    mapping = [
-        (PLAYER_SUIT, skin["suit"]), (PLAYER_SUIT_DARK, skin["dark"]), (PLAYER_SUIT_SHADE, skin["shade"]),
-        (PLAYER_SUIT_HI, skin["hi"]), (PLAYER_BELT, skin["belt"]),
-    ]
-    out: Dict[str, List[pygame.Surface]] = {}
-    for d, frames in base.items():
-        new_frames = []
-        for fr in frames:
-            surf = fr.copy()
-            pa = pygame.PixelArray(surf)
-            for old, new in mapping:
-                pa.replace(old, new, distance=0)
-            pa.close()
-            new_frames.append(surf)
-        out[d] = new_frames
-    return out
-
-
 def _generate_player_class_sprites(base: Dict[str, List[pygame.Surface]]) -> Dict[str, Dict[str, List[pygame.Surface]]]:
-    """Кадры игрока по классам: {cid: {direction: [кадры]}}. Рядовой — базовые кадры без копии."""
+    """Кадры игрока по классам (W1.3): {cid: {direction: [8 кадров]}} — Vanguard с тонами класса (CLASS_SKINS).
+    Рядовой — базовые кадры без копии. base не используется: кадры строятся из той же базы (hero_vanguard)."""
+    import hero_vanguard as HV
     result: Dict[str, Dict[str, List[pygame.Surface]]] = {}
     for cid, skin in CLASS_SKINS.items():
-        result[cid] = base if skin is None else _recolor_player_frames(base, skin)
+        if skin is None:
+            result[cid] = base
+        else:
+            result[cid] = HV.frames_for(HV.skin_for(cid, skin))
     return result
 
 

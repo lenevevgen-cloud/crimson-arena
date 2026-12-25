@@ -683,7 +683,9 @@ class Player:
     def current_frame(self, player_sprites: Dict[str, List[pygame.Surface]]) -> pygame.Surface:
         """Текущий кадр анимации по направлению (готовая поверхность, без копии)."""
         frames = player_sprites.get(self.facing) or player_sprites.get("down")
-        return frames[int(self.anim_timer) % len(frames)]
+        # W1.3: 8 кадров (ходьба/стойка/стрельба) — выбор по состоянию; 4 кадра — прежний шаг
+        from hero_vanguard import pick_frame
+        return pick_frame(frames, self.anim_timer, self.moving, self.muzzle_timer > 0.0, self.recoil)
 
     def draw(
         self,
