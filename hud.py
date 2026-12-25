@@ -532,6 +532,8 @@ class HUD:
         self._bestiary_silhouettes: Dict[str, pygame.Surface] = {}
         self._new_icons: Dict[str, pygame.Surface] = {}  # силуэты новых видов для карточек (шаг 30 K)
         self.codex_toggle_rect = pygame.Rect(0, 0, 0, 0)  # переключатель «Всё оружие открыто» (E)
+        # W2.7: «ПРОДОЛЖИТЬ ИГРУ» — первая кнопка паузы; Esc тоже продолжает (main.py)
+        self.pause_continue_rect = pygame.Rect(0, 0, _btn_w(self.pause_font["btn"], "ПРОДОЛЖИТЬ ИГРУ", 300), 48)
         self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.pause_font["btn"], "НАСТРОЙКИ", 300), 48)
         self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.pause_font["btn"], "В ГЛАВНОЕ МЕНЮ", 300), 48)
         self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
@@ -931,7 +933,7 @@ class HUD:
         return THEME_ALT if self.alt_theme else THEME_DEFAULT
 
     def draw_pause(self, surf: pygame.Surface) -> None:
-        """Оверлей паузы с кнопками «Настройки» и «В главное меню» (rect — pause_settings_rect, pause_menu_rect)."""
+        """Оверлей паузы: «Продолжить игру» (первая строка), «Настройки», «В главное меню» (W2.7)."""
         overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
         overlay.fill((10, 12, 18, 175))
         surf.blit(overlay, (0, 0))
@@ -941,8 +943,10 @@ class HUD:
         surf.blit(t1, (self.w // 2 - t1.get_width() // 2, self.h // 2 - 50))
         surf.blit(t2, (self.w // 2 - t2.get_width() // 2, self.h // 2 + 16))
         mouse = _mouse_pos()
-        self.pause_settings_rect.center = (self.w // 2, self.h // 2 + 84)
-        self.pause_menu_rect.center = (self.w // 2, self.h // 2 + 144)
+        self.pause_continue_rect.center = (self.w // 2, self.h // 2 + 84)
+        self.pause_settings_rect.center = (self.w // 2, self.h // 2 + 144)
+        self.pause_menu_rect.center = (self.w // 2, self.h // 2 + 204)
+        self._draw_button(surf, self.pause_continue_rect, "ПРОДОЛЖИТЬ ИГРУ", mouse, (55, 62, 78), font=self.pause_font["btn"])
         self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78), font=self.pause_font["btn"])
         self._draw_button(surf, self.pause_menu_rect, "В ГЛАВНОЕ МЕНЮ", mouse, (55, 62, 78), font=self.pause_font["btn"])
 

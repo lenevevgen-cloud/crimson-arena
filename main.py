@@ -2399,7 +2399,10 @@ class Game:
                     elif ev.key == pygame.K_r:
                         self.start_new_run()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                    if self.hud.pause_settings_rect.collidepoint(mouse_pos):
+                    if self.hud.pause_continue_rect.collidepoint(mouse_pos):
+                        self.state = STATE_PLAYING  # W2.7: кнопка «Продолжить игру» — как Esc/P
+                        self.music.set_ducked(False)
+                    elif self.hud.pause_settings_rect.collidepoint(mouse_pos):
                         self._open_settings()
                     elif self.hud.pause_menu_rect.collidepoint(mouse_pos):
                         self._abandon_run()
