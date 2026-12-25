@@ -1228,13 +1228,13 @@ class Monster:
         # Спрайт: кадр выбирает sprite_frame (оба формата хранилища); фолбэк — цветной круг
         frame = None if self.mtype in ("burrower", "resonator", "wasp", "collector") else self.sprite_frame(monster_sprites)
         if self.mtype == "burrower":
-            MN.draw_burrower(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M1: холмик/силуэт рисует модуль
+            MN.draw_burrower(self, surf, cam_x, cam_y, sx, sy, monster_sprites)  # шаг 30 M1: холмик/силуэт рисует модуль; кадры ai_art2 (W1.2 срез 2)
         elif self.mtype == "resonator":
-            MN.draw_resonator(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M2: корпус, заряд и круг импульса
+            MN.draw_resonator(self, surf, cam_x, cam_y, sx, sy, monster_sprites)  # шаг 30 M2: корпус, заряд и круг импульса
         elif self.mtype == "wasp":
-            MN.draw_wasp(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M3: тело, крылья, пунктир телеграфа
+            MN.draw_wasp(self, surf, cam_x, cam_y, sx, sy, monster_sprites)  # шаг 30 M3: тело, крылья, пунктир телеграфа; кадры ai_art2 (W1.2 срез 2)
         elif self.mtype == "collector":
-            MN.draw_collector(self, surf, cam_x, cam_y, sx, sy)  # шаг 30 M4: мешок, канал, украденное на спине
+            MN.draw_collector(self, surf, cam_x, cam_y, sx, sy, monster_sprites)  # шаг 30 M4: мешок, канал, украденное на спине; кадры ai_art2 (W1.2 срез 2)
         elif frame is None:
             # Фолбэк: цветной круг, если спрайт не найден — игра не падает
             pygame.draw.circle(surf, (200, 70, 80), (sx, sy), int(self.radius))

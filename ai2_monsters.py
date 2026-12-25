@@ -112,3 +112,56 @@ def override_monster_sprites(result: dict, sizes: Dict[str, int], pad_default: i
     for mtype in SLICE:
         total = sizes[mtype] + pad_default
         result[mtype] = build_directions(mtype, total)
+
+
+# ---------------------------------------------------------------------------
+# W1.2, срез 2: burrower, collector, wasp (flyer). Визуальный слой по состояниям.
+# Механика (подземный режим, z пикировщика, канал сборщика) не меняется: модуль даёт только кадры.
+# Служебные состояния ai_art2 НЕ берём: shadow (тень рисует игра), dive_telegraph (пунктир — телеграф игры),
+# underground (маркер прыжка — дублирует игровой маркер). resonator: роли в ai_art2 нет — остаётся процедурным.
+# ---------------------------------------------------------------------------
+SLICE2_GEN: Dict[str, str] = {
+    "burrower": "generate_burrower",
+    "collector": "generate_collector",
+    "wasp": "generate_flyer",
+}
+# состояние игры → состояние ai_art2 (кадры по очереди, 4 шт. или короткий цикл)
+SLICE2_STATES: Dict[str, Dict[str, str]] = {
+    "burrower": {"leap": "attack", "vuln": "vulnerable"},          # холмик под землёй — процедурный (нет в ai_art2)
+    "collector": {"run": "run", "steal": "steal", "full": "run_full"},
+    "wasp": {"flight": "flight", "ground": "stunned"},
+}
+NATIVE = 52          # холст ai_art2; без масштаба
+PAD2 = 2             # поле под контур 1 px с каждой стороны
+
+
+def _states_cache_key(mtype: str, state: str) -> str:
+    return f"{mtype}_{state}"
+
+
+def build_slice2_states(mtype: str) -> Dict[str, List[pygame.Surface]]:
+    """Кадры по состояниям для одного типа: ключ «<тип>_<состояние>» (+ «_l» — зеркало по горизонтали)."""
+    gen = getattr(_ai_module(), SLICE2_GEN[mtype])
+    states = gen(seed=SEED)
+    out: Dict[str, List[pygame.Surface]] = {}
+    size = NATIVE + 2 * PAD2
+    for game_state, ai_state in SLICE2_STATES[mtype].items():
+        frames = states[ai_state]
+        right: List[pygame.Surface] = []
+        left: List[pygame.Surface] = []
+        for img in frames:
+            canvas = pygame.Surface((size, size), pygame.SRCALPHA)
+            canvas.fill((0, 0, 0, 0))
+            canvas.blit(img, (PAD2, PAD2))
+            canvas = _outline(canvas, OUTLINE)
+            right.append(canvas)
+            left.append(pygame.transform.flip(canvas, True, False))
+        out[_states_cache_key(mtype, game_state)] = right
+        out[_states_cache_key(mtype, game_state) + "_l"] = left
+    return out
+
+
+def override_new_type_states(result: dict) -> None:
+    """Добавляет в словарь спрайтов ключи состояний для burrower, collector, wasp (assets._generate_monster_sprites)."""
+    for mtype in SLICE2_GEN:
+        result.update(build_slice2_states(mtype))

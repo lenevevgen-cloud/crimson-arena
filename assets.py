@@ -641,6 +641,8 @@ def _generate_monster_sprites() -> Dict[str, Dict[str, List[pygame.Surface]]]:
     # W1.2, срез 1: роли ai_art2 вместо процедурных спрайтов для shield/spitter/toxic/tank/buffer (ai2_monsters.py)
     from ai2_monsters import override_monster_sprites  # локальный импорт: модуль не нужен вне сборки ассетов
     override_monster_sprites(result, MONSTER_SIZES, 32)
+    from ai2_monsters import override_new_type_states  # W1.2 срез 2: состояния burrower/collector/wasp
+    override_new_type_states(result)
     return result
 
 

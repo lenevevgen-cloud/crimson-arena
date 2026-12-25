@@ -25,6 +25,8 @@ import pygame
 # Общее
 # ---------------------------------------------------------------------------
 NEW_TYPES = ("burrower", "resonator", "wasp", "collector")
+# Контур 1 px у процедурных силуэтов (стандарт контуров спрайтов, решение автора по срезу 1): ядро ui2 P07
+OUTLINE_RGB = (242, 246, 255)
 
 # Источник сида локальных генераторов: порядок создания монстров детерминирован, глобальный random не нужен.
 _SEED_SEQ = itertools.count(1)
@@ -211,8 +213,33 @@ def burrower_speed(rng: random.Random, speed_scale: float, elite_speed: float) -
     return rng.uniform(*BURROW_SPEED) * speed_scale * elite_speed
 
 
-def draw_burrower(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int) -> None:
-    """Рисунок Рыхлителя: холмик под землёй, низкий силуэт на земле, маркер на полу."""
+def state_frame(sprites, mtype: str, state: str, m) -> Optional[pygame.Surface]:
+    """Кадр состояния из словаря спрайтов («<тип>_<состояние>», «_l» — зеркало влево); None — процедурный рисунок."""
+    if not sprites:
+        return None
+    dx = m.player_dir[0] if m.player_dir is not None else 1.0
+    key = f"{mtype}_{state}" + ("_l" if dx < 0.0 else "")
+    frames = sprites.get(key)
+    if not frames:
+        return None
+    return frames[int(m.anim_timer * 6.0) % len(frames)]
+
+
+def draw_burrower_telegraph(m, surf: pygame.Surface, cam_x: float, cam_y: float) -> None:
+    """Телеграф Рыхлителя: маркер прыжка на полу (фазы warn и leap). Логика не трогается — код перенесён из draw_burrower."""
+    st = m.nstate
+    if st.phase in ("warn", "leap"):
+        # Маркер: круг радиуса 70 на полу, полупрозрачная заливка
+        mx_, my_ = int(st.tx - cam_x), int(st.ty - cam_y)
+        r = int(BURROW_BLAST_R)
+        fill = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+        pygame.draw.circle(fill, (255, 140, 40, 48), (r, r), r)
+        surf.blit(fill, (mx_ - r, my_ - r))
+        pygame.draw.circle(surf, (255, 140, 40), (mx_, my_), r, 3)
+
+
+def draw_burrower(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int, sprites=None) -> None:
+    """Рисунок Рыхлителя: холмик под землёй (процедурный), на земле — кадры ai_art2 (прыжок, лежание)."""
     st = m.nstate
     # Пыльная дорожка (круги с затуханием): рисуется под холмиком, в мировых координатах
     for tx_, ty_, age in st.trail:
@@ -224,20 +251,14 @@ def draw_burrower(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, 
         pygame.draw.circle(dust, (150, 120, 90, int(120 * k)), (r + 1, r + 1), r)
         surf.blit(dust, dust.get_rect(center=(int(tx_ - cam_x), int(ty_ - cam_y))))
 
-    if st.phase in ("warn", "leap"):
-        # Маркер: круг радиуса 70 на полу, полупрозрачная заливка
-        mx_, my_ = int(st.tx - cam_x), int(st.ty - cam_y)
-        r = int(BURROW_BLAST_R)
-        fill = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
-        pygame.draw.circle(fill, (255, 140, 40, 48), (r, r), r)
-        surf.blit(fill, (mx_ - r, my_ - r))
-        pygame.draw.circle(surf, (255, 140, 40), (mx_, my_), r, 3)
+    draw_burrower_telegraph(m, surf, cam_x, cam_y)
 
     if m.burrowed:
         # Холмик: купол и трещины; перед выпрыгом ядро мигает оранжевым в ритме WARN
         w, h = int(BURROW_RADIUS * 2.0), int(BURROW_RADIUS * 1.3)
         mound = pygame.Rect(0, 0, w, h)
         mound.center = (sx, sy)
+        pygame.draw.ellipse(surf, OUTLINE_RGB, mound.inflate(2, 2))  # контур 1 px (P07)
         pygame.draw.ellipse(surf, (110, 80, 55), mound)
         pygame.draw.ellipse(surf, (70, 48, 32), mound, 2)
         core_col = (110, 70, 50)
@@ -246,7 +267,12 @@ def draw_burrower(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, 
         pygame.draw.circle(surf, core_col, (sx, sy), 5)
         return
 
-    # Низкий силуэт на земле (прыжок и лежание): корпус и бур-конус в сторону игрока
+    frame = state_frame(sprites, "burrower", "leap" if st.phase == "leap" else "vuln", m)
+    if frame is not None:
+        surf.blit(frame, frame.get_rect(center=(sx, sy)))
+        return
+
+    # Запасной рисунок (нет кадров): низкий силуэт на земле, бур-конус в сторону игрока
     body = pygame.Rect(0, 0, int(BURROW_RADIUS * 2.0), int(BURROW_RADIUS * 1.2))
     body.center = (sx, sy)
     pygame.draw.ellipse(surf, (120, 95, 70), body)
@@ -279,7 +305,8 @@ RES_SEEK_CD = 0.25             # не ТЗ: как часто пересчиты
 RES_SEEK_RANGE = 520.0         # не ТЗ: группы дальше этого радиуса не видны резонатору
 RES_HOVER = 60.0               # не ТЗ: у группы-цели стоит, не втискивается в центр
 RES_GROUP_R = 160.0            # не ТЗ: группа = союзники в радиусе импульса от её центра
-RES_RING_RGB = (110, 220, 255)  # ободок ускоренного врага (цвет не ТЗ, отличается от баффа Раздувателя)
+RES_RING_RGB = (110, 220, 255)
+RES_BODY_RGB = (223, 231, 245)  # P06 #dfe7f5 (ui2 ядро): тёмный корпус 1.14:1 не проходил на тёмных полах; подбор — отчёт среза 2 (на ок автора)
 
 
 def resonator_pick_target(m, monsters) -> Optional[Tuple[float, float]]:
@@ -369,8 +396,8 @@ def resonator_move(m, dt: float, px: float, py: float, nx: float, ny: float, dis
     return (nx * m.speed, ny * m.speed)
 
 
-def draw_resonator(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int) -> None:
-    """Рисунок Резонатора: корпус с антенной на спине; на спине кольцо заряда, на полу — круг радиуса 160 во время заряда."""
+def draw_resonator_telegraph(m, surf: pygame.Surface, sx: int, sy: int) -> None:
+    """Телеграф Резонатора: круг импульса на полу во время заряда (фаза charge). Код перенесён из draw_resonator."""
     st = m.nstate
     if st.phase == "charge":
         p = 1.0 - st.t / RES_CHARGE_S  # прогресс заряда 0..1
@@ -379,12 +406,20 @@ def draw_resonator(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int,
         pygame.draw.circle(fill, (110, 220, 255, int(20 + 50 * p)), (r, r), r)
         surf.blit(fill, (sx - r, sy - r))
         pygame.draw.circle(surf, RES_RING_RGB, (sx, sy), r, 2)
+
+
+def draw_resonator(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int, sprites=None) -> None:
+    """Рисунок Резонатора: корпус с антенной на спине; на спине кольцо заряда, на полу — круг радиуса 160 во время заряда.
+    Кадров ai_art2 у резонатора нет (роли в mapping нет) — корпус остаётся процедурным."""
+    st = m.nstate
+    draw_resonator_telegraph(m, surf, sx, sy)
     if st.flash > 0.0:
         grow = int((RES_FLASH_S - st.flash) / RES_FLASH_S * RES_EFFECT_R)
         pygame.draw.circle(surf, RES_RING_RGB, (sx, sy), max(4, grow), 3)
 
-    # Корпус: овал с тёмным контуром, сердечник мигает в ритме заряда
-    body_col = (58, 96, 118)
+    # Корпус: овал с тёмным контуром, сердечник мигает в ритме заряда; снаружи — контур 1 px (P07)
+    body_col = RES_BODY_RGB
+    pygame.draw.circle(surf, OUTLINE_RGB, (sx, sy), int(RES_RADIUS) + 1)
     pygame.draw.circle(surf, body_col, (sx, sy), int(RES_RADIUS))
     pygame.draw.circle(surf, (30, 48, 60), (sx, sy), int(RES_RADIUS), 2)
     core = (150, 240, 255) if st.phase == "charge" and int(st.t * 14.0) % 2 == 0 else (90, 170, 200)
@@ -527,8 +562,8 @@ def _seek(x: float, y: float, tx: float, ty: float, dt: float, speed: float) -> 
     return (dx / d * v, dy / d * v)
 
 
-def draw_wasp(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int) -> None:
-    """Рисунок Веспы. sx, sy — положение тела (с учётом высоты). Пунктир телеграфа — на полу, к текущей цели."""
+def draw_wasp_telegraph(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int) -> None:
+    """Телеграф Веспы: пунктир от тела к точке на полу (фаза tele). Код перенесён из draw_wasp."""
     st = m.nstate
     if st.phase == "tele":
         # Пунктир от тела к точке на полу (текущая позиция игрока)
@@ -547,6 +582,23 @@ def draw_wasp(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: 
                 on = not on
         pygame.draw.circle(surf, WASP_TELE_COLOR, (gx, gy), 4, 1)
 
+
+def draw_wasp(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int, sprites=None) -> None:
+    """Рисунок Веспы. sx, sy — положение тела (с учётом высоты). В полёте (z > 1) — кадры полёта, на земле — кадры оглушения.
+    Пунктир телеграфа — на полу, к текущей цели (рисуется первым, как раньше)."""
+    st = m.nstate
+    draw_wasp_telegraph(m, surf, cam_x, cam_y, sx, sy)
+
+    frame = state_frame(sprites, "wasp", "flight" if m.z > 1.0 else "ground", m)
+    if frame is not None:
+        surf.blit(frame, frame.get_rect(center=(sx, sy)))
+        if m.frost_t > 0.0:
+            ice = pygame.Surface((frame.get_width(), frame.get_height()), pygame.SRCALPHA)
+            pygame.draw.ellipse(ice, (150, 215, 245, 80), ice.get_rect())
+            surf.blit(ice, ice.get_rect(center=(sx, sy)))
+        return
+
+    # Запасной рисунок (нет кадров): крылья, корпус, жало
     # Крылья: взмах по anim_timer; на земле (оглушена/заморожена) — не машут
     airborne = m.z > 1.0
     flap = 3.0 + 3.0 * math.sin(m.anim_timer * 18.0) if airborne else 1.0
@@ -674,15 +726,26 @@ def collector_move(m, dt: float, px: float, py: float, nx: float, ny: float) -> 
     return (nx * m.speed, ny * m.speed)
 
 
-def draw_collector(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int) -> None:
-    """Рисунок Сборщика: мешок-корпус, канал подбора кольцом, украденное на спине."""
+def draw_collector(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int, sprites=None) -> None:
+    """Рисунок Сборщика: кадры ai_art2 (шаг, кража у предмета, полный мешок); канал — дугой, украденное — на спине."""
     st = m.nstate
     r = int(COLLECTOR_RADIUS)
-    pygame.draw.circle(surf, (96, 76, 128), (sx, sy), r)
-    pygame.draw.circle(surf, (40, 30, 60), (sx, sy), r, 2)
-    # мешок: узел сверху и складка
-    pygame.draw.line(surf, (40, 30, 60), (sx - 6, sy - r + 2), (sx + 6, sy - r + 2), 2)
-    pygame.draw.circle(surf, (210, 190, 240), (sx, sy), 3)
+    if st.carry is not None:
+        state = "full"
+    elif st.tgt is not None and st.chan > 0.0:
+        state = "steal"
+    else:
+        state = "run"
+    frame = state_frame(sprites, "collector", state, m)
+    if frame is not None:
+        surf.blit(frame, frame.get_rect(center=(sx, sy)))
+    else:
+        # Запасной рисунок (нет кадров): мешок-корпус
+        pygame.draw.circle(surf, (96, 76, 128), (sx, sy), r)
+        pygame.draw.circle(surf, (40, 30, 60), (sx, sy), r, 2)
+        # мешок: узел сверху и складка
+        pygame.draw.line(surf, (40, 30, 60), (sx - 6, sy - r + 2), (sx + 6, sy - r + 2), 2)
+        pygame.draw.circle(surf, (210, 190, 240), (sx, sy), 3)
     # канал подбора: дуга над корпусом растёт за 1.5 с
     if st.tgt is not None and st.carry is None and st.chan > 0.0:
         prog = min(1.0, st.chan / COLLECTOR_CHANNEL_S)

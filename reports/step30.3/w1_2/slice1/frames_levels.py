@@ -4,6 +4,7 @@
 На поле — 6 монстров: shield, spitter, toxic, tank, buffer (срез) и zombie (эталон, не менялся).
 """
 import os
+import random
 import sys
 import tempfile
 
@@ -48,19 +49,24 @@ def make_game(level: int) -> "M.Game":
 
 
 for level in range(1, 11):
+    random.seed(1000 + level)  # детерминизм (как в срезе 2)
     g = make_game(level)
+    g.player.hp = g.player.max_hp
     cx, cy = g.cam_x, g.cam_y
     g.monsters = []
     for mtype, (sx, sy) in zip(TYPES, SLOTS):
         m = MO.Monster(mtype, cx + sx, cy + sy, hp_scale=1.0, speed_scale=1.0)
         m.wave_id = 0
         m.facing = "right"
+        m.elite = False  # без случайной ауры элиты
         g.monsters.append(m)
+    g.player.hp = g.player.max_hp
     g.draw()
     g.draw()  # второй кадр: окно загрузки уровня («Готово») уже не лежит поверх поля
     pygame.image.save(g.screen, os.path.join(OUT, f"L{level:02d}.png"))
     # фон без монстров: по разнице с L* находим пиксели спрайтов (чек-скрипт check_visual.py)
     g.monsters = []
+    g.player.hp = g.player.max_hp
     g.draw()
     g.draw()
     pygame.image.save(g.screen, os.path.join(OUT, f"bg_L{level:02d}.png"))
