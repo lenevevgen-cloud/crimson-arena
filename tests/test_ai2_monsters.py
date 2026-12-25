@@ -58,10 +58,26 @@ def test_slice_frames_have_alpha_and_content() -> None:
             assert (alpha > 0).sum() > 200, (mtype, int((alpha > 0).sum()))
 
 
-def test_procedural_zombie_untouched() -> None:
+def test_zombie_is_in_ai2_style_slice() -> None:
+    """W1.2a: zombie — в срезе стиля ai_art2 (локальный генератор ai2_zombie.py), 4 кадра walk, без #000000."""
     d = _sprites()
-    assert "zombie" not in AI2.SLICE
+    assert "zombie" in AI2.SLICE
     assert set(d["zombie"]) == {"down", "up", "left", "right"}
+    import ai2_zombie as Z
+    palette = {Z.INK, Z.MUD, Z.MOSS, Z.BONE, Z.RUST, AI2.OUTLINE}
+    for state, frames in Z.generate_zombie(seed=AI2.SEED).items():
+        for img in frames:
+            assert img.get_size() == (Z.SIZE, Z.SIZE), state
+            px = {tuple(img.get_at((x, y)))[:3] for x in range(Z.SIZE) for y in range(Z.SIZE) if img.get_at((x, y)).a}
+            assert px <= palette, (state, sorted(px - palette))
+            assert (0, 0, 0) not in px, state
+            # поле ≥ 3 px от края холста (критерий DESIGN.md)
+            alpha = pygame.surfarray.pixels_alpha(img)
+            assert alpha[:3, :].max() == 0 and alpha[-3:, :].max() == 0, state
+            assert alpha[:, :3].max() == 0 and alpha[:, -3:].max() == 0, state
+    # кадры шага различаются (цикл не вырожден)
+    walk = Z.generate_zombie(seed=AI2.SEED)["walk"]
+    assert len({pygame.image.tobytes(f, "RGBA") for f in walk}) == 4
 
 
 def test_live_monster_draws_slice_sprite() -> None:

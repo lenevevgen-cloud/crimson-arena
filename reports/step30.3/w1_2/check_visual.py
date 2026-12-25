@@ -7,6 +7,9 @@
 Метрики (решения автора):
 1. Контраст силуэта к полу (WCAG, средние цвета спрайта и кольца пола 6 px), порог ≥ 2:1 (RULE).
    Маска спрайта = |Δ| ≥ 12 между кадром с монстрами и кадром без монстров (bg_L*.png).
+   Тень летящего — отдельный слой juice под монстром, не часть силуэта (решение автора, W1.2a): маска и цвет
+   спрайта берутся из контрольного прохода L*_ns.png (те же монстры, тень подменена прозрачной; frames_levels.py).
+   Тот же контрольный кадр — для окклюзии телеграфов. Исключённая тень считается и выводится по уровням.
 2. Касание границы окна слота (±64 px), перекрытие bbox соседей, спилл вне окон.
 3. Телеграфы (пиксельно, решение автора 3): каждый телеграф рисуется реальным кодом игры на фоне без монстров
    (Monster._draw_telegraph для boss: nova, summon, charge; monsters_new: пунктир Веспы, маркер Рыхлителя, круг
@@ -84,7 +87,7 @@ def window(sx, sy, w, h):
 def analyse_sprites(mode, types, slots):
     rows, overlaps = [], []
     for level in range(1, 11):
-        fg = arr(pygame.image.load(os.path.join(HERE, slice_dir, mode, f"L{level:02d}.png")))
+        fg = arr(pygame.image.load(os.path.join(HERE, slice_dir, mode, f"L{level:02d}_ns.png")))  # без тени
         bg = arr(pygame.image.load(os.path.join(HERE, slice_dir, mode, f"bg_L{level:02d}.png")))
         diff = np.abs(fg - bg).sum(axis=2) >= DIFF
         h, w = diff.shape
@@ -118,6 +121,16 @@ def analyse_sprites(mode, types, slots):
         spill = int((diff & ~covered).sum())
         overlaps.append((level, spill, n, "PASS" if spill == 0 and n == 0 else "FAIL"))
     return rows, overlaps
+
+
+def shadow_audit(mode):
+    """Пикселей тени, исключённых из маски, по уровням: отличие L*.png (с тенью) от L*_ns.png (без тени)."""
+    out = []
+    for level in range(1, 11):
+        full = arr(pygame.image.load(os.path.join(HERE, slice_dir, mode, f"L{level:02d}.png")))
+        ns = arr(pygame.image.load(os.path.join(HERE, slice_dir, mode, f"L{level:02d}_ns.png")))
+        out.append((level, int((np.abs(full - ns).sum(axis=2) > 0).sum())))
+    return out
 
 
 def telegraph_cases(types, slots):
@@ -170,7 +183,7 @@ def draw_case(surf, spec, sx, sy):
 def analyse_telegraphs(mode, types, slots):
     out = {}  # (уровень, вид) -> dict(min_c, min_v, art, fail_v, n)
     for level in range(1, 11):
-        fg = arr(pygame.image.load(os.path.join(HERE, slice_dir, mode, f"L{level:02d}.png")))
+        fg = arr(pygame.image.load(os.path.join(HERE, slice_dir, mode, f"L{level:02d}_ns.png")))  # без тени
         bg_surf = pygame.image.load(os.path.join(HERE, slice_dir, mode, f"bg_L{level:02d}.png"))
         bg = arr(bg_surf)
         sprites = np.abs(fg - bg).sum(axis=2) >= DIFF
@@ -223,6 +236,10 @@ def main(slice_name):
         for r in rows:
             fails += r[6] == "FAIL"
             lines.append(f"| L{r[0]:02d} | {r[1]} | {r[2]} | {r[3]} | {r[4]} | {r[5] if r[5] is not None else '—'} | {r[6]} | {r[7]} |")
+        lines.append("\nТень исключена из маски (отличие L*.png от L*_ns.png), пикс.:\n")
+        lines.append("| " + " | ".join(f"L{lv:02d}" for lv, _ in shadow_audit(mode)) + " |")
+        lines.append("|" + "---|" * 10)
+        lines.append("| " + " | ".join(str(n) for _, n in shadow_audit(mode)) + " |")
         lines.append("\nСпилл вне окон и перекрытие bbox соседей:\n")
         lines.append("| уровень | спилл, пикс. | перекрытий bbox | итог |")
         lines.append("|---|---|---|---|")

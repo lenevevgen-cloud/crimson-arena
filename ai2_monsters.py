@@ -22,6 +22,7 @@ _AI2_PATH = os.path.join(ROOT, "ai_art2", "ai_sprites.py")
 
 # тип игры → имя генератора в ai_art2/ai_sprites.py (роль)
 SLICE: Dict[str, str] = {
+    "zombie": "ai2_zombie.generate_zombie",   # W1.2a: локальный генератор в стиле ai_art2 (роли нет в ai_art2)
     "shield": "generate_shieldbearer",
     "spitter": "generate_marksman",
     "toxic": "generate_lobber",
@@ -75,9 +76,18 @@ def _four(frames: List[pygame.Surface]) -> List[pygame.Surface]:
     return out
 
 
+def _generator(mtype: str):
+    """Генератор роли: ai_art2/ai_sprites.py (по имени) или локальный модуль (zombie, W1.2a)."""
+    name = SLICE[mtype]
+    if "." in name:
+        mod_name, fn = name.split(".", 1)
+        import importlib
+        return getattr(importlib.import_module(mod_name), fn)
+    return getattr(_ai_module(), name)
+
+
 def _front_frames(mtype: str) -> List[pygame.Surface]:
-    gen = getattr(_ai_module(), SLICE[mtype])
-    states = gen(seed=SEED)
+    states = _generator(mtype)(seed=SEED)
     key = "walk" if "walk" in states else "idle"
     return _four(states[key])
 

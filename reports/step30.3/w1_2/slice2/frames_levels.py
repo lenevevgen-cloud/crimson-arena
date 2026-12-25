@@ -1,7 +1,7 @@
 """W1.2, срез 2: кадры боя по каждому уровню (живая сцена), 10 слотов. Запуск:
   /tmp/venv_arena/bin/python frames_levels.py <корень_кода> <before|after>
 Выход: reports/step30.3/w1_2/slice2/<mode>/L01.png … L10.png и bg_L01.png … bg_L10.png (логический кадр 1280×720).
-Ряд 1 (y=230): shield, spitter, toxic, tank, buffer. Ряд 2 (y=470): zombie (эталон), burrower, collector, wasp, resonator.
+Ряд 1 (y=230): shield, spitter, toxic, tank, buffer. Ряд 2 (y=470): zombie (W1.2a: стиль ai_art2), burrower, collector, wasp, resonator.
 Wasp стоит в полёте (z = WASP_Z = 42), burrower — под землёй (холмик), остальные — на земле.
 """
 import os
@@ -73,6 +73,16 @@ for level in range(1, 11):
     g.draw()
     g.draw()  # второй кадр: окно загрузки уровня уже не лежит поверх поля
     pygame.image.save(g.screen, os.path.join(OUT, f"L{level:02d}.png"))
+    # контрольный проход без тени (решение автора, W1.2a): тень — отдельный слой juice под монстром, не силуэт.
+    # Те же монстры, те же состояние и порядок отрисовки; подменяется только shadow_sprite (прозрачный 1×1).
+    _shadow_real = MO.shadow_sprite
+    MO.shadow_sprite = lambda rx: pygame.Surface((1, 1), pygame.SRCALPHA)
+    try:
+        g.draw()
+        g.draw()
+    finally:
+        MO.shadow_sprite = _shadow_real
+    pygame.image.save(g.screen, os.path.join(OUT, f"L{level:02d}_ns.png"))
     g.monsters = []
     g.player.hp = g.player.max_hp
     g.draw()

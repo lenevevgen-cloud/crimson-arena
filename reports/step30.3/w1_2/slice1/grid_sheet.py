@@ -23,7 +23,7 @@ sheet = pygame.Surface((W, H + 10))
 sheet.fill((18, 20, 28))
 y = 6
 for title, mode in blocks:
-    sheet.blit(FONT.render(f"{title} — срез 1: shield, spitter, toxic, tank, buffer + zombie (эталон)", True, (235, 240, 250)), (PAD, y))
+    sheet.blit(FONT.render(f"{title} — срез 1: shield, spitter, toxic, tank, buffer + zombie (W1.2a, стиль ai_art2)", True, (235, 240, 250)), (PAD, y))
     y += 28
     for level in range(1, 11):
         r, c = divmod(level - 1, cols)
