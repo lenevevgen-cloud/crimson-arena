@@ -1234,6 +1234,29 @@ class Game:
         for mk in self._death_marks_for_level(self.level_idx + 1):  # номер уровня как у смерти (reached_level)
             self.screen.blit(spr, (int(mk["x"] - cx) - half, int(mk["y"] - cy) - half))
 
+    def _draw_death_marker_on_player(self, cx: float, cy: float, aw: int, ah: int) -> None:
+        """W1.3 (решение автора, вариант А): маркер смерти E2 поверх тела героя.
+        Метка накладывается только там, где непрозрачен кадр героя (маска по альфе), поэтому ящики и стены
+        под ногами не перекрываются (правило 3e). Клип — прямоугольник арены. Только рисование."""
+        if self._death_freeze_t is None or self.player is None or self.state != STATE_PLAYING:
+            return
+        frame = self.player.current_frame(self._player_frames())
+        fw, fh = frame.get_width(), frame.get_height()
+        fx = int(self.player.x - cx) - fw // 2
+        fy = int(self.player.y - cy) - fh // 2
+        spr = death_marker_sprite()
+        mx = int(self.player.x - cx) - spr.get_width() // 2 - fx
+        my = int(self.player.y + DEATH_MARKER_DY - cy) - spr.get_height() // 2 - fy
+        layer = pygame.Surface((fw, fh), pygame.SRCALPHA)
+        layer.fill((0, 0, 0, 0))
+        layer.blit(spr, (mx, my))
+        body = pygame.mask.from_surface(frame).to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(0, 0, 0, 0))
+        layer.blit(body, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)  # альфа метки только там, где тело
+        old_clip = self.screen.get_clip()
+        self.screen.set_clip(pygame.Rect(int(-cx), int(-cy), aw, ah).clip(self.screen.get_rect()))
+        self.screen.blit(layer, (fx, fy))
+        self.screen.set_clip(old_clip)
+
     def _draw_death_marker(self, cx: float, cy: float, aw: int, ah: int) -> None:
         """Наземный маркер текущей смерти E2 под ногами игрока, в заморозке до итогов (шаг 30.3, 3e).
         Рисуется сразу после пола и до рамки и препятствий: стены и ящики его перекрывают.
@@ -3086,6 +3109,8 @@ class Game:
         self.particles.draw_dash_under_player(self.screen, cx, cy)  # след рывка (частица + силуэты) до игрока (п.7)
         self.player.draw(self.screen, cx, cy, self._player_frames(),
                          self.assets["weapons"], self.assets["muzzle"])
+        # W1.3, решение автора (вариант А): маркер смерти поверх тела героя; препятствия не перекрывает (3e)
+        self._draw_death_marker_on_player(cx, cy, aw, ah)
 
         # Дрон поверх арены
         if self.player.shop_rank("combat_drone") > 0:
