@@ -446,6 +446,7 @@ class Game:
         self._konami_buf: List[int] = []  # последние клавиши в меню для пасхалки (шаг 27 F)
         # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
         self.run_class = self._usable_class(self.save.last_class)
+        self._camp_info: Optional[str] = None  # W2.6: открытая панель героя в лагере (класс) или None
         self.best = max(self._load_best(), self.save.best_score)
         # Громкость (ползунки 0..1 из progress.json); базовые уровни менеджеров сохраняют прежний баланс
         self._music_base = self.music.master
@@ -2224,6 +2225,7 @@ class Game:
     def _go_camp(self) -> None:
         """Лагерь: из дерева умений, выбора уровня и меню. Музыка меню не меняется."""
         self.state = STATE_CAMP
+        self._camp_info = None
 
     def _open_level_select(self) -> None:
         """Выбор уровня (сложность — на карточках). Фокус — последний пройденный уровень."""
@@ -2232,7 +2234,15 @@ class Game:
         self._level_keyboard = False
 
     def _handle_camp_event(self, ev: pygame.event.Event, pos: Tuple[int, int]) -> None:
-        """Лагерь: клик по герою — класс забега (закрытый не берётся); кнопки — переходы; Esc — меню."""
+        """Лагерь: клик по герою — класс забега (закрытый не берётся) и панель героя (W2.6);
+        кнопки — переходы; Esc — меню. Пока открыта панель: Esc/Enter/клик мимо закрывают её, лагерь не трогается."""
+        if self._camp_info is not None:
+            if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
+                self._camp_info = None
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                if CP.panel_close_at(ev.pos) or not CP.panel_contains(ev.pos):
+                    self._camp_info = None
+            return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
                 self._go_menu()
@@ -2244,6 +2254,7 @@ class Game:
             cid = CP.hero_at(CLASS_ORDER, ev.pos)
             if cid is not None:
                 self._select_class(cid)
+                self._camp_info = cid
                 return
             key = CP.button_at(ev.pos)
             if key == "skill":
@@ -2993,6 +3004,8 @@ class Game:
             CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
                          mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos),
                          fire_t=pygame.time.get_ticks() / 1000.0)
+            if self._camp_info is not None:
+                CP.draw_hero_panel(self.screen, self._camp_info, self.assets, self.save)
             self._present()
             return
         if self.state == STATE_LEVEL_SELECT:

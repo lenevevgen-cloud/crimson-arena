@@ -14,6 +14,7 @@ import pygame
 
 import hud_text as HT
 from player import CHARACTER_CLASSES
+from weapons import WEAPONS
 from scene_ai2.animated_campfire import FIRE_REGION, FireLayer
 from scene_ai2.background import CANVAS, MENU_SLOTS
 from scene_ai2.scene import FIRE_HEARTH, palette_rgb, render_menu_surface
@@ -185,3 +186,107 @@ def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
         text = "Клик по герою — класс забега · Enter — выбор уровня"
     hint = HT.fit(text, "xs", HT.DIM, FRAME_W - 48)
     _plate_text(surf, hint, (FRAME_W // 2, FRAME_H - 14), pad=(12, 3))
+
+
+# ---------------------------------------------------------------------------
+# W2.6: панель описания героя (клик по герою в лагере).
+# Крупный герой (HERO_BOX, целое кратное), полоски ARMOR / FIREPOWER / MOBILITY,
+# особенности класса. Значения полосок — производные от стартовых параметров класса
+# (CharacterClass), баланс не меняется; таблица огневой мощи — по стартовому оружию.
+# ---------------------------------------------------------------------------
+PANEL_RECT = pygame.Rect(260, 70, 760, 540)
+PANEL_CLOSE = pygame.Rect(FRAME_W // 2 - 110, PANEL_RECT.bottom - 60, 220, 40)
+PANEL_SEGMENTS = 5
+PANEL_STAT_TITLES = ("ARMOR", "FIREPOWER", "MOBILITY")
+# огневая мощь по стартовому оружию (1..5): пистолет 2, автомат 3, дробовик 4
+FIREPOWER_BY_WEAPON = {"pistol": 2, "smg": 3, "shotgun": 4}
+
+
+def class_profile(cid: str) -> Dict[str, object]:
+    """Полоски и особенности класса для панели (значения 1..5 и список строк)."""
+    spec = CHARACTER_CLASSES[cid]
+    armor = max(1, min(5, round(3 * spec.max_hp_mult)))
+    mobility = max(1, min(5, round(3 + (spec.speed_mult - 1) * 10 + (spec.dash_charges - 1))))
+    firepower = FIREPOWER_BY_WEAPON.get(spec.weapon, 2)
+    feats = [f"Оружие: {WEAPONS[spec.weapon].name}",
+             f"Рывки: {spec.dash_charges}",
+             f"Запас HP: x{spec.max_hp_mult:g}" if spec.max_hp_mult != 1.0 else "Запас HP: базовый",
+             f"Скорость: x{spec.speed_mult:g}" if spec.speed_mult != 1.0 else "Скорость: базовая"]
+    if spec.drone:
+        feats.append("Дрон с начала забега")
+    if spec.coin_mult != 1.0:
+        feats.append(f"Монеты: x{spec.coin_mult:g}")
+    return {"stats": (("ARMOR", armor), ("FIREPOWER", firepower), ("MOBILITY", mobility)),
+            "features": feats, "rule": spec.rule.replace("×", "x"), "name": spec.name}
+
+
+def panel_close_at(pos) -> bool:
+    return PANEL_CLOSE.collidepoint(pos)
+
+
+def panel_contains(pos) -> bool:
+    return PANEL_RECT.collidepoint(pos)
+
+
+def draw_hero_panel(surf: pygame.Surface, cid: str, assets: dict, save) -> None:
+    """Панель героя поверх лагеря: затемнение палитрой (α 170), карточка, герой ×2, полоски, особенности."""
+    dim = pygame.Surface((FRAME_W, FRAME_H), pygame.SRCALPHA)
+    dim.fill((*_rgb(HT.PALETTE["P00"]), 170))
+    surf.blit(dim, (0, 0))
+    pygame.draw.rect(surf, PLATE, PANEL_RECT, border_radius=6)
+    pygame.draw.rect(surf, ACCENT, PANEL_RECT, 2, border_radius=6)
+
+    prof = class_profile(cid)
+    unlocked = save.class_unlocked(cid)
+    title = HT.fit(prof["name"], "lg", HT.HEAD, PANEL_RECT.w - 40)
+    surf.blit(title, title.get_rect(center=(PANEL_RECT.centerx, PANEL_RECT.y + 34)))
+
+    # крупный герой: кадр ×2 (136 px) на подложке слева
+    skins = assets.get("player_classes", {})
+    frames = skins.get(cid, assets["player"])
+    sprite = pygame.transform.scale(frames["down"][0], (HERO_BOX, HERO_BOX))
+    if not unlocked:
+        sprite = _dark(sprite)
+    stage = pygame.Rect(PANEL_RECT.x + 40, PANEL_RECT.y + 80, 200, 220)
+    pygame.draw.rect(surf, PLATE_HOVER, stage, border_radius=4)
+    pygame.draw.rect(surf, EDGE, stage, 1, border_radius=4)
+    surf.blit(sprite, sprite.get_rect(center=stage.center))
+
+    # правая колонка: особенность, полоски, параметры
+    x0 = PANEL_RECT.x + 280
+    colw = PANEL_RECT.right - 40 - x0
+    y = PANEL_RECT.y + 80
+    rule_lines = HT.wrap_lines("Особенность: " + prof["rule"], "sm", colw, max_lines=2)
+    for line in rule_lines:
+        t = HT.render(line, "sm", HT.TEXT)
+        surf.blit(t, (x0, y))
+        y += HT.line_height("sm") + 2
+    y += 14
+    label_w = 150
+    seg_w, seg_h, gap = 40, 16, 6
+    for stat, value in prof["stats"]:
+        lab = HT.render(stat, "xs", HT.HEAD if unlocked else HT.DIM)
+        surf.blit(lab, (x0, y + (seg_h - lab.get_height()) // 2))
+        sx = x0 + label_w
+        for i in range(PANEL_SEGMENTS):
+            r = pygame.Rect(sx + i * (seg_w + gap), y, seg_w, seg_h)
+            if i < value:
+                pygame.draw.rect(surf, ACCENT if unlocked else EDGE, r, border_radius=2)
+            else:
+                pygame.draw.rect(surf, PLATE, r, border_radius=2)
+            pygame.draw.rect(surf, EDGE, r, 1, border_radius=2)
+        y += seg_h + 18
+    y += 10
+    head = HT.render("Параметры класса", "xs", HT.HEAD if unlocked else HT.DIM)
+    surf.blit(head, (x0, y))
+    y += HT.line_height("xs") + 6
+    for feat in prof["features"]:
+        t = HT.fit("· " + feat, "sm", HT.TEXT if unlocked else HT.DIM, colw)
+        surf.blit(t, (x0, y))
+        y += HT.line_height("sm") + 4
+
+    if not unlocked:
+        hint = HT.fit(save.class_unlock_hint(cid), "xs", HT.DIM, colw)
+        surf.blit(hint, (x0, PANEL_RECT.bottom - 110))
+
+    _button(surf, PANEL_CLOSE, "ЗАКРЫТЬ [Esc]", PANEL_CLOSE.collidepoint(pygame.mouse.get_pos()))
