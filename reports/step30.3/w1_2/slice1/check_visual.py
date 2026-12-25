@@ -106,6 +106,64 @@ def telegraph_static() -> str:
     return "да" if only_boss else "НЕТ"
 
 
+TG_PHASES = (0.0, 0.5, 0.9)  # доля прошедшего времени телеграфа (left = BOSS_TELEGRAPH_S * (1 - phase))
+TG_VIS_RULE = 0.8  # видимая доля телеграфа (предложение, на ок автора)
+
+
+def _tg_cases():
+    import monsters as MO
+    cases = []
+    for kind in ("nova", "summon"):
+        for ph in TG_PHASES:
+            cases.append((kind, (1, 0), ph))
+    for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        for ph in TG_PHASES:
+            cases.append(("charge", d, ph))
+    return MO, cases
+
+
+def telegraph_pixels(mode: str) -> list:
+    """Строки (уровень, тип слота, вид, контраст min, видимая доля min, пикс. перекрытия min/max)."""
+    MO, cases = _tg_cases()
+    rows = []
+    for level in range(1, 11):
+        fg = pygame.image.load(os.path.join(HERE, mode, f"L{level:02d}.png"))
+        bg_surf = pygame.image.load(os.path.join(HERE, mode, f"bg_L{level:02d}.png"))
+        fg_a = pygame.surfarray.array3d(fg).astype(np.int16).transpose(1, 0, 2)
+        bg_a = pygame.surfarray.array3d(bg_surf).astype(np.int16).transpose(1, 0, 2)
+        sprites = np.abs(fg_a - bg_a).sum(axis=2) >= DIFF  # маска спрайтов всех слотов
+        h, w = sprites.shape
+        for kind_name, (sx, sy) in zip(TYPES, SLOTS):
+            own = np.zeros_like(sprites)
+            own[max(0, sy - WIN):min(h, sy + WIN), max(0, sx - WIN):min(w, sx + WIN)] = True
+            foreign = sprites & ~own
+            worst_c, worst_v, occ = 99.0, 1.0, []
+            for kind, d, ph in cases:
+                surf = pygame.image.load(os.path.join(HERE, mode, f"bg_L{level:02d}.png"))
+                m = MO.Monster("boss", float(sx), float(sy), hp_scale=1.0, speed_scale=1.0)
+                m.tg_left = {kind: MO.BOSS_TELEGRAPH_S * (1.0 - ph)}
+                m.tg_dir = d
+                m._draw_telegraph(surf, sx, sy)
+                t_a = pygame.surfarray.array3d(surf).astype(np.int16).transpose(1, 0, 2)
+                t_mask = np.abs(t_a - bg_a).sum(axis=2) > 0
+                n = int(t_mask.sum())
+                if n == 0:
+                    continue
+                cols, counts = np.unique(t_a[t_mask], axis=0, return_counts=True)
+                color = cols[counts.argmax()]  # пиксели телеграфа — один точный цвет (без сглаживания)
+                floor_m = t_mask & ~sprites
+                floor_rgb = bg_a[floor_m].mean(axis=0) if floor_m.any() else bg_a[t_mask].mean(axis=0)
+                c = ratio(color.astype(float), floor_rgb)
+                hid = int((t_mask & foreign).sum())
+                vis = 1.0 - hid / n
+                worst_c = min(worst_c, c)
+                worst_v = min(worst_v, vis)
+                occ.append(hid)
+            rows.append((level, kind_name, round(worst_c, 2), round(worst_v, 3),
+                         min(occ) if occ else 0, max(occ) if occ else 0))
+    return rows
+
+
 def write(mode: str, rows: list, lines: list) -> None:
     lines.append(f"\n### {mode}\n")
     lines.append("| уровень | тип | пикс. спрайта | ширина | высота | контраст к полу | порог 2:1 | касается окна |")
@@ -133,9 +191,24 @@ def main() -> int:
         write(mode, rows, out)
         fails = [r for r in rows if r[6] == "FAIL"]
         summary[mode] = (len([r for r in rows if r[1] != "_общее_"]), len(fails))
+    out.append("\n## Телеграфы: пиксельная проверка (решение автора 3)\n")
+    for mode in ("before", "after"):
+        trows = telegraph_pixels(mode)
+        out.append(f"\n### {mode}\n")
+        out.append("| уровень | слот | контраст телеграфа к полу (min по видам/фазам/направлениям) | порог 2:1 | видимая доля (min) | порог 80% | перекрыто чужими спрайтами, пикс. (min–max) |")
+        out.append("|---|---|---|---|---|---|---|")
+        tg_fail = 0
+        for lv, tn, c, v, omin, omax in trows:
+            ok = c >= RULE and v >= TG_VIS_RULE
+            tg_fail += 0 if ok else 1
+            out.append(f"| L{lv:02d} | {tn} | {c} | {'PASS' if c >= RULE else 'FAIL'} | {v} | {'PASS' if v >= TG_VIS_RULE else 'FAIL'} | {omin}–{omax} |")
+        summary[mode + "_tg"] = (len(trows), tg_fail)
     out.append("\n## Итог\n")
     for mode, (n, f) in summary.items():
-        out.append(f"- {mode}: слотов проверено {n}, FAIL {f}.")
+        if mode.endswith("_tg"):
+            out.append(f"- телеграф {mode[:-3]}: проверено {n} слотов×уровней, FAIL {f}.")
+        else:
+            out.append(f"- {mode}: слотов проверено {n}, FAIL {f}.")
     path = os.path.join(HERE, "check_visual_table.md")
     open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
     print("\n".join(out[-4:]))

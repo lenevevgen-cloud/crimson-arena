@@ -29,6 +29,9 @@ SLICE: Dict[str, str] = {
     "buffer": "generate_amplifier",
 }
 SEED = 1
+# Светлый контур 1 px по силуэту (решение автора по срезу 1, вариант A): тон — ядро ui2, без смесей.
+# Значение выбрано проверкой чек-скрипта: самый тёмный тон, при котором все слоты среза ≥ 2:1 на 10 уровнях (outline_candidates.sh; P05 и P06 не прошли).
+OUTLINE = (0xf2, 0xf6, 0xff)  # P07 #f2f6ff
 _AI = None
 _CACHE: Dict[str, Dict[str, List[pygame.Surface]]] = {}
 
@@ -41,6 +44,23 @@ def _ai_module():
         spec.loader.exec_module(mod)
         _AI = mod
     return _AI
+
+
+def _outline(canvas: pygame.Surface, tone) -> pygame.Surface:
+    """Контур 1 px: прозрачный пиксель с 4-соседом непрозрачным становится тоном tone (α=255). Силуэт не меняется."""
+    w, h = canvas.get_size()
+    src = canvas.copy()
+    out = canvas.copy()
+    for y in range(h):
+        for x in range(w):
+            if src.get_at((x, y)).a != 0:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and src.get_at((nx, ny)).a != 0:
+                    out.set_at((x, y), (tone[0], tone[1], tone[2], 255))
+                    break
+    return out
 
 
 def _four(frames: List[pygame.Surface]) -> List[pygame.Surface]:
@@ -78,6 +98,7 @@ def build_directions(mtype: str, total: int) -> Dict[str, List[pygame.Surface]]:
         canvas.fill((0, 0, 0, 0))
         w, h = img.get_size()
         canvas.blit(img, (cx - w // 2, cy - h // 2))
+        canvas = _outline(canvas, OUTLINE)
         right.append(canvas)
         left.append(pygame.transform.flip(canvas, True, False))
     dirs = {"right": right, "left": left, "down": right, "up": right}
