@@ -258,9 +258,13 @@ def draw_burrower(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, 
         w, h = int(BURROW_RADIUS * 2.0), int(BURROW_RADIUS * 1.3)
         mound = pygame.Rect(0, 0, w, h)
         mound.center = (sx, sy)
-        pygame.draw.ellipse(surf, OUTLINE_RGB, mound.inflate(2, 2))  # контур 1 px (P07)
-        pygame.draw.ellipse(surf, (110, 80, 55), mound)
-        pygame.draw.ellipse(surf, (70, 48, 32), mound, 2)
+        mound_fr = state_frame(sprites, "burrower", "mound", m)  # W1.2b: кадр холмика ai_art2-эскиза (72 px)
+        if mound_fr is not None:
+            surf.blit(mound_fr, mound_fr.get_rect(center=(sx, sy)))
+        else:  # запасной путь: процедурный холмик
+            pygame.draw.ellipse(surf, OUTLINE_RGB, mound.inflate(2, 2))  # контур 1 px (P07)
+            pygame.draw.ellipse(surf, (110, 80, 55), mound)
+            pygame.draw.ellipse(surf, (70, 48, 32), mound, 2)
         core_col = (110, 70, 50)
         if st.phase == "warn" and int(st.t * 18.0) % 2 == 0:
             core_col = (255, 140, 40)
@@ -419,9 +423,13 @@ def draw_resonator(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int,
 
     # Корпус: овал с тёмным контуром, сердечник мигает в ритме заряда; снаружи — контур 1 px (P07)
     body_col = RES_BODY_RGB
-    pygame.draw.circle(surf, OUTLINE_RGB, (sx, sy), int(RES_RADIUS) + 1)
-    pygame.draw.circle(surf, body_col, (sx, sy), int(RES_RADIUS))
-    pygame.draw.circle(surf, (30, 48, 60), (sx, sy), int(RES_RADIUS), 2)
+    res_fr = state_frame(sprites, "resonator", "idle", m)  # W1.2b: кадр корпуса ai_art2-эскиза (52 px)
+    if res_fr is not None:
+        surf.blit(res_fr, res_fr.get_rect(center=(sx, sy)))
+    else:  # запасной путь: процедурный корпус
+        pygame.draw.circle(surf, OUTLINE_RGB, (sx, sy), int(RES_RADIUS) + 1)
+        pygame.draw.circle(surf, body_col, (sx, sy), int(RES_RADIUS))
+        pygame.draw.circle(surf, (30, 48, 60), (sx, sy), int(RES_RADIUS), 2)
     core = (150, 240, 255) if st.phase == "charge" and int(st.t * 14.0) % 2 == 0 else (90, 170, 200)
     pygame.draw.circle(surf, core, (sx, sy), 4)
 
