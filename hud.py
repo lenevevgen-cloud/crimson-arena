@@ -65,7 +65,7 @@ ARSENAL_W_H, ARSENAL_C_H = 56, 84
 ARSENAL_ICON_KEY = {"weapon": "wpn:", "class": "cls:", "evolution": "evo:"}
 ARSENAL_E_H = 84   # карточка эволюции: описание эффекта в две строки (шаг 26 D)
 ARSENAL_LABEL = {"open": "ОТКРЫТО", "closed": "ЗАКРЫТО"}
-SKILL_NODE_H = 56
+SKILL_NODE_H = 62  # W2.4: было 56 — место под ранг ×2 (подпись «1/2» крупнее)
 SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
 
 # Выбор уровня: сетка карточек 5 x 2
@@ -1777,8 +1777,9 @@ class HUD:
         if selected:
             pygame.draw.rect(surf, _rgb(HT.HEAD), rect.inflate(-2, -2), 2)
         _face_wrap(surf, node.name, rect.x + 6, rect.y + 6, rect.w - 12, name_col, FONT_SMALL, gap=3, max_lines=2)
-        rank_txt = FONT_SMALL.render(f"{rank}/{node.max_rank}", True, rank_col)
-        surf.blit(rank_txt, (rect.right - rank_txt.get_width() - 6, rect.bottom - rank_txt.get_height() - 6))
+        # W2.4: ранг — ui2 ×2 (FONT_TEXT), было ×1; имена остаются ×1: «Запасливость» 142 px > 106 px в узле 118 px
+        rank_txt = FONT_TEXT.render(f"{rank}/{node.max_rank}", True, rank_col)
+        surf.blit(rank_txt, (rect.right - rank_txt.get_width() - 6, rect.bottom - rank_txt.get_height() - 5))
 
     def _draw_skill_details(self, surf: pygame.Surface, save: "SaveManager", uid: str) -> None:
         node = skilltree.get_node(uid)
