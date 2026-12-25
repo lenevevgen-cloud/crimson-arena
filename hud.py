@@ -495,6 +495,12 @@ class HUD:
         self.font_tiny = make_font("tiny")  # запасной для правой панели HUD
         # W2.2: шрифты кодекса — ui2 (локально в кодексе; общие font_* HUD не меняются)
         self.cx_font = {"xs": CodexFace(1), "sm": CodexFace(2), "md": CodexFace(2), "lg": CodexFace(4)}
+        # W2.3: меню Esc (пауза) — ui2, масштабы из ROLE_SCALE (заголовок lg, подсказка sm, кнопки md)
+        self.pause_font = {
+            "title": CodexFace(HT.scale_of("lg")),
+            "hint": CodexFace(HT.scale_of("sm")),
+            "btn": CodexFace(HT.scale_of("md")),
+        }
         self.font_hint = make_font(HINT_ROLE)  # подсказка на итогах забега (шаг 29б)
 
         # Прямоугольники кликабельных элементов
@@ -526,8 +532,8 @@ class HUD:
         self._bestiary_silhouettes: Dict[str, pygame.Surface] = {}
         self._new_icons: Dict[str, pygame.Surface] = {}  # силуэты новых видов для карточек (шаг 30 K)
         self.codex_toggle_rect = pygame.Rect(0, 0, 0, 0)  # переключатель «Всё оружие открыто» (E)
-        self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАСТРОЙКИ", 300), 48)
-        self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В ГЛАВНОЕ МЕНЮ", 300), 48)
+        self.pause_settings_rect = pygame.Rect(0, 0, _btn_w(self.pause_font["btn"], "НАСТРОЙКИ", 300), 48)
+        self.pause_menu_rect = pygame.Rect(0, 0, _btn_w(self.pause_font["btn"], "В ГЛАВНОЕ МЕНЮ", 300), 48)
         self.settings_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
         self.skill_node_rects: Dict[str, pygame.Rect] = {}
         self.level_card_rects: List[pygame.Rect] = []
@@ -929,15 +935,16 @@ class HUD:
         overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
         overlay.fill((10, 12, 18, 175))
         surf.blit(overlay, (0, 0))
-        t1 = self.font_lg.render("ПАУЗА", True, (245, 245, 250))
-        t2 = self.font_sm.render("Нажмите Esc или P чтобы продолжить • R — рестарт", True, (190, 200, 220))
+        # W2.3: текст паузы — ui2 (hex-тоны палитры: заголовок P07, подсказка P06)
+        t1 = self.pause_font["title"].render("ПАУЗА", True, HT.PALETTE["P07"])
+        t2 = self.pause_font["hint"].render("Нажмите Esc или P чтобы продолжить • R — рестарт", True, HT.PALETTE["P06"])
         surf.blit(t1, (self.w // 2 - t1.get_width() // 2, self.h // 2 - 50))
         surf.blit(t2, (self.w // 2 - t2.get_width() // 2, self.h // 2 + 16))
         mouse = _mouse_pos()
         self.pause_settings_rect.center = (self.w // 2, self.h // 2 + 84)
         self.pause_menu_rect.center = (self.w // 2, self.h // 2 + 144)
-        self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78))
-        self._draw_button(surf, self.pause_menu_rect, "В ГЛАВНОЕ МЕНЮ", mouse, (55, 62, 78))
+        self._draw_button(surf, self.pause_settings_rect, "НАСТРОЙКИ", mouse, (55, 62, 78), font=self.pause_font["btn"])
+        self._draw_button(surf, self.pause_menu_rect, "В ГЛАВНОЕ МЕНЮ", mouse, (55, 62, 78), font=self.pause_font["btn"])
 
     # Геометрия экрана настроек (шаг 30.1, п.3б): строки 40 px с шагом 50 внутри панели, подсказка — под строками,
     # а не под ними. Панель 222..616, кнопка «Назад» 636..684 — между ними зазор.
