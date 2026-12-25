@@ -59,4 +59,9 @@ for level in range(1, 11):
     g.draw()
     g.draw()  # второй кадр: окно загрузки уровня («Готово») уже не лежит поверх поля
     pygame.image.save(g.screen, os.path.join(OUT, f"L{level:02d}.png"))
+    # фон без монстров: по разнице с L* находим пиксели спрайтов (чек-скрипт check_visual.py)
+    g.monsters = []
+    g.draw()
+    g.draw()
+    pygame.image.save(g.screen, os.path.join(OUT, f"bg_L{level:02d}.png"))
     print("saved", MODE, level)
