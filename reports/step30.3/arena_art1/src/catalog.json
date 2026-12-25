@@ -1,0 +1,76 @@
+[
+  {
+    "id": "upgrades",
+    "title": "Улучшения",
+    "items": [
+      {"uid": "damage", "name": "Калибр+", "tone": "coral"},
+      {"uid": "fire_rate", "name": "Быстрый курок", "tone": "coral"},
+      {"uid": "move_speed", "name": "Лёгкие сапоги", "tone": "iris"},
+      {"uid": "bullet_speed", "name": "Ускоритель", "tone": "coral"},
+      {"uid": "magnet", "name": "Магнит опыта", "tone": "mint"},
+      {"uid": "xp_bonus", "name": "Мудрость боя", "tone": "mint"},
+      {"uid": "max_hp", "name": "Закалка", "tone": "iris"},
+      {"uid": "regen", "name": "Регенерация", "tone": "iris"},
+      {"uid": "explosion", "name": "Фугас", "tone": "coral"},
+      {"uid": "crit", "name": "Смертельный взгляд", "tone": "coral"},
+      {"uid": "multishot", "name": "Второй снаряд", "tone": "coral"},
+      {"uid": "dash_cd", "name": "Реактивный рывок", "tone": "iris"},
+      {"uid": "armor", "name": "Бронежилет", "tone": "iris"},
+      {"uid": "vampirism", "name": "Вампиризм", "tone": "coral"},
+      {"uid": "pierce", "name": "Бронебойность", "tone": "coral"},
+      {"uid": "ammo_pack", "name": "Запасливость", "tone": "mint"},
+      {"uid": "accuracy", "name": "Стабилизатор", "tone": "mint"},
+      {"uid": "knockback", "name": "Тяжёлая пуля", "tone": "coral"},
+      {"uid": "luck", "name": "Трофейщик", "tone": "mint"},
+      {"uid": "berserk", "name": "Берсерк", "tone": "coral"}
+    ]
+  },
+  {
+    "id": "skills",
+    "title": "Дерево умений",
+    "items": [
+      {"uid": "core", "name": "Ядро героя", "tone": "mint"},
+      {"uid": "atk_caliber", "name": "Калибр", "tone": "coral"},
+      {"uid": "atk_rapid", "name": "Быстрый курок", "tone": "coral"},
+      {"uid": "atk_precision", "name": "Точный прицел", "tone": "coral"},
+      {"uid": "atk_velocity", "name": "Скоростные пули", "tone": "coral"},
+      {"uid": "atk_lethal", "name": "Смертельный удар", "tone": "coral"},
+      {"uid": "sur_fortress", "name": "Крепость", "tone": "iris"},
+      {"uid": "sur_regen", "name": "Регенерация", "tone": "iris"},
+      {"uid": "sur_armor", "name": "Броня", "tone": "iris"},
+      {"uid": "sur_field_repair", "name": "Полевой ремонт", "tone": "iris"},
+      {"uid": "sur_steel_will", "name": "Стальной дух", "tone": "iris"},
+      {"uid": "mob_stride", "name": "Лёгкая походка", "tone": "mint"},
+      {"uid": "mob_reactive", "name": "Реактивный рывок", "tone": "mint"},
+      {"uid": "mob_extra_charge", "name": "Запасной заряд", "tone": "mint"},
+      {"uid": "mob_phantom", "name": "Призрачный шаг", "tone": "mint"},
+      {"uid": "mob_power_dash", "name": "Мощный рывок", "tone": "mint"},
+      {"uid": "loot_hunter", "name": "Охотник за монетами", "tone": "mint"},
+      {"uid": "loot_luck", "name": "Чутьё добычи", "tone": "mint"},
+      {"uid": "loot_stash", "name": "Запасливость", "tone": "mint"},
+      {"uid": "loot_magnet", "name": "Магнит добычи", "tone": "mint"},
+      {"uid": "loot_elite", "name": "Элитный трофей", "tone": "mint"}
+    ]
+  },
+  {
+    "id": "shop",
+    "title": "Магазин",
+    "items": [
+      {"uid": "grenadier_belt", "name": "Гренадерский пояс", "tone": "coral"},
+      {"uid": "orbital_strike", "name": "Орбитальный удар", "tone": "coral"},
+      {"uid": "double_dash", "name": "Двойной рывок", "tone": "mint"},
+      {"uid": "combat_drone", "name": "Боевой дрон", "tone": "coral"},
+      {"uid": "titanium_skin", "name": "Титановая кожа", "tone": "iris"},
+      {"uid": "time_dilation", "name": "Замедление времени", "tone": "mint"},
+      {"uid": "ricochet", "name": "Рикошет", "tone": "coral"},
+      {"uid": "homing", "name": "Самонаводящиеся пули", "tone": "coral"},
+      {"uid": "chain_lightning", "name": "Цепная молния", "tone": "coral"},
+      {"uid": "ice_aura", "name": "Ледяная аура", "tone": "iris"},
+      {"uid": "blood_harvest", "name": "Кровавая жатва", "tone": "coral"},
+      {"uid": "pain_fury", "name": "Ярость боли", "tone": "coral"},
+      {"uid": "reroll_pack", "name": "Переброс", "tone": "mint"},
+      {"uid": "medkit_pack", "name": "Аптечка", "tone": "iris"},
+      {"uid": "shield_pack", "name": "Щит", "tone": "iris"}
+    ]
+  }
+]
