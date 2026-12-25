@@ -389,6 +389,7 @@ class BossProfile:
     summon_count_2: int = 3
     summon_pool_1: Tuple[str, ...] = ("zombie", "sprinter")
     summon_pool_2: Tuple[str, ...] = ("sprinter", "bomber", "spitter")
+    role: str = ""                 # роль ai_art2 (срез 3, ai2_bosses.BOSS_ROLE_BY_LEVEL); пусто — процедурный босс
 
 
 BOSS_PROFILES: Dict[int, BossProfile] = {
@@ -474,6 +475,11 @@ BOSS_PROFILES: Dict[int, BossProfile] = {
         summon_pool_1=("sprinter", "bomber", "spitter"), summon_pool_2=("sprinter", "bomber", "spitter"),
     ),
 }
+# Привязка ролей ai_art2 к профилям уровней (срез 3): таблица в ai2_bosses.BOSS_ROLE_BY_LEVEL.
+# dataclasses.replace — профиль frozen; значения боя не меняются, добавляется только role.
+from dataclasses import replace as _dc_replace  # noqa: E402
+from ai2_bosses import BOSS_ROLE_BY_LEVEL as _BOSS_ROLE_BY_LEVEL  # noqa: E402
+BOSS_PROFILES = {n: _dc_replace(p, role=_BOSS_ROLE_BY_LEVEL.get(n, "")) for n, p in BOSS_PROFILES.items()}
 
 
 # --- Дроп монет и оружия ---
@@ -1279,7 +1285,11 @@ class Monster:
     def sprite_frame(self, monster_sprites: Dict[str, object]) -> Optional[pygame.Surface]:
         """Текущий кадр спрайта с оттенком профиля (без вспышки попадания) или None, если спрайта нет.
         Поддерживает оба формата хранилища: плоский sprites["zombie_down"] = [кадры] и вложенный sprites["zombie"] = {"down": [кадры]}."""
-        entry = monster_sprites.get(f"{self.mtype}_{self.facing}")
+        role = self.profile.role if (self.mtype == "boss" and self.profile is not None) else ""
+        if role:  # срез 3: роль ai_art2 по уровню; фаза II — поза ярости
+            entry = monster_sprites.get(f"boss_{role}_p2" if self.phase == 2 else f"boss_{role}")
+        else:
+            entry = monster_sprites.get(f"{self.mtype}_{self.facing}")
         if entry is None:
             entry = monster_sprites.get(self.mtype)
         if entry is None:
@@ -1292,8 +1302,8 @@ class Monster:
             frame = frames
         else:
             frame = frames[int(self.anim_timer) % len(frames)]
-        if self.profile is not None and self.profile.hue:
-            frame = _hue_shifted(frame, self.profile.hue)  # альфа не меняется
+        if self.profile is not None and self.profile.hue and not role:
+            frame = _hue_shifted(frame, self.profile.hue)  # альфа не меняется; спрайты ai_art2 — без оттенка
         return frame
 
 

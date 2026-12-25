@@ -9,6 +9,8 @@ import pygame  # noqa: E402
 pygame.init()
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = pygame.font.Font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 16)
+# подпись зомби по рядам (W1.2a): в ряду «до» — прежний процедурный, в «после» — стиль ai_art2
+ZOMBIE = {"before": "zombie — прежний (до W1.2a)", "after": "zombie — W1.2a, стиль ai_art2"}
 CROP = pygame.Rect(150, 170, 980, 360)
 SCALE = 0.5
 CW, CH = int(CROP.w * SCALE), int(CROP.h * SCALE)
@@ -23,7 +25,7 @@ sheet = pygame.Surface((W, H + 10))
 sheet.fill((18, 20, 28))
 y = 6
 for title, mode in blocks:
-    sheet.blit(FONT.render(f"{title} — срез 1: shield, spitter, toxic, tank, buffer + zombie (W1.2a, стиль ai_art2)", True, (235, 240, 250)), (PAD, y))
+    sheet.blit(FONT.render(f"{title} — срез 1: shield, spitter, toxic, tank, buffer + {ZOMBIE[mode]}", True, (235, 240, 250)), (PAD, y))
     y += 28
     for level in range(1, 11):
         r, c = divmod(level - 1, cols)

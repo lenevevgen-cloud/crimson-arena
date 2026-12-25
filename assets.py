@@ -643,6 +643,8 @@ def _generate_monster_sprites() -> Dict[str, Dict[str, List[pygame.Surface]]]:
     override_monster_sprites(result, MONSTER_SIZES, 32)
     from ai2_monsters import override_new_type_states  # W1.2 срез 2: состояния burrower/collector/wasp
     override_new_type_states(result)
+    from ai2_bosses import override_boss_sprites  # W1.2 срез 3: боссы ai_art2 по ролям уровней
+    override_boss_sprites(result)
     return result
 
 
