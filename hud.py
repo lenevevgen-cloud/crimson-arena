@@ -1942,6 +1942,13 @@ class HUD:
                     rect = pygame.Rect(x0 + col * (card_w + CODEX_GAP), top, card_w, card_h)
                     paint(surf, rect, c)
         surf.set_clip(clip_prev)
+        # W2.2: видимый индикатор прокрутки в правом поле панели (вне клипа карточек), если содержимое не влезает
+        if self.codex_scroll_max > 0 and content_bottom > 0:
+            track = pygame.Rect(panel.right - 9, area.y, 5, area.h)
+            pygame.draw.rect(surf, (40, 46, 60), track, border_radius=2)
+            thumb_h = max(28, int(track.h * area.h / float(content_bottom)))
+            thumb_y = track.y + int((track.h - thumb_h) * off / float(self.codex_scroll_max))
+            pygame.draw.rect(surf, (150, 160, 185), pygame.Rect(track.x, thumb_y, track.w, thumb_h), border_radius=2)
 
     def _draw_codex_upgrades(self, surf, save, panel, run_seen_upgrades, run_seen_shop, icons, scroll) -> None:
         sections = []
