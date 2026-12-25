@@ -245,6 +245,32 @@ CLASS_SKINS: Dict[str, Optional[Dict[str, Tuple[int, int, int]]]] = {
 }
 
 
+# W2.10 (шаг 3, часть «лагерь»): спрайты классов ИИ3 — classes_ai3/<cid>.png (64×64, один правый кадр).
+# Холст героя — 68×68: кадр 64 кладётся со смещением (2, 4), стопы — на нижней строке холста.
+# В лагере — ×2 = 136 px (целое кратное, решение W2.5). В бой не подключено: спрайты ИИ3 содержат своё оружие,
+# а бой рисует оружие W3.5 по углу прицела (двойной ствол) — ждёт решения автора.
+AI3_CLASS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "classes_ai3")
+AI3_CAMP_CANVAS = 68
+AI3_CAMP_OFFSET = (2, 4)
+AI3_CLASS_IDS = ("rifleman", "saboteur", "drummer", "berserker")
+AI3_CLASS_FILE = {"rifleman": "vanguard", "saboteur": "specter", "drummer": "recon", "berserker": "cerberus"}
+
+
+def _generate_camp_heroes() -> Dict[str, pygame.Surface]:
+    """Кадры героев для лагеря (W2.10): {cid: 68×68}. Соответствие классов — решение автора:
+    Рядовой → Авангард (vanguard), Диверсант → Спектр (specter), Барабанщик → Следопыт (recon), Берсерк → Цербер (cerberus).
+    Все четыре смотрят вправо (как в ИИ3); отсутствие файла — ошибка сборки, без фолбэка."""
+    out: Dict[str, pygame.Surface] = {}
+    for cid in AI3_CLASS_IDS:
+        src = pygame.image.load(os.path.join(AI3_CLASS_DIR, AI3_CLASS_FILE[cid] + ".png")).convert_alpha()
+        if src.get_size() != (64, 64):
+            raise ValueError(f"{cid}: спрайт ИИ3 {src.get_size()}, ожидалось 64×64")
+        canvas = pygame.Surface((AI3_CAMP_CANVAS, AI3_CAMP_CANVAS), pygame.SRCALPHA)
+        canvas.blit(src, AI3_CAMP_OFFSET)
+        out[cid] = canvas
+    return out
+
+
 def _generate_player_class_sprites(base: Dict[str, List[pygame.Surface]]) -> Dict[str, Dict[str, List[pygame.Surface]]]:
     """Кадры игрока по классам (W1.3): {cid: {direction: [8 кадров]}} — Vanguard с тонами класса (CLASS_SKINS).
     Рядовой — базовые кадры без копии. base не используется: кадры строятся из той же базы (hero_vanguard)."""
@@ -1672,6 +1698,7 @@ class AssetBuild:
         return {
             "player": p["player"],
             "player_classes": p["player_classes"],  # шаг 28 C: скины классов
+            "camp_heroes": p["camp_heroes"],        # W2.10: спрайты ИИ3 для лагеря (68 px холст)
             "monsters": p["monsters"],
             "weapons": p["weapons"],
             "muzzle": p["muzzle"],
@@ -1716,6 +1743,7 @@ class AssetBuild:
         def player() -> None:
             p["player"] = _generate_player_sprites()  # базовые кадры: один раз, классы — перекраской
             p["player_classes"] = _generate_player_class_sprites(p["player"])
+            p["camp_heroes"] = _generate_camp_heroes()  # W2.10
 
         def monsters() -> None:
             p["monsters"] = _generate_monster_sprites()

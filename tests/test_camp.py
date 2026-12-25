@@ -163,7 +163,13 @@ def test_label_and_sprite_follow_position(g) -> None:
         surf = pygame.Surface((64, 64))
         surf.fill(col)
         frames[cid] = {"down": [surf]}
-    assets = {"player": frames["rifleman"], "player_classes": frames}
+    # W2.10: лагерь берёт спрайты ИИ3 из assets["camp_heroes"] (холст 68 px); цвет — тот же, что у класса
+    heroes = {}
+    for cid, col in colors.items():
+        hs = pygame.Surface((68, 68))
+        hs.fill(col)
+        heroes[cid] = hs
+    assets = {"player": frames["rifleman"], "player_classes": frames, "camp_heroes": heroes}
     from player import CHARACTER_CLASSES
     names = {cid: CHARACTER_CLASSES[cid].name for cid in CLASS_ORDER}
 

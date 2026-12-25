@@ -155,12 +155,11 @@ def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
 
     rects = hero_rects(class_order)
     hovered = hero_at(class_order, mouse)
-    skins = assets.get("player_classes", {})
+    heroes = assets["camp_heroes"]  # W2.10: спрайты ИИ3 (68 px холст), в лагере ×2 = 136 px
     for cid in class_order:
         rect = rects[cid]
         unlocked = save.class_unlocked(cid)
-        frames = skins.get(cid, assets["player"])
-        sprite = pygame.transform.scale(frames["down"][0], (HERO_BOX, HERO_BOX))
+        sprite = pygame.transform.scale(heroes[cid], (HERO_BOX, HERO_BOX))
         if not unlocked:
             sprite = _dark(sprite)
         if cid == selected and unlocked:
@@ -242,9 +241,7 @@ def draw_hero_panel(surf: pygame.Surface, cid: str, assets: dict, save) -> None:
     surf.blit(title, title.get_rect(center=(PANEL_RECT.centerx, PANEL_RECT.y + 34)))
 
     # крупный герой: кадр ×2 (136 px) на подложке слева
-    skins = assets.get("player_classes", {})
-    frames = skins.get(cid, assets["player"])
-    sprite = pygame.transform.scale(frames["down"][0], (HERO_BOX, HERO_BOX))
+    sprite = pygame.transform.scale(assets["camp_heroes"][cid], (HERO_BOX, HERO_BOX))  # W2.10: ИИ3
     if not unlocked:
         sprite = _dark(sprite)
     stage = pygame.Rect(PANEL_RECT.x + 40, PANEL_RECT.y + 80, 200, 220)
