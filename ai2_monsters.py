@@ -1,0 +1,93 @@
+"""W1.2, первый срез: роли ai_art2 в бою для типов игры с обычной отрисовкой (assets._generate_monster_sprites).
+
+Соответствие — tests/ и reports/step30.3/w1_2/mapping.md (предположение по поведению, принято автором):
+  shield ← C Shieldbearer, spitter ← F Marksman, toxic ← G Lobber, tank ← I Rammer, buffer ← D Amplifier.
+
+Правила (решение автора, пункт A):
+- у роли нет полного набора направлений: фронтальный спрайт; right = исходный, left = зеркало по горизонтали;
+  up и down = фронтальный (игрок видит, куда смотрит монстр — по зеркалу влево/вправо);
+- кадры: состояние walk (или idle, если walk нет), 4 кадра (короткие циклы повторяются);
+- размер: нативный 52×52, без масштаба (нецелый масштаб смазывает пиксели); центр холста как у процедурного спрайта.
+
+Процедурные типы и логика монстров не меняются: модуль подменяет только записи словаря спрайтов.
+"""
+import importlib.util
+import os
+from typing import Dict, List
+
+import pygame
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+_AI2_PATH = os.path.join(ROOT, "ai_art2", "ai_sprites.py")
+
+# тип игры → имя генератора в ai_art2/ai_sprites.py (роль)
+SLICE: Dict[str, str] = {
+    "shield": "generate_shieldbearer",
+    "spitter": "generate_marksman",
+    "toxic": "generate_lobber",
+    "tank": "generate_rammer",
+    "buffer": "generate_amplifier",
+}
+SEED = 1
+_AI = None
+_CACHE: Dict[str, Dict[str, List[pygame.Surface]]] = {}
+
+
+def _ai_module():
+    global _AI
+    if _AI is None:
+        spec = importlib.util.spec_from_file_location("ai2_sprites_src", _AI2_PATH)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _AI = mod
+    return _AI
+
+
+def _four(frames: List[pygame.Surface]) -> List[pygame.Surface]:
+    """Ровно 4 кадра: короткий цикл повторяется, длинный обрезается."""
+    if not frames:
+        raise ValueError("пустой список кадров ai_art2")
+    out: List[pygame.Surface] = []
+    i = 0
+    while len(out) < 4:
+        out.append(frames[i % len(frames)])
+        i += 1
+    return out
+
+
+def _front_frames(mtype: str) -> List[pygame.Surface]:
+    gen = getattr(_ai_module(), SLICE[mtype])
+    states = gen(seed=SEED)
+    key = "walk" if "walk" in states else "idle"
+    return _four(states[key])
+
+
+def build_directions(mtype: str, total: int) -> Dict[str, List[pygame.Surface]]:
+    """Направления для типа игры: холст total×total, спрайт по центру как у процедурного (cy - 4)."""
+    if mtype not in SLICE:
+        raise KeyError(mtype)
+    if mtype in _CACHE and _CACHE[mtype + "_size"][0] == total:
+        return _CACHE[mtype]
+    front = _front_frames(mtype)
+    cx = total // 2
+    cy = total // 2 - 4
+    right: List[pygame.Surface] = []
+    left: List[pygame.Surface] = []
+    for img in front:
+        canvas = pygame.Surface((total, total), pygame.SRCALPHA)
+        canvas.fill((0, 0, 0, 0))
+        w, h = img.get_size()
+        canvas.blit(img, (cx - w // 2, cy - h // 2))
+        right.append(canvas)
+        left.append(pygame.transform.flip(canvas, True, False))
+    dirs = {"right": right, "left": left, "down": right, "up": right}
+    _CACHE[mtype] = dirs
+    _CACHE[mtype + "_size"] = (total,)
+    return dirs
+
+
+def override_monster_sprites(result: dict, sizes: Dict[str, int], pad_default: int) -> None:
+    """Подменяет записи словаря спрайтов (assets._generate_monster_sprites) для типов среза."""
+    for mtype in SLICE:
+        total = sizes[mtype] + pad_default
+        result[mtype] = build_directions(mtype, total)

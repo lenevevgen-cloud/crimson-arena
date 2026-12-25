@@ -638,6 +638,9 @@ def _generate_monster_sprites() -> Dict[str, Dict[str, List[pygame.Surface]]]:
                 frames.append(_save_and_return(surf, f"monster_{mtype}_{direction}_{f}.png"))
             dirs[direction] = frames
         result[mtype] = dirs
+    # W1.2, срез 1: роли ai_art2 вместо процедурных спрайтов для shield/spitter/toxic/tank/buffer (ai2_monsters.py)
+    from ai2_monsters import override_monster_sprites  # локальный импорт: модуль не нужен вне сборки ассетов
+    override_monster_sprites(result, MONSTER_SIZES, 32)
     return result
 
 
