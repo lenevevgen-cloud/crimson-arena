@@ -164,3 +164,20 @@ def grip_offset_rotated(deg: float, flipped: bool = False) -> Tuple[float, float
     if flipped:
         vy = (H - 1 - GRIP[1]) - CENTER[1]
     return (vx * math.cos(a) + vy * math.sin(a), -vx * math.sin(a) + vy * math.cos(a))
+
+
+def rotate_vec(vx: float, vy: float, deg: float) -> Tuple[float, float]:
+    """Поворот вектора экранных координат тем же правилом, что pygame.transform.rotate(s, -deg)."""
+    import math
+    a = math.radians(-deg)
+    return (vx * math.cos(a) + vy * math.sin(a), -vx * math.sin(a) + vy * math.cos(a))
+
+
+def native_muzzle(surf) -> Tuple[int, int]:
+    """Пиксель дула: самый правый непрозрачный пиксель спрайта (на холсте 32×24, ствол вправо)."""
+    best = (GRIP[0], GRIP[1])
+    for y in range(surf.get_height()):
+        for x in range(surf.get_width()):
+            if surf.get_at((x, y)).a and x >= best[0]:
+                best = (x, y)
+    return best

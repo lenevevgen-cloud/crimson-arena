@@ -27,6 +27,10 @@ GHOST_SOURCE: Dict[str, tuple] = {
 }
 
 _HERO_CACHE: Optional[pygame.Surface] = None
+_HERO_BARE_CACHE: Optional[pygame.Surface] = None
+
+# W2.1: точка кисти на сетке 64×64 (правый вид), место бывшего хвата винтовки — предположение, проверено кадром
+HAND_GRIP = (39, 34)
 _GHOST_CACHE: Dict[str, pygame.Surface] = {}
 
 
@@ -38,6 +42,16 @@ def hero_base_surface() -> pygame.Surface:
         rgba = _S.to_rgba(chars, "base")
         _HERO_CACHE = pygame.image.frombuffer(rgba, (_S.SPRITE_SIZE, _S.SPRITE_SIZE), "RGBA").copy()
     return _HERO_CACHE
+
+
+def hero_bare_surface() -> pygame.Surface:
+    """Герой меню без встроенной винтовки (часть rifle): оружие рисует menu_fx из спрайтов W3.5. Кешируется."""
+    global _HERO_BARE_CACHE
+    if _HERO_BARE_CACHE is None:
+        chars, _part = _S.compose("base", exclude=("rifle",))
+        rgba = _S.to_rgba(chars, "base")
+        _HERO_BARE_CACHE = pygame.image.frombuffer(rgba, (_S.SPRITE_SIZE, _S.SPRITE_SIZE), "RGBA").copy()
+    return _HERO_BARE_CACHE
 
 
 def ghost_surface(game_type: str) -> Optional[pygame.Surface]:

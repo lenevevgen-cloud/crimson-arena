@@ -134,6 +134,9 @@ def _lerp_color(a: Tuple[int, int, int], b: Tuple[int, int, int], k: float) -> T
 # ----------------------------------------------------------------------
 # Слои кнопки: дыры (BLEND_RGBA_MIN по белой основе), копоть, оверлей (рамки, иней, искры)
 # ----------------------------------------------------------------------
+from weapons_w35 import BUILDERS as _W35_BUILDERS, GRIP as _GRIP, CENTER as _CENTER, H as _WH, rotate_vec, native_muzzle  # W2.1
+_W35_WEAPONS = frozenset(_W35_BUILDERS)
+
 class ButtonLayers:
     """Повреждения одной кнопки. Дыры — прозрачные пиксели в слое holes; сквозь них виден фон меню."""
 
@@ -289,7 +292,7 @@ class MenuFire:
 
     def _make_hero(self) -> Dict[str, pygame.Surface]:
         """Герой меню: v2 Vanguard 64×64 (menu_v2). Слева — зеркало, масштаб MENU_HERO_SCALE."""
-        f = MV2.hero_base_surface()
+        f = MV2.hero_bare_surface()  # W2.1: без встроенной винтовки; оружие — W3.5 в точке кисти
         right = pygame.transform.scale(f, (f.get_width() * MENU_HERO_SCALE, f.get_height() * MENU_HERO_SCALE))
         left = pygame.transform.flip(right, True, False)
         return {"right": right, "left": left}
@@ -561,6 +564,35 @@ class MenuFire:
         surf.blit(shadow, (cx + 1, cy + 1))  # тень: надпись читается и поверх дыр
         surf.blit(txt, (cx, cy))
 
+    def _draw_w35_in_hand(self, surf: pygame.Surface, wspr: pygame.Surface, cx: float, cy: float,
+                          side: str, ca: float, sa: float) -> None:
+        """W2.1: оружие W3.5 — якорь рукояти в точке кисти героя меню; поворот, зеркало и масштаб — как в бою;
+        масштаб = масштаб модели (MENU_HERO_SCALE). Вспышка — у кончика ствола."""
+        S = MENU_HERO_SCALE
+        hdx = (MV2.HAND_GRIP[0] + 0.5 - 32) * S
+        hdy = (MV2.HAND_GRIP[1] + 0.5 - 32) * S
+        if side == "left":
+            hdx = -hdx
+        hx, hy = cx + hdx, cy + hdy
+        deg = math.degrees(math.atan2(sa, ca))
+        flipped = abs(deg) > 90
+        src = pygame.transform.flip(wspr, False, True) if flipped else wspr
+        rot = pygame.transform.rotate(src, -deg)
+        gy = (_GRIP[1] if not flipped else (_WH - 1 - _GRIP[1]))
+        mx_native, my_native = native_muzzle(wspr)
+        if flipped:
+            my_native = _WH - 1 - my_native
+        gv = rotate_vec(_GRIP[0] - _CENTER[0], gy - _CENTER[1], deg)
+        tv = rotate_vec(mx_native - _CENTER[0], my_native - _CENTER[1], deg)
+        big = pygame.transform.scale(rot, (int(rot.get_width() * S), int(rot.get_height() * S)))
+        ccx = hx - gv[0] * S
+        ccy = hy - gv[1] * S
+        surf.blit(big, big.get_rect(center=(int(round(ccx)), int(round(ccy)))))
+        if self.flash_t > 0.0:
+            tipx = hx + (tv[0] - gv[0]) * S
+            tipy = hy + (tv[1] - gv[1]) * S
+            surf.blit(self._flash_surf, (int(tipx) - MENU_FLASH_R, int(tipy) - MENU_FLASH_R), special_flags=pygame.BLEND_ADD)
+
     def draw_over(self, surf: pygame.Surface) -> None:
         """Герой, вспышка у дула, дым, падающие фрагменты — поверх кнопок."""
         hx, hy = self.hero_pos()
@@ -572,7 +604,9 @@ class MenuFire:
         if frame is not None:
             surf.blit(frame, frame.get_rect(center=(int(cx), int(cy))))
         wspr = self.assets.get("weapons", {}).get(self.hero_weapon)
-        if wspr is not None:
+        if wspr is not None and self.hero_weapon in _W35_WEAPONS:
+            self._draw_w35_in_hand(surf, wspr, cx, cy, side, ca, sa)
+        elif wspr is not None:
             big = pygame.transform.scale(wspr, (int(wspr.get_width() * 1.6), int(wspr.get_height() * 1.6)))
             if side == "left":
                 big = pygame.transform.flip(big, False, True)

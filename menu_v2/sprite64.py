@@ -19,13 +19,16 @@ with open(PARTS_PATH, encoding="utf-8") as fh:
     PARTS = json.load(fh)["parts"]  # [{name, skin: base|premium|both, runs: [[y,x,s], ...]}]
 
 
-def compose(skin: str):
-    """Возвращает (chars: list[str], part: list[int]) — как composeSprite в TS."""
+def compose(skin: str, exclude: Tuple[str, ...] = ()):
+    """Возвращает (chars: list[str], part: list[int]) — как composeSprite в TS.
+    exclude — имена частей, которые не рисовать (W2.1: винтовка в меню заменяется оружием W3.5); пусто — как в TS."""
     n = SPRITE_SIZE
     grid = [["."] * n for _ in range(n)]
     part = [-1] * (n * n)
     for pi, p in enumerate(PARTS):
         if p["skin"] != "both" and p["skin"] != skin:
+            continue
+        if p["name"] in exclude:
             continue
         for y, x, s in p["runs"]:
             if y < 0 or y >= n or x < 0 or x + len(s) > n:
