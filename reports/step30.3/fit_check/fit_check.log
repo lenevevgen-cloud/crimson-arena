@@ -1,0 +1,19 @@
+[01/17] codex (кодекс, вкладки): rc=0, обрезок=0
+[02/17] pause (Esc, пауза): rc=0, обрезок=0
+[03/17] skill tree (дерево умений): rc=0, обрезок=0
+[04/17] camp hero panel (панель героя): rc=0, обрезок=0
+[05/17] pause menu w2_7: rc=0, обрезок=0
+[06/17] win/over screens w2_8: rc=0, обрезок=0
+[07/17] upgrade cards (N9/N10): rc=0, обрезок=0
+[08/17] upgrade banished (N10): rc=0, обрезок=0
+[09/17] shop: rc=0, обрезок=0
+[10/17] evolution cards (w2_9): rc=0, обрезок=0
+[11/17] test hud_clipping: rc=0, обрезок=0
+[12/17] test game over ui2: rc=0, обрезок=0
+[13/17] test level select ui2: rc=0, обрезок=0
+[14/17] test results record: rc=0, обрезок=0
+[15/17] test skill tree ui2: rc=0, обрезок=0
+[16/17] test slot wrap: rc=0, обрезок=0
+[17/17] test upgrade cards wrap: rc=0, обрезок=0
+уникальных обрезок: 0; записано /home/user/crimson-arena/reports/step30.3/fit_check/fit_check.txt
+EXIT=0

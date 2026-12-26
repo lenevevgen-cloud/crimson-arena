@@ -181,7 +181,7 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
     cx = CARD_W // 2
 
     # плитка иконки 96 px: гранёная рамка, двойная обводка категории, тень, иконка 64 nearest
-    tile = pygame.Rect(cx - TILE // 2, TILE_Y, TILE, TILE)
+    tile = pygame.Rect(cx - TILE // 2, TILE_Y + (2 if evo else 0), TILE, TILE)  # эволюция: +2 px под метку «ЭВОЛЮЦИЯ» (мелкий фикс)
     _facet_tile(shield, tile, _rgb(tone if not banished else "P04"), icon, evo)
 
     if evo:  # метка «ЭВОЛЮЦИЯ» над плиткой
@@ -216,27 +216,27 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
         for line in HT.wrap_lines(formula, "sm", CARD_W - 2 * PAD, max_lines=3):
             _text_c(shield, line, "sm", HT.TEXT, cx, desc_y, CARD_W - 2 * PAD)
             desc_y += HT.line_height("sm") + 4
-        for line in HT.wrap_lines(upg.effect, "xs", CARD_W - 2 * PAD, max_lines=4):
+        for line in HT.wrap_lines(upg.effect, "xs", CARD_W - 2 * PAD, max_lines=5):  # 5 строк: «гарантированный крит» без «...» (мелкий фикс)
             _text_c(shield, line, "xs", HT.DIM, cx, desc_y + 6, CARD_W - 2 * PAD)
             desc_y += HT.line_height("xs") + 2
 
     # панель «было → стало» (рамка, заклёпки) — геометрия и подсветка дельты (N7) НЕ меняются
     # N10: у исключённой карточки панель дельты не рисуется
     if not evo and not banished:
-        panel = pygame.Rect(16, 350, CARD_W - 32, 48)
+        panel = pygame.Rect(16, 346, CARD_W - 32, 52)  # мелкий фикс «на ок»: рамка +4 px по высоте, низ на месте (y=398)
         pygame.draw.rect(shield, _rgb("P01"), panel)
         pygame.draw.rect(shield, _rgb("P04"), panel, 2)
         _rivets(shield, panel, "M10")
         pair = _effect_pair(upg.uid, cur_lvl)
         if pair is None:
-            _text_c(shield, "Ранг полностью открыт", "xs", HT.DIM, cx, panel.y + 15, panel.w - 8)
+            _text_c(shield, "Ранг полностью открыт", "xs", HT.DIM, cx, panel.y + 17, panel.w - 8)
         else:
             label, before, after, direction = pair
             # подпись: ширина до внутренних заклёпок (panel.w - 8), перенос не нужен: «скорость передвижения» 250 px
             _text_c(shield, label, "xs", HT.DIM, cx, panel.y + 4, panel.w - 8)
             # N7: прирост — цветом категории (атака P08 4.8:1, защита P09, утилити M07), падение — приглушённо P05 5.5:1
             after_col = HT.PALETTE[tone] if direction > 0 else HT.DIM
-            _paint_delta(shield, before, after, after_col, cx, panel.y + 24, panel.w - 24)
+            _paint_delta(shield, before, after, after_col, cx, panel.y + 26, panel.w - 24)  # центр панели: 346 + 26 = 372
 
     # прямоугольная клавиша под номером (1/2/3), у нижнего края — механика не менялась; у исключённой не рисуется
     if not banished:

@@ -1,0 +1,30 @@
+# fit_check — системная проверка вмещения (ui2-экраны)
+# копия рабочей папки; прогон 2026-12-26 18:09:02; время 82 с
+# обрезка = текст с «...» (hud_text.fit или wrap_lines с max_lines). Вне хука (прямой blit без fit) не видно — см. REPORT_fit.md.
+
+## Прогоны
+| экран / скрипт | rc | обрезок | стд.ошибка (последняя строка) |
+|---|---|---|---|
+| codex (кодекс, вкладки) / `reports/step30.3/w2_2/w22_harness.py` | 0 | 0 |   warnings.warn( |
+| pause (Esc, пауза) / `reports/step30.3/w2_3/w23_harness.py` | 0 | 0 |   warnings.warn( |
+| skill tree (дерево умений) / `reports/step30.3/w2_4/w24_harness.py` | 0 | 0 |   warnings.warn( |
+| camp hero panel (панель героя) / `reports/step30.3/w2_6/w26_harness.py` | 0 | 0 |   warnings.warn( |
+| pause menu w2_7 / `reports/step30.3/w2_7/w27_harness.py` | 0 | 0 |   warnings.warn( |
+| win/over screens w2_8 / `reports/step30.3/w2_8/w28_harness.py` | 0 | 0 |   warnings.warn( |
+| upgrade cards (N9/N10) / `reports/step30.3/n9_cards/c3_frames.py` | 0 | 0 |   warnings.warn( |
+| upgrade banished (N10) / `reports/step30.3/n10_banished/c3_frames.py` | 0 | 0 |   warnings.warn( |
+| shop / `reports/step30.3/shop_d/shop_frames.py` | 0 | 0 |   warnings.warn( |
+| evolution cards (w2_9) / `reports/step30.3/w2_9/part2/c3_frames.py` | 0 | 0 |   warnings.warn( |
+| test hud_clipping / `tests/test_hud_clipping.py` | 0 | 0 |   warnings.warn( |
+| test game over ui2 / `tests/test_game_over_ui2.py` | 0 | 0 |   warnings.warn( |
+| test level select ui2 / `tests/test_level_select_ui2.py` | 0 | 0 |   warnings.warn( |
+| test results record / `tests/test_results_record.py` | 0 | 0 |   warnings.warn( |
+| test skill tree ui2 / `tests/test_skill_tree_ui2.py` | 0 | 0 |   warnings.warn( |
+| test slot wrap / `tests/test_slot_wrap.py` | 0 | 0 |  |
+| test upgrade cards wrap / `tests/test_upgrade_cards_wrap.py` | 0 | 0 |   warnings.warn( |
+
+## Уникальные обрезки: 0 (всего срабатываний 0)
+| место (файл:строка, функция) | вид | текст | роль | max_w | измерено | экраны |
+|---|---|---|---|---|---|---|
+
+## По местам вызова
