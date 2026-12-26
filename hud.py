@@ -19,6 +19,7 @@ from display import mouse_pos as _mouse_pos  # W1.1: координаты кур
 import assets
 import rankfx
 import skilltree
+import upgrade_screen_c3 as UC3
 import bestiary
 import codex
 from bestiary import KIND_BOSS, KIND_MONSTER, MET, MET_LABEL, UNKNOWN_TEXT, UNMET_LABEL, appears_text
@@ -1077,48 +1078,6 @@ class HUD:
         self.settings_back_rect.center = (self.w // 2, self.h - 60)
         self._draw_button(surf, self.settings_back_rect, "НАЗАД [Esc]", mouse_pos, (55, 62, 78))
 
-    def _paint_upgrade_card(self, surf, rect: pygame.Rect, upg, cur_lvl: int, hovered: bool, icon, syn_active: bool = False) -> None:
-        """Карточка улучшения в локальных координатах rect: фон, иконка, ранг, название, описание, следующий ранг.
-
-        Пометка «синергия: …» — сверху по центру, у обоих участников пары; ярче, когда пара уже активна.
-        """
-        bg = (44, 52, 72) if hovered else (28, 33, 46)
-        border = (255, 215, 85) if hovered else (80, 92, 118)
-        pygame.draw.rect(surf, bg, rect, border_radius=10)
-        pygame.draw.rect(surf, border, rect, 2, border_radius=10)
-
-        if icon is not None:
-            # W2.9 (часть 1): иконка пака ИИ3 64 px; раскладка сверху вниз: синергия, иконка, ранг, название
-            surf.blit(icon, (rect.centerx - icon.get_width() // 2, rect.y + 20))
-        # пометка синергии рисуется после фона: иначе фон стирает её
-        for syn in SYNERGIES_BY_UPGRADE.get(upg.uid, [])[:1]:
-            col = (230, 170, 255) if syn_active else (170, 140, 210)
-            note = self.font_xs.render(f"синергия: {syn.name}", True, col)
-            surf.blit(note, (rect.centerx - note.get_width() // 2, rect.y + 6))
-
-        lvl_txt = self.font_xs.render(f"Ранг {cur_lvl} → {cur_lvl + 1} / {upg.max_level}", True, (130, 230, 255))
-        surf.blit(lvl_txt, (rect.centerx - lvl_txt.get_width() // 2, rect.y + 86))
-
-        # Раскладка по правилу этапа C, п.3: имя — до двух строк по словам (внутренняя ширина rect.w - 32);
-        # при одной строке описание стоит на y+140, как раньше; при двух имя сдвигает описание, линию и ранг вниз.
-        name_lh = self.font_md.get_linesize()
-        name_lines = self._wrap_px(self.font_md, upg.name, rect.w - 32, max_lines=2)
-        for li, ln in enumerate(name_lines):
-            name_txt = self.font_md.render(ln, True, (250, 250, 255))
-            surf.blit(name_txt, (rect.centerx - name_txt.get_width() // 2, rect.y + 100 + li * name_lh))
-        desc_y = rect.y + 140 + (len(name_lines) - 1) * name_lh
-
-        self._draw_wrapped_text(surf, upg.description, rect.x + 16, desc_y, rect.w - 32, (200, 210, 225))
-
-        # Что даёт следующий ранг (значения из тех же формул, что и в игре)
-        desc_end = desc_y + len(self._wrap_px(self.font_sm, upg.description, rect.w - 32)) * 22
-        sep_y = max(rect.y + 206, desc_end + 8)
-        pygame.draw.line(surf, (60, 70, 92), (rect.x + 16, sep_y), (rect.right - 16, sep_y))
-        self._draw_wrapped_text(
-            surf, rankfx.upgrade_next_rank(upg.uid, cur_lvl), rect.x + 16, sep_y + 6,
-            rect.w - 32, (130, 230, 255), font=self.font_xs, line_h=15, max_lines=3,
-        )
-
     def _wrap_px(self, font, text: str, max_w: int, max_lines: int | None = None) -> List[str]:
         """Перенос по пробелам той же логикой, что _draw_wrapped_text, но возвращает строки (для раскладки)."""
         lines: List[str] = []
@@ -1135,29 +1094,6 @@ class HUD:
         return lines if max_lines is None else lines[:max_lines]
 
 
-    def _paint_evolution_card(self, surf, rect: pygame.Rect, evo: EvolutionDef, hovered: bool, icon=None) -> None:
-        """Карточка эволюции: золотая рамка, иконка по рецепту (шаг 30.1, п.3в — тот же бокс 40×40, что у улучшений),
-        название, формула рецепта и что меняет. Раскладка по вертикали — как у карточки улучшения."""
-        bg = (66, 52, 22) if hovered else (44, 35, 16)
-        border = (255, 226, 110) if hovered else (226, 186, 80)
-        pygame.draw.rect(surf, bg, rect, border_radius=10)
-        pygame.draw.rect(surf, border, rect, 3, border_radius=10)
-        tag = self.font_xs.render("ЭВОЛЮЦИЯ", True, (255, 226, 110))
-        surf.blit(tag, (rect.centerx - tag.get_width() // 2, rect.y + 6))
-        if icon is not None:
-            surf.blit(icon, (rect.centerx - 20, rect.y + 22))
-        name = self.font_md.render(evo.name, True, (255, 246, 214))
-        surf.blit(name, (rect.centerx - name.get_width() // 2, rect.y + 70))
-        self._draw_wrapped_text(
-            surf, "Рецепт: " + evo.formula, rect.x + 16, rect.y + 100, rect.w - 32,
-            (236, 214, 150), font=self.font_xs, line_h=15, max_lines=2,
-        )
-        pygame.draw.line(surf, (110, 90, 46), (rect.x + 16, rect.y + 138), (rect.right - 16, rect.y + 138))
-        self._draw_wrapped_text(
-            surf, evo.effect, rect.x + 16, rect.y + 146, rect.w - 32, (240, 232, 210),
-            font=self.font_xs, line_h=16, max_lines=6,
-        )
-
     def draw_upgrade_screen(
         self,
         surf: pygame.Surface,
@@ -1173,59 +1109,10 @@ class HUD:
 
         R — переброс (rerolls_left, reroll_enabled); X — исключить карточку под курсором (banish_left);
         Tab — пропустить выбор. Исключённая карточка перечёркнута и не выбирается."""
-        overlay = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
-        overlay.fill((10, 12, 20, 200))
-        surf.blit(overlay, (0, 0))
-
-        title = self.font_lg.render(f"УРОВЕНЬ {player.level}!", True, (255, 220, 90))
-        sub = self.font_sm.render("Выберите одно улучшение (клик или клавиши 1, 2, 3):", True, (215, 225, 240))
-        surf.blit(title, (self.w // 2 - title.get_width() // 2, 95))
-        surf.blit(sub, (self.w // 2 - sub.get_width() // 2, 158))
-
-        card_w, card_h = 250, 280
-        gap = 24
-        total = len(choices) * card_w + max(0, len(choices) - 1) * gap
-        x0 = (self.w - total) // 2
-        y0 = 215
-        self.upgrade_rects = []
-
-        for idx, upg in enumerate(choices):
-            rect = pygame.Rect(x0 + idx * (card_w + gap), y0, card_w, card_h)
-            self.upgrade_rects.append(rect)
-            banished = player.upgrades.is_banished(upg.uid)
-            hovered = rect.collidepoint(mouse_pos) and not banished
-            cur_lvl = player.upgrades.get_level(upg.uid)
-            syn_active = any(player.upgrades.has_synergy(s.uid) for s in SYNERGIES_BY_UPGRADE.get(upg.uid, []))
-            # Статическая часть карточки — в кэшированном слое; меняется только при ранге, наведении, исключении или синергии
-            key = ("upgrade_card_layer", upg.uid, card_w, card_h, cur_lvl, hovered, banished, syn_active)
-            layer = _UI_CACHE.get(key)
-            if layer is None:
-                layer = pygame.Surface((card_w, card_h), pygame.SRCALPHA)
-                if is_evolution(upg):
-                    self._paint_evolution_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, hovered, icons.get(f"evo:{upg.uid}"))
-                else:
-                    self._paint_upgrade_card(layer, pygame.Rect(0, 0, card_w, card_h), upg, cur_lvl, hovered, icons.get(upg.uid), syn_active)
-                if banished:
-                    self._paint_banished(layer, pygame.Rect(0, 0, card_w, card_h))
-                if len(_UI_CACHE) > 400:
-                    _UI_CACHE.clear()
-                _UI_CACHE[key] = layer
-            surf.blit(layer, rect.topleft)
-            hint_col = (110, 118, 135) if banished else (255, 210, 95)
-            key_hint = self.font_xs.render(f"Клавиша [{idx + 1}]", True, hint_col)
-            surf.blit(key_hint, (rect.centerx - key_hint.get_width() // 2, rect.bottom - 22))
-
-        # Ряд подсказок клавиш: R — переброс, X — исключить, Tab — пропуск (всегда доступен)
-        reroll_col = (130, 230, 255) if reroll_enabled else (110, 118, 135)
-        banish_col = (255, 150, 110) if banish_left > 0 else (110, 118, 135)
-        self._draw_key_row(
-            surf,
-            y0 + card_h + 22,
-            [
-                (f"[R] Переброс (осталось: {max(0, rerolls_left)})", reroll_col),
-                (f"[X] Исключить (осталось: {max(0, banish_left)})", banish_col),
-                ("[Tab] Пропустить", (255, 210, 95)),
-            ],
+        # W2.9 часть 2: экран по концепту 3 (кристалл) + заимствования из концепта 1; шрифт ui2 (upgrade_screen_c3)
+        self.upgrade_rects = UC3.draw_screen(
+            surf, self.w, self.h, player.level, choices, player, icons, mouse_pos,
+            rerolls_left, reroll_enabled, banish_left,
         )
 
     def draw_monster_banner(self, surf: pygame.Surface, name: str, danger: str, time_left: float) -> None:
@@ -1256,30 +1143,6 @@ class HUD:
         panel.blit(sub, (w // 2 - sub.get_width() // 2, 6 + title.get_height() + 2))
         panel.set_alpha(alpha)
         surf.blit(panel, (self.w // 2 - w // 2, 92))
-
-    def _paint_banished(self, surf, rect: pygame.Rect) -> None:
-        """Исключённая карточка: затемнение, красно-серая перечёркивающая линия и метка «ИСКЛЮЧЕНО»."""
-        shade = pygame.Surface(rect.size, pygame.SRCALPHA)
-        shade.fill((22, 22, 26, 215))
-        surf.blit(shade, rect.topleft)
-        line_col = (150, 80, 80)
-        pygame.draw.line(surf, line_col, (rect.x + 6, rect.y + 6), (rect.right - 6, rect.bottom - 6), 3)
-        pygame.draw.line(surf, line_col, (rect.right - 6, rect.y + 6), (rect.x + 6, rect.bottom - 6), 3)
-        label = self.font_sm.render("ИСКЛЮЧЕНО", True, (230, 130, 130))
-        plate = label.get_rect(center=rect.center).inflate(16, 8)
-        pygame.draw.rect(surf, (18, 18, 22), plate, border_radius=6)
-        pygame.draw.rect(surf, line_col, plate, 1, border_radius=6)
-        surf.blit(label, label.get_rect(center=rect.center))
-
-    def _draw_key_row(self, surf: pygame.Surface, y: int, segments: List[Tuple[str, Tuple[int, int, int]]]) -> None:
-        """Подсказки клавиш в одну строку по центру экрана, каждая своим цветом."""
-        rendered = [self.font_sm.render(text, True, col) for text, col in segments]
-        gap = 56
-        total = sum(s.get_width() for s in rendered) + gap * max(0, len(rendered) - 1)
-        x = self.w // 2 - total // 2
-        for s in rendered:
-            surf.blit(s, (x, y))
-            x += s.get_width() + gap
 
     def draw_level_clear(self, surf: pygame.Surface, level_name: str, player: Player, mouse_pos: Tuple[int, int]) -> None:
         """Короткий экран результата после прохождения уровня."""
