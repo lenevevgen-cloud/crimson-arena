@@ -1,0 +1,206 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #07080d;
+  --color-panel: #0b0e15;
+  --color-panel2: #10141d;
+  --color-line: #1e2534;
+  --color-bone: #d9cfae;
+  --color-dim: #8b8574;
+  --color-faint: #5b564a;
+  --color-ember: #d4483b;
+  --color-gold: #c9963c;
+  --color-toxic: #8fa04a;
+  --font-pixel: "Press Start 2P", monospace;
+  --font-display: "Unbounded", sans-serif;
+  --font-body: "Golos Text", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-bone);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--color-ember);
+  color: #0a0a0a;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #0a0c11;
+}
+::-webkit-scrollbar-thumb {
+  background: #232a3a;
+  border: 2px solid #0a0c11;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #d4483b;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ---------- overlays ---------- */
+.crt::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.16) 3px,
+      rgba(0, 0, 0, 0) 4px
+    );
+  mix-blend-mode: multiply;
+}
+
+.vignette::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 89;
+  background: radial-gradient(ellipse 90% 80% at 50% 45%, transparent 55%, rgba(2, 3, 6, 0.75) 100%);
+}
+
+.noise::before {
+  content: "";
+  position: fixed;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  pointer-events: none;
+  z-index: 88;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 1.2s steps(4) infinite;
+}
+
+@keyframes grain {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-2%, 3%); }
+  50% { transform: translate(3%, -2%); }
+  75% { transform: translate(-3%, -3%); }
+  100% { transform: translate(2%, 2%); }
+}
+
+/* ---------- pixel borders & panels ---------- */
+.pix-frame {
+  box-shadow:
+    0 0 0 1px #1e2534,
+    inset 0 0 0 1px rgba(217, 207, 174, 0.05),
+    inset 0 -14px 0 rgba(0, 0, 0, 0.35);
+}
+
+.pix-tag {
+  box-shadow: 0 0 0 1px #1e2534, inset 0 -4px 0 rgba(0, 0, 0, 0.4);
+}
+
+.hard-shadow {
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- animations ---------- */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marquee 36s linear infinite;
+}
+
+@keyframes floaty {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+.animate-floaty {
+  animation: floaty 5s ease-in-out infinite;
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  92% { opacity: 1; }
+  93% { opacity: 0.55; }
+  94% { opacity: 1; }
+  97% { opacity: 0.75; }
+  98% { opacity: 1; }
+}
+.animate-flicker {
+  animation: flicker 6s linear infinite;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes pan-strip {
+  from { background-position-x: 0; }
+  to { background-position-x: -200%; }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+.animate-pulse-soft {
+  animation: pulse-glow 2.4s ease-in-out infinite;
+}
+
+/* pixel corner ticks */
+.tick-corners {
+  position: relative;
+}
+.tick-corners::before,
+.tick-corners::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-color: var(--color-ember);
+  border-style: solid;
+  transition: all 0.3s ease;
+}
+.tick-corners::before {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+}
+.tick-corners::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 2px 2px 0;
+}
