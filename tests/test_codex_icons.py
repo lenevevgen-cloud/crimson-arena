@@ -159,20 +159,33 @@ def test_codex_scroll_clip_edge_matches_last_card() -> None:
 
 
 def test_codex_card_lines_fit_or_are_listed() -> None:
-    """Строки карточек кодекса (улучшения): описание — 2 строки по ширине без иконки, эффект — 2 строки.
-    Непомещающиеся строки собираются списком (не усекаются молча)."""
+    """M: раскладка карточки кодекса (все 56 записей, три раздела) — названия (sm) до 2 строк, описание (xs) до 3,
+    эффект (xs) до 2; ни одно слово не шире колонки; ничего не усекается (нет «…» в строках). Реальная ширина
+    колонки текста — H.CODEX_TEXT_W (раньше тест мерил 194 px при реальных 168 px)."""
     g = _game()
-    font = g.hud.font_xs
-    desc_w = H.CODEX_CARD_W - 68   # _paint_codex_card: text_x = x+58, text_w = w-68
-    eff_w = H.CODEX_CARD_W - 20    # эффект: rect.w - 20, max_lines=2
-    too_long = []
-    for e in [e for _, entries in codex.upgrade_tab_sections(g.save, (), ()) for e in entries]:
-        for label, text, width, limit in (("описание", e.description, desc_w, 2), ("эффект", e.effect, eff_w, 2)):
+    font_sm, font_xs = g.hud.cx_font["sm"], g.hud.cx_font["xs"]
+    too_long, wide, cut = [], [], []
+    entries = [e for _, es in codex.upgrade_tab_sections(g.save, (), ()) for e in es]
+    assert len(entries) == 56, len(entries)
+    for e in entries:
+        for label, text, font, width, limit in (
+            ("название", e.name, font_sm, H.CODEX_TEXT_W, H.CODEX_NAME_MAX),
+            ("описание", e.description, font_xs, H.CODEX_TEXT_W, H.CODEX_DESC_MAX),
+            ("эффект", e.effect, font_xs, H.CODEX_CARD_W - 20, H.CODEX_EFF_MAX),
+        ):
+            for w in text.split(" "):
+                if font.size(w)[0] > width:
+                    wide.append((e.uid, label, w))
             n = len(_wrap_lines(font, text, width))
             if n > limit:
                 too_long.append((e.uid, label, n, text))
+            if "…" in text:
+                cut.append((e.uid, label))
+    assert not wide, "слово шире колонки: " + repr(wide)
     assert not too_long, "строки карточек кодекса не помещаются (список автору):\n" + "\n".join(
         f"  {uid} {label}: {n} строк — {text}" for uid, label, n, text in too_long)
+    assert not cut, "усечение многоточием: " + repr(cut)
+    assert H.CODEX_TEXT_W >= 178, "колонка текста уже самого длинного слова («Самонаводящиеся» 178 px)"
 
 
 def main() -> int:

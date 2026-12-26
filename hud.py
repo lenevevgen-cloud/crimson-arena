@@ -55,7 +55,15 @@ SKILL_CELL_Y = 78
 SKILL_NODE_W = 118
 CODEX_TABS = ("Оружие и классы", "Улучшения", "Бестиарий")  # вкладки Кодекса (шаг 23 B)
 # сетка вкладки «Улучшения» (шаг 23 C)
-CODEX_CARD_W, CODEX_CARD_H, CODEX_COLS, CODEX_GAP = 262, 112, 4, 10
+CODEX_CARD_W, CODEX_CARD_H, CODEX_COLS, CODEX_GAP = 266, 144, 4, 10
+# M (перенос названия на две строки, шрифт sm у всех карточек): раскладка карточки улучшения/магазина/дерева
+CODEX_ICON_X = 8              # иконка 64 px: x+8 … x+72
+CODEX_TEXT_X = 80             # колонка текста: x+80 … правый край − 6 px
+CODEX_TEXT_W = CODEX_CARD_W - CODEX_TEXT_X - 6   # 180 px ≥ самого длинного слова («Самонаводящиеся» 178 px)
+CODEX_NAME_Y, CODEX_NAME_LINE_H, CODEX_NAME_MAX = 24, 18, 2
+CODEX_DESC_Y, CODEX_DESC_LINE_H, CODEX_DESC_MAX = 66, 14, 3
+CODEX_DIV_Y = 108
+CODEX_EFF_Y, CODEX_EFF_LINE_H, CODEX_EFF_MAX = 112, 13, 2
 CODEX_HEAD_H = 30
 # сетка «Бестиария»: две колонки широких карточек (шаг 23 D)
 BEST_COLS, BEST_CARD_W, BEST_CARD_H = 2, 536, 96
@@ -1802,6 +1810,22 @@ class HUD:
             return cache[entry.uid]
         return base
 
+    def _codex_lines(self, text: str, font, max_w: int) -> List[str]:
+        """M: перенос по словам на всю строку (без усечения): список строк, каждая ≤ max_w."""
+        lines: List[str] = []
+        line = ""
+        for w in text.split(" "):
+            test = (line + " " + w).strip()
+            if font.size(test)[0] <= max_w:
+                line = test
+            else:
+                if line:
+                    lines.append(line)
+                line = w
+        if line:
+            lines.append(line)
+        return lines
+
     def _paint_codex_card(self, surf, rect: pygame.Rect, entry, icon: pygame.Surface) -> None:
         known = entry.status != STATUS_UNKNOWN
         status_col = {
@@ -1812,23 +1836,24 @@ class HUD:
         pygame.draw.rect(surf, status_col if known else (58, 64, 78), rect, 2, border_radius=10)
 
         tag = self.cx_font["xs"].render(STATUS_LABEL[entry.status], True, status_col)
-        surf.blit(tag, (rect.x + 10, rect.y + 6))
-        surf.blit(icon, (rect.x + 10, rect.y + 24))  # W2.9: иконка 64 px; текст сдвинут правее
+        surf.blit(tag, (rect.x + CODEX_ICON_X, rect.y + 6))
+        surf.blit(icon, (rect.x + CODEX_ICON_X, rect.y + 24))  # W2.9: иконка 64 px
 
-        text_x = rect.x + 84
-        text_w = rect.w - 94
+        text_x = rect.x + CODEX_TEXT_X
         name_col = (250, 250, 255) if known else (120, 126, 140)
-        name = self.cx_font["sm"].render(self._fit_text(entry.name, self.cx_font["sm"], text_w), True, name_col)
-        surf.blit(name, (text_x, rect.y + 24))
-        self._draw_wrapped_text(
-            surf, entry.description, text_x, rect.y + 46, text_w,
-            (200, 210, 225) if known else (120, 126, 140), font=self.cx_font["xs"], line_h=14, max_lines=2,
-        )
-        pygame.draw.line(surf, (60, 70, 92), (rect.x + 10, rect.y + 82), (rect.right - 10, rect.y + 82))
-        self._draw_wrapped_text(
-            surf, entry.effect, rect.x + 10, rect.y + 86, rect.w - 20,
-            (130, 230, 255) if known else (120, 126, 140), font=self.cx_font["xs"], line_h=13, max_lines=2,
-        )
+        # M: название — sm, до двух строк; описание сдвинуто вниз; ничего не усекается
+        name_lines = self._codex_lines(entry.name, self.cx_font["sm"], CODEX_TEXT_W)
+        for i, ln in enumerate(name_lines):
+            surf.blit(self.cx_font["sm"].render(ln, True, name_col), (text_x, rect.y + CODEX_NAME_Y + i * CODEX_NAME_LINE_H))
+        desc_col = (200, 210, 225) if known else (120, 126, 140)
+        desc_lines = self._codex_lines(entry.description, self.cx_font["xs"], CODEX_TEXT_W)
+        for i, ln in enumerate(desc_lines):
+            surf.blit(self.cx_font["xs"].render(ln, True, desc_col), (text_x, rect.y + CODEX_DESC_Y + i * CODEX_DESC_LINE_H))
+        pygame.draw.line(surf, (60, 70, 92), (rect.x + 10, rect.y + CODEX_DIV_Y), (rect.right - 10, rect.y + CODEX_DIV_Y))
+        eff_col = (130, 230, 255) if known else (120, 126, 140)
+        eff_lines = self._codex_lines(entry.effect, self.cx_font["xs"], rect.w - 20)
+        for i, ln in enumerate(eff_lines):
+            surf.blit(self.cx_font["xs"].render(ln, True, eff_col), (rect.x + 10, rect.y + CODEX_EFF_Y + i * CODEX_EFF_LINE_H))
 
     def _draw_codex_grid(self, surf, panel, sections, scroll, top_pad: int = 0) -> None:
         """Сетка разделов с прокруткой и отсечением по панели.
