@@ -644,7 +644,12 @@ COLLECTOR_RADIUS = 16.0           # не ТЗ: как у зомби
 COLLECTOR_CHANNEL_S = 1.5         # ТЗ M4: канал подбора в радиусе предмета
 COLLECTOR_REACH_PAD = 4.0         # не ТЗ: запас радиуса досягаемости канала, px
 COLLECTOR_SEEK_RANGE = 700.0      # не ТЗ: предметы дальше не видны сборщику
-COLLECTOR_HOLD_STOP = 40.0        # не ТЗ: с украденным подходит к игроку и останавливается у него
+# J (W3.3, решение автора по дизайн-цифрам): держание дистанции D от игрока — без прижимания и без углов
+COLLECTOR_HOLD_D = 170.0           # D: дистанция, которую держит сборщик (с украденным и без цели), px
+COLLECTOR_HOLD_BAND = 25.0         # полоса: внутри неё сборщик стоит (без дёрганья); подходит к D, если дальше D+полоса
+COLLECTOR_EDGE = 90.0              # отступ от края арены: точка удержания зажата внутри, сборщик не уходит в угол, px
+COLLECTOR_STOP_R = 0.5             # у точки удержания останавливается (скорость ограничена dist/dt — сходится точно)
+COLLECTOR_PATH_CLEAR = 60.0        # путь к предмету не ближе 60 px к игроку, иначе сборщик держит кольцо, px
 COLLECTOR_DEFAULT_COLOR = (255, 225, 95)  # не ТЗ: цвет украденного, если оружие не найдено
 
 
@@ -716,22 +721,64 @@ def update_collectors(monsters, pickups, dt: float) -> None:
             st.chan = 0.0
 
 
-def collector_move(m, dt: float, px: float, py: float, nx: float, ny: float) -> Tuple[float, float]:
-    """Движение сборщика: с украденным — к игроку; к предмету — пока не в досягаемости (тогда стоит и копит канал)."""
+def _seg_point_dist(ax, ay, bx, by, px, py) -> float:
+    """Расстояние от точки (px, py) до отрезка a–b."""
+    abx, aby = bx - ax, by - ay
+    L2 = abx * abx + aby * aby
+    if L2 < 1e-9:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * abx + (py - ay) * aby) / L2))
+    return math.hypot(px - (ax + abx * t), py - (ay + aby * t))
+
+
+def collector_hold_point(px: float, py: float, mx: float, my: float,
+                         arena_w: float, arena_h: float) -> Tuple[float, float]:
+    """Точка удержания J (W3.3): на кольце радиуса D вокруг игрока, на ТОЙ ЖЕ стороне, где сейчас сборщик
+    (так он не переходит через игрока). Если точка вне отступа COLLECTOR_EDGE от края арены, угол минимально
+    поворачивается внутрь арены. Поэтому сборщик не прижимается к игроку и не уходит в угол."""
+    m_ang = math.atan2(my - py, mx - px) if math.hypot(mx - px, my - py) > 1e-6 else \
+        math.atan2(arena_h / 2.0 - py, arena_w / 2.0 - px)
+
+    def ok(a: float) -> bool:
+        x = px + math.cos(a) * COLLECTOR_HOLD_D
+        y = py + math.sin(a) * COLLECTOR_HOLD_D
+        return COLLECTOR_EDGE <= x <= arena_w - COLLECTOR_EDGE and COLLECTOR_EDGE <= y <= arena_h - COLLECTOR_EDGE
+
+    step = math.radians(3.0)
+    for k in range(0, 121):
+        for sgn in (1.0, -1.0):
+            a = m_ang + sgn * k * step
+            if ok(a):
+                return px + math.cos(a) * COLLECTOR_HOLD_D, py + math.sin(a) * COLLECTOR_HOLD_D
+    # запасной вариант (не должен случаться при разумных размерах арены): к центру
+    cx, cy = arena_w / 2.0, arena_h / 2.0
+    ux, uy = _unit(cx - px, cy - py)
+    return px + ux * COLLECTOR_HOLD_D, py + uy * COLLECTOR_HOLD_D
+
+
+def collector_move(m, dt: float, px: float, py: float, nx: float, ny: float,
+                   arena_w: float = 1280.0, arena_h: float = 720.0) -> Tuple[float, float]:
+    """Движение сборщика (J, W3.3). Без предмета и с украденным он держит дистанцию D от игрока (кольцо на своей
+    стороне, см. collector_hold_point). К предмету на полу идёт, только если тот дальше D от игрока и путь к нему
+    не проходит через игрока (иначе держит кольцо, пока путь не освободится). В досягаемости предмета стоит и
+    копит канал (как раньше)."""
     st = m.nstate
-    if st.carry is not None:
-        dx, dy = px - m.x, py - m.y
-        d = math.hypot(dx, dy)
-        if d <= COLLECTOR_HOLD_STOP:
-            return (0.0, 0.0)
-        return (nx * m.speed, ny * m.speed)
-    if st.tgt is not None:
+    if st.carry is None and st.tgt is not None:
         p = st.tgt
         if math.hypot(p.x - m.x, p.y - m.y) <= _reach(m, p):
-            return (0.0, 0.0)
-        ux, uy = _unit(p.x - m.x, p.y - m.y)
-        return (ux * m.speed, uy * m.speed)
-    return (nx * m.speed, ny * m.speed)
+            return (0.0, 0.0)               # канал подбора: стоит у предмета
+        if (math.hypot(p.x - px, p.y - py) >= COLLECTOR_HOLD_D - COLLECTOR_HOLD_BAND
+                and _seg_point_dist(m.x, m.y, p.x, p.y, px, py) >= COLLECTOR_PATH_CLEAR):
+            ux, uy = _unit(p.x - m.x, p.y - m.y)
+            return (ux * m.speed, uy * m.speed)
+    # держание дистанции D (с украденным — тоже)
+    hx, hy = collector_hold_point(px, py, m.x, m.y, arena_w, arena_h)
+    dist = math.hypot(hx - m.x, hy - m.y)
+    if dist <= COLLECTOR_STOP_R:
+        return (0.0, 0.0)
+    ux, uy = _unit(hx - m.x, hy - m.y)
+    sp = min(m.speed, dist / max(dt, 1e-6))  # не перелетаем точку: скорость падает у цели
+    return (ux * sp, uy * sp)
 
 
 def draw_collector(m, surf: pygame.Surface, cam_x: float, cam_y: float, sx: int, sy: int, sprites=None) -> None:

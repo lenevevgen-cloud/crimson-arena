@@ -24,6 +24,11 @@ MAX_ACTIVE_WAVES = 3      # одновременно активных волн
 # Шаг 30: предел одновременно живых монстров вида на поле (ТЗ M2: резонатор — до 2 на уровне до конца игры;
 # M3: веспа — максимум парами; M4: сборщик — 1–2 на арену). Лишний в очереди ждёт, виды не сдвигаются.
 MAX_ALIVE_BY_TYPE = {"resonator": 2, "wasp": 2, "collector": 2}
+# J (W3.3, решение автора): сборщик появляется не на пустом поле — когда осталось не больше N других врагов
+# или в последние секунды до следующей таймерной волны (при живых других врагах). Если других нет совсем —
+# не даём уровню зависнуть (очередь ждёт только сборщика) и выпускаем его.
+COLLECTOR_GATE_MAX_OTHERS = 3      # N: появляется при 1..N других живых врагах
+COLLECTOR_GATE_LAST_S = 8.0        # или при 1+ других врагах за 8 с до следующей таймерной волны
 PRESENT_SPAWN_INTERVAL = 0.5  # шаг 30 V: интервал спавна в презентационной волне (одна фигура; не ТЗ, взято как у обычных волн)
 MAX_ALIVE_MONSTERS = 40   # кап живых монстров на поле (лишние спавны ждут)
 CLEAR_RELEASE_MIN = 1.5  # поле зачищено — следующая таймерная волна через 1.5–2.0 с, не по интервалу
@@ -415,6 +420,18 @@ class LevelRuntime:
             return False
         return random.random() < ELITE_SPAWN_CHANCE
 
+    def _collector_gate_open(self, monsters: List[Monster]) -> bool:
+        """J (W3.3): можно ли выпускать сборщика сейчас."""
+        others = sum(1 for m in monsters if not m.dead and m.mtype != "collector")
+        if others == 0:
+            # пустое поле: сборщик не появляется, пока в очередях есть другие виды (они придут сами);
+            # если в очередях одни сборщики — выпускаем, иначе уровень зависнет (исключение, см. отчёт)
+            return not any(t != "collector" for q in self.wave_queues for t in q)
+        if others <= COLLECTOR_GATE_MAX_OTHERS:
+            return True
+        left = self.next_wave_in
+        return left is not None and left <= COLLECTOR_GATE_LAST_S
+
     def _field_clear(self, monsters: List[Monster]) -> bool:
         """Поле зачищено: ни одного живого монстра и ни одного монстра, ещё ждущего спавна выпущенной волны."""
         if any(not m.dead for m in monsters):
@@ -519,8 +536,11 @@ class LevelRuntime:
                 if not m.dead and m.mtype in alive_by:
                     alive_by[m.mtype] += 1
             idx = len(q) - 1
+            gate_open = self._collector_gate_open(monsters)
             while idx >= 0 and q[idx] in MAX_ALIVE_BY_TYPE and alive_by[q[idx]] >= MAX_ALIVE_BY_TYPE[q[idx]]:
                 idx -= 1
+            while idx >= 0 and q[idx] == "collector" and not gate_open:
+                idx -= 1  # J: сборщик ждёт своего момента в очереди
             if idx < 0:
                 continue
             mtype = q.pop(idx)

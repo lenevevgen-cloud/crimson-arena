@@ -985,7 +985,7 @@ class Monster:
 
         elif self.mtype == "collector":
             # Сборщик (шаг 30 M4): к предмету на полу, с украденным — к игроку
-            move_x, move_y = MN.collector_move(self, dt, px, py, nx, ny)
+            move_x, move_y = MN.collector_move(self, dt, px, py, nx, ny, arena_w, arena_h)  # J (W3.3): дистанция D, края арены
 
         elif self.mtype == "wasp":
             # Веспа (шаг 30 M3): облёт на z=42, пунктир и пикирование; таймер телеграфа — только вне рывка игрока
