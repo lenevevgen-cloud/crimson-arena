@@ -68,6 +68,8 @@ CODEX_HEAD_H = 30
 # сетка «Бестиария»: две колонки широких карточек (шаг 23 D)
 BEST_COLS, BEST_CARD_W, BEST_CARD_H = 2, 536, 96
 BEST_SPRITE = 60
+# N5 (зам. 7): новые виды с ролью ai2 — ключ «<тип>_<состояние>» как в бою (ai2_monsters.SLICE2_STATES)
+BEST_ROLE_STATE = {"burrower": "leap", "collector": "run", "wasp": "flight"}
 BEST_ICON_BOX = 68  # единый бокс иконки вида в карточке бестиария (шаг 30.1, п.3а): contain, одинаковый для всех видов
 # карточки «Оружие и классы» (шаг 23 E): оружие — строка, класс — с описанием стартового оружия и правила
 ARSENAL_W_H, ARSENAL_C_H = 56, 84
@@ -1992,10 +1994,34 @@ class HUD:
         size = (max(1, int(w * k)), max(1, int(h * k)))
         return pygame.transform.smoothscale(src, size)
 
+    def _role_frame(self, entry, sprites):
+        """N5: кадр ai2 по роли — тот же ключ, что в бою (Monster.sprite_frame): босс — «boss_<роль>»,
+        новые виды с ролью — «<тип>_<состояние>». None, если роли нет (старый путь)."""
+        if not sprites:
+            return None
+        if entry.boss_profile is not None:
+            role = getattr(entry.boss_profile, "role", "")
+            raw = sprites.get(f"boss_{role}") if role else None
+        else:
+            state = BEST_ROLE_STATE.get(entry.mtype)
+            raw = sprites.get(f"{entry.mtype}_{state}") if state else None
+        if raw is None:
+            return None
+        if isinstance(raw, dict):
+            raw = raw.get("down") or next(iter(raw.values()), None)
+        if isinstance(raw, pygame.Surface):
+            return raw
+        return raw[0] if raw else None
+
     def _bestiary_sprite(self, entry, sprites) -> pygame.Surface:
-        """Спрайт записи: contain в BEST_ICON_BOX (шаг 30.1, п.3а). У боссов — оттенок профиля, как в бою."""
+        """Спрайт записи: contain в BEST_ICON_BOX (шаг 30.1, п.3а). У боссов — оттенок профиля, как в бою.
+        N5: если есть роль ai2 — кадр ai2 без оттенка (в бою ai2 по роли не окрашивается)."""
         cache = self._bestiary_sprites
         if entry.key not in cache:
+            role_frame = self._role_frame(entry, sprites)
+            if role_frame is not None:
+                cache[entry.key] = self._icon_contain(role_frame, BEST_ICON_BOX)
+                return cache[entry.key]
             raw = sprites.get(entry.mtype) if sprites else None
             if isinstance(raw, dict):
                 raw = raw.get("down") or next(iter(raw.values()), None)
@@ -2019,7 +2045,8 @@ class HUD:
 
     def _paint_bestiary_card_focus(self, surf, rect: pygame.Rect, entry, sprites) -> None:
         """Карточка бестиария; карточка из подсказки итогов обведена (шаг 29 D)."""
-        self._paint_bestiary_card(surf, rect, entry, self._bestiary_sprite(entry, sprites))
+        self._paint_bestiary_card(surf, rect, entry, self._bestiary_sprite(entry, sprites),
+                                  role=self._role_frame(entry, sprites) is not None)
         if self.bestiary_focus and entry.key == self.bestiary_focus:
             pygame.draw.rect(surf, (255, 210, 120), rect.inflate(8, 8), 3, border_radius=10)
 
@@ -2045,7 +2072,7 @@ class HUD:
         lv = self.cx_font["xs"].render(text, True, (130, 230, 255))
         surf.blit(lv, (rect.right - 12 - lv.get_width(), rect.y + 6))
 
-    def _paint_new_bestiary_card(self, surf, rect: pygame.Rect, entry) -> None:
+    def _paint_new_bestiary_card(self, surf, rect: pygame.Rect, entry, role_icon=None) -> None:
         """Карточка нового вида (шаг 30 K): силуэт слева, строки «опасен / контрится / роняет / цифры» справа,
         личная строка «от него умер: N раз». Строки по одной, усекаются многоточием — высота карточки не меняется."""
         met = entry.status == MET
@@ -2058,7 +2085,8 @@ class HUD:
         if met:
             self._paint_appears(surf, rect, entry.levels, rect.x + 12 + tag.get_width() + 12)
 
-        icon = self._new_icon(entry.mtype, met)
+        # N5: вид с ролью ai2 — кадр ai2 (как в бою); без роли — прежняя процедурная иконка
+        icon = (role_icon if met else self._codex_silhouette(role_icon)) if role_icon is not None else self._new_icon(entry.mtype, met)
         box = pygame.Rect(rect.x + 8, rect.y + 6, BEST_ICON_BOX, BEST_ICON_BOX)
         surf.blit(icon, icon.get_rect(center=box.center))
 
@@ -2086,9 +2114,9 @@ class HUD:
             surf.blit(self.cx_font["xs"].render(body, True, (205, 212, 226)), (text_x + lab.get_width(), y))
             y += 13
 
-    def _paint_bestiary_card(self, surf, rect: pygame.Rect, entry, sprite: pygame.Surface) -> None:
+    def _paint_bestiary_card(self, surf, rect: pygame.Rect, entry, sprite: pygame.Surface, role: bool = False) -> None:
         if entry.mtype in bestiary.NEW_TYPES:
-            self._paint_new_bestiary_card(surf, rect, entry)
+            self._paint_new_bestiary_card(surf, rect, entry, sprite if role else None)
             return
         met = entry.status == MET
         status_col = (120, 225, 150) if met else (105, 112, 128)
