@@ -134,6 +134,7 @@ from evolutions import (
 )
 from hud import CODEX_TABS, HUD
 import hud_text as HT
+import coin_art  # шаг 30.3 H: спрайт монеты, дуга подбора
 import camp as CP  # лагерь (шаг 30.3)
 from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, PROFILES as MENU_WEAPON_PROFILES, MenuFire  # живое меню (шаг 29 B)
 # Переходы выбора уровня (шаг 29 C, ТЗ): фейд ~160 мс при входе в выбор уровня и при Esc назад.
@@ -2531,6 +2532,7 @@ class Game:
         drop_tick = False  # шаг 28 D: тик таймера дропа — не больше одного за кадр
         for p in self.pickups:
             p.bob_phase += dt * 4.5
+            p.spin += dt  # вращение монеты (шаг 30.3 H)
             if p.ttl is not None:
                 prev_ttl = p.ttl
                 p.ttl -= dt  # оружие на полу при полных слотах: таймер «20, 19, 18…» (шаг 27 E)
@@ -2542,13 +2544,19 @@ class Game:
             dx = self.player.x - p.x
             dy = self.player.y - p.y
             d = math.hypot(dx, dy) or 1.0
-            if (p.kind.startswith("xp_") or p.kind == "coin") and d < coin_rad:
-                rad = coin_rad if p.kind == "coin" else mag_rad
-                if d < rad:
-                    pull = 360.0 * (1.0 - d / rad + 0.35)
-                    p.x += (dx / d) * pull * dt
-                    p.y += (dy / d) * pull * dt
+            if p.kind == "coin":
+                # шаг 30.3 H: монета летит по дуге к игроку; старт — первое касание радиуса магнита, дальше дуга держится
+                if p.pull_from is None and d < coin_rad:
+                    coin_art.start_pull(p, d)
+                if p.pull_from is not None:
+                    p.pull_t += dt
+                    p.x, p.y = coin_art.pull_point(p.pull_from, (self.player.x, self.player.y), p.pull_t, p.pull_total, p.pull_lift)
                     d = math.hypot(self.player.x - p.x, self.player.y - p.y)
+            elif p.kind.startswith("xp_") and d < mag_rad:
+                pull = 360.0 * (1.0 - d / mag_rad + 0.35)
+                p.x += (dx / d) * pull * dt
+                p.y += (dy / d) * pull * dt
+                d = math.hypot(self.player.x - p.x, self.player.y - p.y)
             if d <= self.player.radius + p.radius + 4 and p.kind.startswith("weapon:"):
                 got = self._take_weapon_pickup(p)
                 if got is None:
@@ -3083,16 +3091,8 @@ class Game:
             sx = int(p.x - cx)
             sy = int(p.y - cy + bob)
             if p.kind == "coin":
-                spin = abs(math.cos(p.bob_phase * 0.9))
-                rx = max(2, int(8.0 * spin))
-                edge = (255, 205, 70) if spin > 0.72 else (196, 148, 46)
-                pygame.draw.ellipse(self.screen, edge, (sx - rx, sy - 9, rx * 2, 18))
-                if rx > 5:
-                    iw = rx - 3
-                    pygame.draw.ellipse(self.screen, (255, 240, 185), (sx - iw, sy - 6, iw * 2, 12))
-                    if p.value >= 10:
-                        txt = HT.render(str(p.value), "xs", HT.COIN_SHADE)  # число на монете: шрифт ui2 (шаг 30.3)
-                        self.screen.blit(txt, txt.get_rect(center=(sx, sy)))
+                # шаг 30.3 H: спрайт 16×16 из палитры ui2 с вращением и блеском; число на монете не пишется (см. coin_art)
+                self.screen.blit(coin_art.frame(coin_art.frame_index(p.spin)), (sx - coin_art.HALF, sy - coin_art.HALF))
             elif p.kind.startswith("weapon:"):
                 glow = 2 + int(abs(math.sin(p.bob_phase * 0.5)) * 2)
                 pygame.draw.rect(self.screen, (255, 210, 80), (sx - 14, sy - 14, 28, 28), glow, border_radius=4)

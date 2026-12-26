@@ -579,6 +579,11 @@ class Pickup:
     value: int = 0  # для coin — номинал в монетах
     ttl: Optional[float] = None  # оружие на полу при полных слотах: секунды до исчезновения (шаг 27 E)
     hinted: bool = False         # подсказка «зажми [F] + 1-4» у этого дропа уже показана
+    spin: float = 0.0            # монета: время вращения, с (кадр = spin / SPIN_FRAME_S, шаг 30.3 H)
+    pull_from: Optional[Tuple[float, float]] = None  # монета: старт дуги подбора; None — подбора нет
+    pull_t: float = 0.0          # монета: время с начала подбора, с
+    pull_total: float = 0.0      # монета: длительность дуги, с
+    pull_lift: float = 0.0       # монета: высота дуги, px
 
     @property
     def weapon_id(self) -> str:

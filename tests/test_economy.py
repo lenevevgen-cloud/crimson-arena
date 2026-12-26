@@ -10,6 +10,7 @@
 
 Запуск: python tests/test_economy.py
 """
+import math
 import os
 import sys
 import tempfile
@@ -96,6 +97,67 @@ def test_shield_absorbs_one_hit() -> None:
     assert pl.hp < hp
 
 
+def test_coin_sprite_palette_only() -> None:
+    """Шаг 30.3 H: монета — 8 кадров, только тона ui2 (P07/M07/M06), есть контур и прозрачный фон."""
+    import coin_art as CA
+
+    assert CA.FRAMES == 8 and CA.CANVAS == 16
+    for k in range(CA.FRAMES):
+        px = CA.frame_pixels(k)
+        assert px, f"кадр {k} пуст"
+        assert set(px.values()) <= CA.PALETTE_RGB, f"кадр {k}: цвет вне палитры ui2"
+        assert CA.C_OUTLINE in px.values(), f"кадр {k}: нет контура"
+        assert (0, 0) not in px and (15, 15) not in px, f"кадр {k}: угол не прозрачен"
+    assert any(CA.C_GLINT in CA.frame_pixels(k).values() for k in range(4)), "блеск должен быть на фронтальных кадрах"
+
+
+def test_coin_spin_cycle() -> None:
+    """Вращение: полный оборот 0.64 с (8 кадров по 0.08 с), кадры по времени детерминированы."""
+    import coin_art as CA
+
+    assert abs(CA.FRAMES * CA.SPIN_FRAME_S - 0.64) < 1e-9
+    assert CA.frame_index(0.0) == 0
+    assert CA.frame_index(0.08) == 1
+    assert CA.frame_index(0.64) == 0
+    assert CA.frame(3) is CA.frame(3), "кадр кэшируется"
+
+
+def test_coin_pull_arc() -> None:
+    """Дуга подбора: старт — точка монеты, конец — точка игрока; по времени дистанция не растёт;
+    дуга поднимается вверх на lift (экранный y вниз); длительность не больше 0.45 с."""
+    import coin_art as CA
+
+    for d0 in (40.0, 80.0, 120.0, 150.0):
+        total = CA.pull_duration(d0)
+        lift = CA.pull_lift(d0)
+        assert 0.20 <= total <= 0.45, f"d0={d0}: длительность {total}"
+        assert 10.0 <= lift <= 22.0, f"d0={d0}: подъём {lift}"
+        start, target = (d0, 0.0), (0.0, 0.0)
+        p0 = CA.pull_point(start, target, 0.0, total, lift)
+        p1 = CA.pull_point(start, target, total, total, lift)
+        assert abs(p0[0] - start[0]) < 1e-9 and abs(p0[1] - start[1]) < 1e-9, "старт в точке монеты"
+        assert abs(p1[0] - target[0]) < 1e-9 and abs(p1[1] - target[1]) < 1e-9, "конец в точке игрока"
+        dists = [math.hypot(*CA.pull_point(start, target, total * i / 60, total, lift)) for i in range(61)]
+        assert all(dists[i + 1] <= dists[i] + 1e-9 for i in range(60)), f"d0={d0}: дистанция растёт"
+        mid = CA.pull_point(start, target, total / 2, total, lift)
+        assert abs(mid[1] + lift) < 1e-9, "в середине дуги монета поднята на lift (y вверх — меньше)"
+    assert CA.pull_point((5.0, 5.0), (0.0, 0.0), 0.0, 0.0, 0.0) == (0.0, 0.0), "нулевая длительность — сразу у игрока"
+
+
+def test_coin_pull_commits_and_collects() -> None:
+    """Монета, попавшая в радиус магнита, доводит дугу до игрока: старт фиксируется один раз."""
+    import coin_art as CA
+    from monsters import Pickup
+
+    p = Pickup(x=100.0, y=0.0, kind="coin", value=3, radius=10.0)
+    assert p.pull_from is None, "до касания радиуса подбора нет"
+    CA.start_pull(p, 100.0)
+    assert p.pull_from == (100.0, 0.0) and p.pull_t == 0.0 and p.pull_total == CA.pull_duration(100.0)
+    p.pull_t = p.pull_total
+    x, y = CA.pull_point(p.pull_from, (0.0, 0.0), p.pull_t, p.pull_total, p.pull_lift)
+    assert abs(x) < 1e-9 and abs(y) < 1e-9, "в конце дуги монета в точке игрока"
+
+
 def main() -> int:
     pygame.init()
     failed = 0
@@ -106,6 +168,10 @@ def main() -> int:
         ("consumables_always_buyable", test_consumables_always_buyable),
         ("medkit_heals_fraction", test_medkit_heals_fraction),
         ("shield_absorbs_one_hit", test_shield_absorbs_one_hit),
+        ("coin_sprite_palette_only", test_coin_sprite_palette_only),
+        ("coin_spin_cycle", test_coin_spin_cycle),
+        ("coin_pull_arc", test_coin_pull_arc),
+        ("coin_pull_commits_and_collects", test_coin_pull_commits_and_collects),
     ]:
         try:
             fn()
