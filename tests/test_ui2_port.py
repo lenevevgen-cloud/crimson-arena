@@ -1,6 +1,6 @@
 """Шаг 30.3, порт UI-пакета ui2 (ASHEN-5×9), раунд 2: побайтная сверка с эталоном reference/ui_ai2.
 
-Эталон: origin/main e7c652d, reference/ui_ai2/artifacts/checksums.json (скопирован в ui2/data/checksums_r2.json).
+Эталон: origin/main e7c652d, reference/ui_ai2/artifacts/checksums.json (раунд 2 — ui2/data/checksums_r2.json; раунд 3 — checksums_r3.json после правки маски «б»).
 Гейт: FNV-1a 32 по RGBA каждого из 15 артефактов == эталон; общий чексум == 0x2d2946df (раунд 2, после правки маски 30.3-4)
 (правило харнесса: символы строки приводятся к числу). Расхождение — блокер.
 Запуск: python tests/test_ui2_port.py (как и остальные тесты репозитория).
@@ -16,9 +16,9 @@ from ui2 import artifacts as A  # noqa: E402
 from ui2 import engine as E  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REF = os.path.join(ROOT, "ui2", "data", "checksums_r2.json")
+REF = os.path.join(ROOT, "ui2", "data", "checksums_r3.json")  # раунд 3 (W2.6-A3: маска «б»); r2 — история
 PALETTE_REF = os.path.join(ROOT, "ui2", "data", "palette.json")
-TOTAL = "0x2d2946df"
+TOTAL = "0xe5d95496"  # раунд 3 (W2.6-A3); раунд 2 был 0x2d2946df
 
 
 def _ref():
