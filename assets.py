@@ -277,13 +277,32 @@ def _generate_camp_heroes() -> Dict[str, pygame.Surface]:
     return out
 
 
+# W2.10-E (бой): тело класса ИИ3 без оружия — classes_ai3_body/<файл>.png (64×64, копия ai3_arsenal_body, weapon=false).
+# Оружие в бою рисует оверлей W3.5 по углу прицела (player.draw). Анимации нет: один кадр на все 8 позиций.
+AI3_BODY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "classes_ai3_body")
+
+
+def _ai3_body_frames(cid: str) -> Dict[str, List[pygame.Surface]]:
+    """{направление: 8 кадров} для классов ИИ3 в бою: тело 68×68 (смещение (2, 4)), влево — зеркало, вверх/вниз — боковой кадр."""
+    src = pygame.image.load(os.path.join(AI3_BODY_DIR, AI3_CLASS_FILE[cid] + ".png")).convert_alpha()
+    if src.get_size() != (64, 64):
+        raise ValueError(f"{cid}: тело ИИ3 {src.get_size()}, ожидалось 64×64")
+    canvas = pygame.Surface((AI3_CAMP_CANVAS, AI3_CAMP_CANVAS), pygame.SRCALPHA)
+    canvas.blit(src, AI3_CAMP_OFFSET)
+    right = [canvas] * 8
+    left = [pygame.transform.flip(canvas, True, False)] * 8
+    return {"right": right, "left": left, "up": right, "down": right}
+
+
 def _generate_player_class_sprites(base: Dict[str, List[pygame.Surface]]) -> Dict[str, Dict[str, List[pygame.Surface]]]:
     """Кадры игрока по классам (W1.3): {cid: {direction: [8 кадров]}} — Vanguard с тонами класса (CLASS_SKINS).
     Рядовой — базовые кадры без копии. base не используется: кадры строятся из той же базы (hero_vanguard)."""
     import hero_vanguard as HV
     result: Dict[str, Dict[str, List[pygame.Surface]]] = {}
     for cid, skin in CLASS_SKINS.items():
-        if skin is None:
+        if cid in AI3_CLASS_IDS:  # W2.10-E: все четыре класса ИИ3 в бою — тело без оружия
+            result[cid] = _ai3_body_frames(cid)
+        elif skin is None:
             result[cid] = base
         else:
             result[cid] = HV.frames_for(HV.skin_for(cid, skin))
