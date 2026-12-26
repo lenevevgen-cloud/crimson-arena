@@ -3,9 +3,9 @@
 Запуск (из корня репо):
   PYTHONUTF8=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python reports/step30.3/N15_timer/n15_frames.py <префикс>
 
-Выход в reports/step30.3/N15_timer/:
-  <префикс>_<a|b>_L<уровень>.png      — полный кадр 1280×720 (уровни 1, 3, 6, 10 — разные полы)
-  <префикс>_<a|b>_L<уровень>_x2.png   — фрагмент у дропов ×2 (nearest)
+Выход в reports/step30.3/N15_timer/ (вариант «а» — решение автора; вариант «b» отклонён и удалён из кода):
+  <префикс>_L<уровень>.png      — полный кадр 1280×720 (уровни 1, 3, 6, 10 — разные полы)
+  <префикс>_L<уровень>_x2.png   — фрагмент у дропов ×2 (nearest)
   <префикс>_contrast.txt               — контраст цифр к плашке и дуги/дорожки к полу (WCAG)
 Дропы: D1 — 19.4 с у ящика сверху (48 px), D2 — 8.0 с у колонны сверху (64 px), D3 — 3.2 с у ящика снизу (мигающая фаза — ON).
 Время мигания фиксировано (get_ticks = 0 → фаза «включено»).
@@ -51,9 +51,7 @@ def make_game(level: int) -> "M.Game":
     return g
 
 
-def scene(level: int, variant: str) -> M.Game:
-    H_mod = sys.modules["hud"]
-    H_mod.FLOOR_TIMER_VARIANT = variant
+def scene(level: int) -> M.Game:
     g = make_game(level)
     px, py = g.player.x, g.player.y
     # препятствия: ящик 48 px сверху над D1, колонна 64 px сверху над D2, ящик 48 px снизу под D3
@@ -70,8 +68,8 @@ def scene(level: int, variant: str) -> M.Game:
     return g
 
 
-def frame(level: int, variant: str) -> pygame.Surface:
-    g = scene(level, variant)
+def frame(level: int) -> pygame.Surface:
+    g = scene(level)
     g.draw()
     return g.screen.copy()
 
@@ -96,21 +94,18 @@ def hexrgb(h: str):
 if __name__ == "__main__":
     lines = ["# N15 контраст (WCAG): цифры таймера к плашке P00; дуга варианта b к дорожке P00; плашка к полу рядом",
              f"# палитра: P00={PALETTE['P00']} P11={PALETTE['P11']} M07={PALETTE['M07']}"]
-    frame(1, "a")  # прогрев: первый кадр процесса перекрыт экраном загрузки ассетов — отбрасывается
-    for variant in ("a", "b"):
-        for level in (1, 3, 6, 10):
-            surf = frame(level, variant)
-            name = f"{PREFIX}_{variant}_L{level}"
+    frame(1)  # прогрев: первый кадр процесса перекрыт экраном загрузки ассетов — отбрасывается
+    for level in (1, 3, 6, 10):
+            surf = frame(level)
+            name = f"{PREFIX}_L{level}"
             pygame.image.save(surf, os.path.join(HERE, name + ".png"))
             crop = surf.subsurface(pygame.Rect(360, 200, 620, 240)).copy()
             pygame.image.save(pygame.transform.scale(crop, (crop.get_width() * 2, crop.get_height() * 2)),
                               os.path.join(HERE, name + "_x2.png"))
             print("saved", name)
     pal = PALETTE
-    lines.append(f"цифры M07 на P00 (норма): {contrast(hexrgb(pal['M07']), hexrgb(pal['P00'])):.2f}:1")
-    lines.append(f"цифры P11 на P00 (срочно): {contrast(hexrgb(pal['P11']), hexrgb(pal['P00'])):.2f}:1")
-    lines.append(f"дуга M07 на дорожке P00 (вариант b): {contrast(hexrgb(pal['M07']), hexrgb(pal['P00'])):.2f}:1")
-    lines.append(f"дуга P11 на дорожке P00 (вариант b, срочно): {contrast(hexrgb(pal['P11']), hexrgb(pal['P00'])):.2f}:1")
+    lines.append(f"цифры M07 на плашке P00 (норма): {contrast(hexrgb(pal['M07']), hexrgb(pal['P00'])):.2f}:1")
+    lines.append(f"цифры P11 на плашке P00 (срочно): {contrast(hexrgb(pal['P11']), hexrgb(pal['P00'])):.2f}:1")
     with open(os.path.join(HERE, f"{PREFIX}_contrast.txt"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     print("\n".join(lines))

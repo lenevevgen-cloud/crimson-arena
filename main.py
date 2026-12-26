@@ -3122,7 +3122,7 @@ class Game:
             if p.kind.startswith("weapon:") and p.ttl is not None:
                 bob = math.sin(p.bob_phase) * 3.0
                 self.hud.draw_floor_timer(self.screen, int(p.x - cx), int(p.y - cy + bob), p.ttl,
-                                          pygame.time.get_ticks(), total=WEAPON_FLOOR_TTL)
+                                          pygame.time.get_ticks())
 
         self._draw_puddles(cx, cy)
         self._draw_death_contours(cx, cy)  # контуры прошлых смертей — только на арене того же уровня (шаг 29 F)

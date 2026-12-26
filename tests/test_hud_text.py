@@ -282,23 +282,17 @@ def test_no_pygame_font_or_smoothscale_in_overlays() -> None:
     assert not offenders, f"прямой шрифт/сглаживание в оверлеях HUD: {offenders}"
 
 
-def test_floor_timer_both_variants_draw() -> None:
-    """N15 (ход 10): оба варианта таймера оружия на полу рисуют пиксели у дропа (вариант b — кольцо + цифры);
+def test_floor_timer_draws_plate_digits() -> None:
+    """N15 (ход 10, вариант «а» — решение автора): таймер оружия на полу рисует пиксели у дропа (цифры на плашке P00);
     фаза мигания для срочных секунд не падает. Порядок относительно препятствий — в main.py (после препятствий)."""
-    saved = H.FLOOR_TIMER_VARIANT
-    try:
-        for variant in ("a", "b"):
-            H.FLOOR_TIMER_VARIANT = variant
-            hud = H.HUD(1280, 720)
-            for ttl, now in ((19.4, 0), (3.2, 0)):
-                surf = pygame.Surface((200, 200))
-                surf.fill((10, 10, 10))
-                hud.draw_floor_timer(surf, 100, 100, ttl, now, total=20.0)
-                changed = sum(1 for x in range(200) for y in range(200) if surf.get_at((x, y))[:3] != (10, 10, 10))
-                assert changed > 0, (variant, ttl)
-            hud.draw_floor_timer(pygame.Surface((200, 200)), 100, 100, 3.2, 150, total=20.0)  # фаза мигания
-    finally:
-        H.FLOOR_TIMER_VARIANT = saved
+    hud = H.HUD(1280, 720)
+    for ttl, now in ((19.4, 0), (3.2, 0)):
+        surf = pygame.Surface((200, 200))
+        surf.fill((10, 10, 10))
+        hud.draw_floor_timer(surf, 100, 100, ttl, now)
+        changed = sum(1 for x in range(200) for y in range(200) if surf.get_at((x, y))[:3] != (10, 10, 10))
+        assert changed > 0, ttl
+    hud.draw_floor_timer(pygame.Surface((200, 200)), 100, 100, 3.2, 150)  # фаза мигания: без ошибок
 
 
 def main() -> int:

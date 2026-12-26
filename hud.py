@@ -74,8 +74,6 @@ BEST_ICON_BOX = 68  # единый бокс иконки вида в карто�
 # карточки «Оружие и классы» (шаг 23 E): оружие — строка, класс — с описанием стартового оружия и правила
 ARSENAL_W_H, ARSENAL_C_H = 56, 84
 # ключ иконки в словаре icons по виду записи (шаг 30.1, п.4б/в): спрайт ствола, бейдж класса, иконка эволюции
-# N15 (ход 10): вариант таймера оружия на полу — «a» (цифры над дропом) или «b» (кольцо + цифры); выбор за автором
-FLOOR_TIMER_VARIANT = "a"
 ARSENAL_ICON_KEY = {"weapon": "wpn:", "class": "cls:", "evolution": "evo:"}
 ARSENAL_E_H = 84   # карточка эволюции: описание эффекта в две строки (шаг 26 D)
 ARSENAL_LABEL = {"open": "ОТКРЫТО", "closed": "ЗАКРЫТО"}
@@ -829,34 +827,16 @@ class HUD:
         else:
             row("[E] замедл.", "нет", dim)
 
-    def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int, total: float = 20.0) -> None:
-        """Таймер оружия на полу (шаг 27 E, N15 ход 10). Рисуется ПОСЛЕ препятствий (main.py): цифры не перекрываются
-        ящиком/колонной. Два варианта на выбор автора — FLOOR_TIMER_VARIANT:
-          «a» — крупные цифры над дропом на тёмной плашке (P00);
-          «b» — кольцо-таймер вокруг дропа (дуга = остаток / WEAPON_FLOOR_TTL) и цифры под дропом на плашке.
-        Последние 5 секунд — красным и мигает (пропуск кадров раз в 150 мс)."""
+    def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int) -> None:
+        """Таймер оружия на полу (шаг 27 E, N15 ход 10, вариант «а» — решение автора). Рисуется ПОСЛЕ препятствий
+        (main.py): цифры не перекрываются ящиком/колонной. Крупные цифры над дропом на тёмной плашке P00:
+        целые секунды (`lg`), десятые мельче («19,4»). Последние 5 секунд — красным и мигает (пропуск кадров раз в 150 мс)."""
         tenths = max(0, int(ttl * 10 + 1e-9))
         whole, frac = tenths // 10, tenths % 10
         urgent = ttl <= 5.0
-        blink_off = urgent and (now_ms // 150) % 2 == 1
-        col = HT.DANGER if urgent else HT.GOLD_LT
-        if FLOOR_TIMER_VARIANT == "b":
-            self._floor_timer_ring(surf, sx, sy, ttl, total, col, blink_off)
-            if blink_off:
-                return
-            w_txt = HT.render(str(whole), "sm", col)
-            f_txt = HT.render(f",{frac}", "tiny", col)
-            x0 = sx - (w_txt.get_width() + f_txt.get_width()) // 2
-            y = sy + 30
-            pad = 3
-            plate = pygame.Rect(x0 - pad, y - pad, w_txt.get_width() + f_txt.get_width() + 2 * pad,
-                                max(w_txt.get_height(), f_txt.get_height()) + 2 * pad)
-            pygame.draw.rect(surf, HT.PALETTE["P00"], plate, border_radius=3)
-            surf.blit(w_txt, (x0, y))
-            surf.blit(f_txt, (x0 + w_txt.get_width(), y + 4))
-            return
-        if blink_off:
+        if urgent and (now_ms // 150) % 2 == 1:
             return  # мигание: в «выключенной» фазе число не рисуем
+        col = HT.DANGER if urgent else HT.GOLD_LT
         w_txt = HT.render(str(whole), "lg", col)
         f_txt = HT.render(f",{frac}", "xs", col)
         x0 = sx - (w_txt.get_width() + f_txt.get_width()) // 2
@@ -867,23 +847,6 @@ class HUD:
         pygame.draw.rect(surf, HT.PALETTE["P00"], plate, border_radius=4)
         surf.blit(w_txt, (x0, y))
         surf.blit(f_txt, (x0 + w_txt.get_width(), y + 8))
-
-    def _floor_timer_ring(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, total: float, col, blink_off: bool) -> None:
-        """N15, вариант «b»: тёмная дорожка P00 (контраст к полу) + дуга остатка по часовой от верха."""
-        import math
-        r = 24
-        pygame.draw.circle(surf, HT.PALETTE["P00"], (sx, sy), r, 5)
-        if blink_off:
-            return
-        frac = max(0.0, min(1.0, ttl / total))
-        if frac <= 0.0:
-            return
-        n = max(2, int(48 * frac))
-        pts = []
-        for i in range(n + 1):
-            a = -math.pi / 2 + 2 * math.pi * frac * i / n
-            pts.append((sx + r * math.cos(a), sy + r * math.sin(a)))
-        pygame.draw.lines(surf, col, False, pts, 3)
 
     def draw_replace_hold(self, surf: pygame.Surface, sx: int, sy: int, ratio: float) -> None:
         """Полоска удержания замены под дропом (шаг 27 E): растёт за REPLACE_HOLD_S; при 100% — цифры работают как замена."""
