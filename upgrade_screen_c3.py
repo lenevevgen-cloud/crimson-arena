@@ -30,7 +30,10 @@ CARD_H = 440
 GAP = 28
 Y0 = 186            # верх карточек в кадре 1280×720
 LIFT = 10           # приподнятость выделенной карточки
-CHAMFER = 18        # срез углов «кристалла»
+CHAMFER = 26        # срез углов «кристалла» (N9: крупные срезы, как в концепте)
+TILE = 96           # плитка иконки, N9: ~90–100 px, гранёная рамка, двойная обводка категории
+TILE_Y = 18         # верх плитки в карточке
+TILE_ICON = 64      # иконка пака ИИ3 в плитке: 64 px nearest (база 128; допустимый целый масштаб)
 PAD = 20            # внутренний отступ текста
 
 # рамка категории — тона ядра ui2 (P08 — атака/тёплый, P09 — защита/инфо, M07 — утилита; золото только как UI)
@@ -124,9 +127,34 @@ def _paint_delta(surf: pygame.Surface, before: str, after: str, after_col: str, 
         surf.blit(val, (cx - val.get_width() // 2, y))
 
 
+def _facet_tile(surf: pygame.Surface, rect: pygame.Rect, tone_rgb, icon, evo: bool) -> None:
+    """N9: плитка иконки — гранёная рамка (верх/лево — тон категории, низ/право — тёмный тон), двойная обводка
+    категории (внешняя 1 px у края и внутренняя 1 px через зазор 2 px), тень под плиткой, иконка nearest по центру."""
+    x, y, w, h = rect
+    c = 8  # срез углов плитки
+    outer = [(x + c, y), (x + w - c, y), (x + w, y + c), (x + w, y + h - c), (x + w - c, y + h), (x + c, y + h), (x, y + h - c), (x, y + c)]
+    # тень под плиткой (тон P00 — темнее панели P02)
+    pygame.draw.ellipse(surf, _rgb("P00"), (x + 4, y + h + 2, w - 8, 10))
+    # фасеты: верх и лево — тон категории, низ и право — тёмный (P04)
+    pygame.draw.polygon(surf, tone_rgb, outer)
+    dark = _rgb("P04")
+    pygame.draw.polygon(surf, dark, [(x + w, y + c), (x + w, y + h - c), (x + w - c, y + h), (x + c, y + h), (x + w - 6, y + h - 6), (x + w - 6, y + c + 2)])
+    # внутренняя панель плитки (P01), срез меньше внешнего
+    ins = 6
+    inner = [(x + ins + 3, y + ins), (x + w - ins - 3, y + ins), (x + w - ins, y + ins + 3), (x + w - ins, y + h - ins - 3),
+             (x + w - ins - 3, y + h - ins), (x + ins + 3, y + h - ins), (x + ins, y + h - ins - 3), (x + ins, y + ins + 3)]
+    pygame.draw.polygon(surf, _rgb("P01"), inner)
+    # двойная обводка категории: внутренняя линия у внутреннего края фасеты
+    pygame.draw.polygon(surf, tone_rgb, inner, 1)
+    if icon is not None:
+        surf.blit(icon, icon.get_rect(center=(x + w // 2, y + h // 2)))
+
+
 def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered: bool, icon, syn_active: bool,
                banished: bool, key_label: str = "") -> pygame.Rect:
-    """Карточка улучшения в точке (x, y) с приподнятостью при наведении. Возвращает прямоугольник карточки."""
+    """Карточка улучшения в точке (x, y) с приподнятостью при наведении. Возвращает прямоугольник карточки.
+    N9: плитка иконки 96 px сверху; тело со срезами 26 px, внутренняя светлая окантовка, светлая вертикальная
+    подложка; категорийный акцент — в плитке и обводке, не заливкой карточки."""
     evo = is_evolution(upg)
     lift = LIFT if hovered else 0
     r = pygame.Rect(x, y - lift, CARD_W, CARD_H)
@@ -137,42 +165,50 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
     shield = pygame.Surface((CARD_W, CARD_H), pygame.SRCALPHA)
     pts = _shield_points(CARD_W, CARD_H, CHAMFER)
     pygame.draw.polygon(shield, _rgb(fill), pts)
+    # лёгкая вертикальная подложка по центру карточки: тон P01 (темнее панели P02) — текст на ней контрастнее
+    if not banished:
+        pygame.draw.rect(shield, _rgb("P01"), pygame.Rect(CARD_W // 2 - 62, 0, 124, CARD_H))
+    # внутренняя светлая окантовка по контуру (отступ 7 px, срез меньше внешнего)
+    if not banished:
+        ic = CHAMFER - 7
+        inset = [(7 + ic, 7), (CARD_W - 7 - ic, 7), (CARD_W - 7, 7 + ic), (CARD_W - 7, CARD_H - 7 - ic),
+                 (CARD_W - 7 - ic, CARD_H - 7), (7 + ic, CARD_H - 7), (7, CARD_H - 7 - ic), (7, 7 + ic)]
+        pygame.draw.polygon(shield, _rgb("M09"), inset, 1)
     edge = _rgb(tone) if hovered and not banished else _rgb("P04")
     pygame.draw.polygon(shield, edge, pts, 3 if hovered else 2)
-    if hovered and not banished:  # приподнятость: светлая кромка сверху и тень под карточкой
-        pygame.draw.line(shield, _rgb("M09"), (CHAMFER, 4), (CARD_W - CHAMFER, 4), 1)
     cx = CARD_W // 2
 
-    # гекс-медальон с крупной иконкой (128 px — база пака, без масштаба)
-    mc = (cx, 92)
-    pygame.draw.polygon(shield, _rgb("P03"), _hex_points(mc[0], mc[1], 66))
-    pygame.draw.polygon(shield, _rgb(tone), _hex_points(mc[0], mc[1], 66), 3)
-    pygame.draw.polygon(shield, _rgb("P04"), _hex_points(mc[0], mc[1], 58), 1)
-    if icon is not None:
-        shield.blit(icon, icon.get_rect(center=mc))
+    # плитка иконки 96 px: гранёная рамка, двойная обводка категории, тень, иконка 64 nearest
+    tile = pygame.Rect(cx - TILE // 2, TILE_Y, TILE, TILE)
+    _facet_tile(shield, tile, _rgb(tone if not banished else "P04"), icon, evo)
 
-    if evo:  # метка «ЭВОЛЮЦИЯ» над медальоном
+    if evo:  # метка «ЭВОЛЮЦИЯ» над плиткой
         _text_c(shield, "ЭВОЛЮЦИЯ", "xs", HT.PALETTE[EVOLUTION_TONE], cx, 2, CARD_W - 2 * PAD)
 
-    # имя — до двух строк
-    y_name = 170
+    # имя — до двух строк (md), под плиткой и тенью
+    y_name = 140
     for line in HT.wrap_lines(upg.name, "md", CARD_W - 2 * PAD, max_lines=2):
         _text_c(shield, line, "md", HT.HEAD, cx, y_name, CARD_W - 2 * PAD)
         y_name += HT.line_height("md")
-    if not evo:  # ранг — фиксированная строка под именем (имена до двух строк уложены в 170..224)
-        _text_c(shield, f"Ранг {cur_lvl}/{upg.max_level}", "xs", HT.DIM, cx, 236, CARD_W - 2 * PAD)
+    # ранг — sm (N9: не мельче названия эффекта), строка под именем
+    rank_y = y_name + 2
+    if not evo:
+        _text_c(shield, f"Ранг {cur_lvl}/{upg.max_level}", "sm", HT.DIM, cx, rank_y, CARD_W - 2 * PAD)
+    desc_y = rank_y + HT.line_height("sm") + 6
 
     # описание (sm, до трёх строк) или для эволюции — рецепт и эффект
-    desc_y = 262
     if not evo:
         for line in HT.wrap_lines(upg.description, "sm", CARD_W - 2 * PAD, max_lines=3):
             _text_c(shield, line, "sm", HT.TEXT, cx, desc_y, CARD_W - 2 * PAD)
             desc_y += HT.line_height("sm") + 4
-        # синергия — одна строка, если есть
+        # синергия (xs): перенос на две строки вместо многоточия (N9, без обрезок)
         syn_list = SYNERGIES_BY_UPGRADE.get(upg.uid, [])[:1]
         if syn_list:
             col = HT.PALETTE["P09"] if syn_active else HT.PALETTE["M05"]
-            _text_c(shield, f"Синергия: {syn_list[0].name}", "xs", col, cx, 326, CARD_W - 2 * PAD)
+            syn_y = max(desc_y + 4, 300)
+            for line in HT.wrap_lines(f"Синергия: {syn_list[0].name}", "xs", CARD_W - 2 * PAD, max_lines=2):
+                _text_c(shield, line, "xs", col, cx, syn_y, CARD_W - 2 * PAD)
+                syn_y += HT.line_height("xs") + 2
     else:
         formula = "Рецепт: " + upg.formula
         for line in HT.wrap_lines(formula, "sm", CARD_W - 2 * PAD, max_lines=3):
@@ -182,7 +218,7 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
             _text_c(shield, line, "xs", HT.DIM, cx, desc_y + 6, CARD_W - 2 * PAD)
             desc_y += HT.line_height("xs") + 2
 
-    # панель «было → стало» (рамка, заклёпки) — для улучшения
+    # панель «было → стало» (рамка, заклёпки) — геометрия и подсветка дельты (N7) НЕ меняются
     if not evo:
         panel = pygame.Rect(16, 350, CARD_W - 32, 48)
         pygame.draw.rect(shield, _rgb("P01"), panel)
@@ -190,15 +226,16 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
         _rivets(shield, panel, "M10")
         pair = _effect_pair(upg.uid, cur_lvl)
         if pair is None:
-            _text_c(shield, "Ранг полностью открыт", "xs", HT.DIM, cx, panel.y + 15, panel.w - 24)
+            _text_c(shield, "Ранг полностью открыт", "xs", HT.DIM, cx, panel.y + 15, panel.w - 8)
         else:
             label, before, after, direction = pair
-            _text_c(shield, label, "xs", HT.DIM, cx, panel.y + 4, panel.w - 24)
+            # подпись: ширина до внутренних заклёпок (panel.w - 8), перенос не нужен: «скорость передвижения» 250 px
+            _text_c(shield, label, "xs", HT.DIM, cx, panel.y + 4, panel.w - 8)
             # N7: прирост — цветом категории (атака P08 4.8:1, защита P09, утилити M07), падение — приглушённо P05 5.5:1
             after_col = HT.PALETTE[tone] if direction > 0 else HT.DIM
             _paint_delta(shield, before, after, after_col, cx, panel.y + 24, panel.w - 24)
 
-    # прямоугольная клавиша под номером (1/2/3), у нижнего края
+    # прямоугольная клавиша под номером (1/2/3), у нижнего края — механика не менялась
     key = pygame.Rect(cx - 17, CARD_H - 40, 34, 30)
     pygame.draw.rect(shield, _rgb("P01"), key)
     pygame.draw.rect(shield, _rgb(tone if not banished else "P04"), key, 2)
@@ -274,9 +311,9 @@ def draw_screen(surf: pygame.Surface, w: int, h: int, level: int, choices: Seque
 
 
 def _big_icon(uid: str) -> Optional[pygame.Surface]:
-    """Иконка пака ИИ3 128 px (нативно). Нет файла — None (карточка рисуется без иконки, ошибка видна в тестах)."""
+    """Иконка пака ИИ3 в плитке 96 px: 64 px nearest (N9). Нет файла — None (карточка рисуется без иконки, ошибка видна в тестах)."""
     try:
-        return codex_icons.ai3_icon(uid, codex_icons.ICON_AI3_BASE)
+        return codex_icons.ai3_icon(uid, TILE_ICON)
     except FileNotFoundError:
         return None
 
