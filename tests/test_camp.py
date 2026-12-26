@@ -233,6 +233,17 @@ def test_fire_animates_in_camp(g) -> None:
     print("  огонь в лагере: кадры меняются, вне области огня — без изменений")
 
 
+def test_hero_panel_column_no_shift_and_stats_fit(g) -> None:
+    """N6 (концепт а, решение автора): ряд героев без сдвига; панель ≥388 px; полоски влезают в панель."""
+    assert CP.PANEL_SHIFT == 0, f"ряд героев сдвинут: {CP.PANEL_SHIFT}"
+    assert CP.PANEL_RECT.w >= 388, f"ширина панели {CP.PANEL_RECT.w} < 388"
+    assert CP.PANEL_RECT.right <= 1280, "панель выходит за кадр"
+    # полоски: отступ 24 + подпись 150 + 5 сегментов (34 + gap 5) − gap; правый край ≤ правого внутреннего поля
+    seg_right = CP.PANEL_RECT.x + 24 + 150 + 5 * 34 + 4 * 5
+    assert seg_right <= CP.PANEL_RECT.right - 24, f"полоски вылезают: {seg_right} > {CP.PANEL_RECT.right - 24}"
+    print("  панель-колонка: без сдвига ряда, полоски в панели")
+
+
 def main() -> int:
     g = _game()
     failed = 0
@@ -248,6 +259,7 @@ def main() -> int:
         ("class_is_not_chosen_on_level_select", test_class_is_not_chosen_on_level_select),
         ("label_and_sprite_follow_position", test_label_and_sprite_follow_position),
         ("fire_animates_in_camp", test_fire_animates_in_camp),
+        ("hero_panel_column_no_shift_and_stats_fit", test_hero_panel_column_no_shift_and_stats_fit),
     ]:
         try:
             fn(g)
