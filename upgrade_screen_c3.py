@@ -92,15 +92,36 @@ def _text_c(surf: pygame.Surface, text: str, role: str, color: str, cx: int, y: 
 # ---------------------------------------------------------------------------
 # карточка
 # ---------------------------------------------------------------------------
-def _effect_pair(uid: str, level: int) -> Optional[Tuple[str, str, str]]:
-    """Первый эффект, который меняется на следующем ранге: (подпись, было, стало). None — ранг полностью открыт."""
+def _effect_pair(uid: str, level: int) -> Optional[Tuple[str, str, str, int]]:
+    """Первый эффект, который меняется на следующем ранге: (подпись, было, стало, направление). None — ранг полностью открыт."""
     if level >= rankfx.UPGRADE_MAP[uid].max_level:
         return None
     for label, fn in rankfx.UPGRADE_EFFECTS[uid]:
-        before, after = str(fn(level)), str(fn(level + 1))
+        raw_b, raw_a = fn(level), fn(level + 1)
+        before, after = str(raw_b), str(raw_a)
         if before != after:
-            return label, before, after
+            # N7: направление по числам — +1 прирост (акцент категории), -1 падение (приглушённо)
+            try:
+                direction = 1 if float(raw_a) > float(raw_b) else -1
+            except (TypeError, ValueError):
+                direction = 1  # нечисловой эффект: изменение считаем приростом
+            return label, before, after, direction
     return None
+
+
+def _paint_delta(surf: pygame.Surface, before: str, after: str, after_col: str, cx: int, y: int, max_w: int) -> None:
+    """N7: «было → стало»: было и стрелка приглушённо, «стало» — цветом категории (прирост) или приглушённо (падение).
+    Если три части не помещаются в max_w — одна строка «было → стало» в цвете «стало» (fit)."""
+    parts = [(before, HT.DIM), (" → ", HT.DIM), (after, after_col)]
+    rendered = [HT.render(t, "sm", c) for t, c in parts]
+    total = sum(r.get_width() for r in rendered)
+    if total <= max_w:
+        x = cx - total // 2
+        for r in rendered:
+            surf.blit(r, (x, y)); x += r.get_width()
+    else:
+        val = HT.fit(f"{before} → {after}", "sm", after_col, max_w)
+        surf.blit(val, (cx - val.get_width() // 2, y))
 
 
 def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered: bool, icon, syn_active: bool,
@@ -171,10 +192,11 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
         if pair is None:
             _text_c(shield, "Ранг полностью открыт", "xs", HT.DIM, cx, panel.y + 15, panel.w - 24)
         else:
-            label, before, after = pair
+            label, before, after, direction = pair
             _text_c(shield, label, "xs", HT.DIM, cx, panel.y + 4, panel.w - 24)
-            val = HT.fit(f"{before} → {after}", "sm", HT.TEXT, panel.w - 24)
-            shield.blit(val, (cx - val.get_width() // 2, panel.y + 24))
+            # N7: прирост — цветом категории (атака P08 4.8:1, защита P09, утилити M07), падение — приглушённо P05 5.5:1
+            after_col = HT.PALETTE[tone] if direction > 0 else HT.DIM
+            _paint_delta(shield, before, after, after_col, cx, panel.y + 24, panel.w - 24)
 
     # прямоугольная клавиша под номером (1/2/3), у нижнего края
     key = pygame.Rect(cx - 17, CARD_H - 40, 34, 30)
