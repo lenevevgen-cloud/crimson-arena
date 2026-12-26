@@ -1,0 +1,8 @@
+rifleman   before walk0..3=['11f8887f5e', '11f8887f5e', '11f8887f5e', '11f8887f5e'] уникальных_ходьба=1 все8=1
+rifleman   after  walk0..3=['11f8887f5e', '06385910a7', '6eb2e0fa2a', '15a258ffdc'] уникальных_ходьба=4 все8=4
+saboteur   before walk0..3=['9983db47de', '9983db47de', '9983db47de', '9983db47de'] уникальных_ходьба=1 все8=1
+saboteur   after  walk0..3=['9983db47de', '1823aa664e', '9fe3e84702', 'e7bb687e99'] уникальных_ходьба=4 все8=4
+drummer    before walk0..3=['00fb9e0ab2', '00fb9e0ab2', '00fb9e0ab2', '00fb9e0ab2'] уникальных_ходьба=1 все8=1
+drummer    after  walk0..3=['00fb9e0ab2', '7fa9ab42f1', '7dca8629cd', 'b675900de9'] уникальных_ходьба=4 все8=4
+berserker  before walk0..3=['f9180fb91a', 'f9180fb91a', 'f9180fb91a', 'f9180fb91a'] уникальных_ходьба=1 все8=1
+berserker  after  walk0..3=['f9180fb91a', '6f3a648370', '587c2c7464', '21a822ec1a'] уникальных_ходьба=4 все8=4

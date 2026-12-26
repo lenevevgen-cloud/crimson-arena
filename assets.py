@@ -278,19 +278,42 @@ def _generate_camp_heroes() -> Dict[str, pygame.Surface]:
 
 
 # W2.10-E (бой): тело класса ИИ3 без оружия — classes_ai3_body/<файл>.png (64×64, копия ai3_arsenal_body, weapon=false).
-# Оружие в бою рисует оверлей W3.5 по углу прицела (player.draw). Анимации нет: один кадр на все 8 позиций.
+# Оружие в бою рисует оверлей W3.5 по углу прицела (player.draw). Ходьба — 4 кадра стоп (N1).
 AI3_BODY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "classes_ai3_body")
 
 
+# N1 (живой прогон, зам. 13): цикл ходьбы тела. Раньше было [canvas] * 8 — один кадр на все позиции, ноги не двигались.
+# Кадр = корпус и голени (строки 0..53) без изменений + стопы (строки 54..63) сдвинуты вверх по фазе.
+# (сдвиг левой, сдвиг правой стопы), px. Четыре различных кадра ходьбы; 0 — исходное тело.
+AI3_FOOT_TOP = 54
+AI3_WALK_LIFTS = ((0, 0), (-2, 0), (0, -2), (-1, -1))
+
+
+def _ai3_walk_cycle(src: pygame.Surface) -> List[pygame.Surface]:
+    """4 кадра ходьбы 64×64 из одного тела ИИ3: стопы поднимаются попеременно."""
+    frames: List[pygame.Surface] = []
+    for lift_l, lift_r in AI3_WALK_LIFTS:
+        f = pygame.Surface((64, 64), pygame.SRCALPHA)
+        f.blit(src, (0, 0), pygame.Rect(0, 0, 64, AI3_FOOT_TOP))
+        f.blit(src, (0, AI3_FOOT_TOP + lift_l), pygame.Rect(0, AI3_FOOT_TOP, 32, 10))
+        f.blit(src, (32, AI3_FOOT_TOP + lift_r), pygame.Rect(32, AI3_FOOT_TOP, 32, 10))
+        frames.append(f)
+    return frames
+
+
 def _ai3_body_frames(cid: str) -> Dict[str, List[pygame.Surface]]:
-    """{направление: 8 кадров} для классов ИИ3 в бою: тело 68×68 (смещение (2, 4)), влево — зеркало, вверх/вниз — боковой кадр."""
+    """{направление: 8 кадров} для классов ИИ3 в бою: тело 68×68 (смещение (2, 4)), влево — зеркало, вверх/вниз — боковой кадр.
+    Кадры 0..3 — ходьба (pick_frame: moving → frames[anim % 4]); 4..7 — покой и выстрел — исходное тело (N1)."""
     src = pygame.image.load(os.path.join(AI3_BODY_DIR, AI3_CLASS_FILE[cid] + ".png")).convert_alpha()
     if src.get_size() != (64, 64):
         raise ValueError(f"{cid}: тело ИИ3 {src.get_size()}, ожидалось 64×64")
-    canvas = pygame.Surface((AI3_CAMP_CANVAS, AI3_CAMP_CANVAS), pygame.SRCALPHA)
-    canvas.blit(src, AI3_CAMP_OFFSET)
-    right = [canvas] * 8
-    left = [pygame.transform.flip(canvas, True, False)] * 8
+    walk = _ai3_walk_cycle(src)
+    right = []
+    for body in walk + [src] * 4:
+        canvas = pygame.Surface((AI3_CAMP_CANVAS, AI3_CAMP_CANVAS), pygame.SRCALPHA)
+        canvas.blit(body, AI3_CAMP_OFFSET)
+        right.append(canvas)
+    left = [pygame.transform.flip(c, True, False) for c in right]
     return {"right": right, "left": left, "up": right, "down": right}
 
 
