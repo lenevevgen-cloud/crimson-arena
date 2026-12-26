@@ -1818,7 +1818,11 @@ class HUD:
         text_x = rect.x + 84
         text_w = rect.w - 94
         name_col = (250, 250, 255) if known else (120, 126, 140)
-        name = self.cx_font["sm"].render(self._fit_text(entry.name, self.cx_font["sm"], text_w), True, name_col)
+        # M (аудит п.3): длинное название — шрифт xs того же семейства, если sm не влезает; многоточие — только если и xs не влезает
+        name_font = self.cx_font["sm"]
+        if name_font.size(entry.name)[0] > text_w and self.cx_font["xs"].size(entry.name)[0] <= text_w:
+            name_font = self.cx_font["xs"]
+        name = name_font.render(self._fit_text(entry.name, name_font, text_w), True, name_col)
         surf.blit(name, (text_x, rect.y + 24))
         self._draw_wrapped_text(
             surf, entry.description, text_x, rect.y + 46, text_w,
