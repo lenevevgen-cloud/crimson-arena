@@ -8,6 +8,10 @@
 Сцена собирается один раз в загрузке (assets["camp_scene"]): база с камнями очага и слой огня.
 В кадре огонь перерисовывает свою область по времени (анимация 1.6 с, шаг 30.3 пункт 4п); остальное — вывод.
 """
+import hashlib
+import os
+import pickle
+import tempfile
 from typing import Dict, Optional, Tuple
 
 import pygame
@@ -69,10 +73,53 @@ class CampScene:
         self.surface.blit(patch, self._fire_pos)
 
 
+# G (ускорение run_all): база сцены — детерминированный рендер (~17 с), одинаковый в каждом процессе тестов.
+# Дисковый кэш на диске (pickle), ключ — хэш исходников, от которых зависит рендер. Промах, битый файл или
+# недоступный каталог — обычный рендер без кэша. Каталог: $ARENA_SCENE_CACHE или <tmp>/arena_scene_cache.
+def _scene_cache_dir() -> str:
+    return os.environ.get("ARENA_SCENE_CACHE") or os.path.join(tempfile.gettempdir(), "arena_scene_cache")
+
+
+def _scene_cache_key() -> str:
+    root = os.path.dirname(os.path.abspath(__file__))
+    files = [os.path.join(root, "camp.py"), os.path.join(root, "hud_text.py")]
+    for sub, ext in (("scene_ai2", ".py"), (os.path.join("ui2", "data"), ".json")):
+        for dp, dn, fn in os.walk(os.path.join(root, sub)):
+            dn[:] = [d for d in dn if d != "__pycache__"]
+            files += [os.path.join(dp, f) for f in fn if f.endswith(ext)]
+    h = hashlib.sha256()
+    for f in sorted(files):
+        h.update(os.path.relpath(f, root).encode("utf-8"))
+        with open(f, "rb") as fh:
+            h.update(fh.read())
+    return h.hexdigest()[:20]
+
+
+def _render_base_cached():
+    """База сцены лагеря: из дискового кэша, иначе render_menu_surface (и запись в кэш)."""
+    cache_dir = _scene_cache_dir()
+    path = os.path.join(cache_dir, f"camp_base_{_scene_cache_key()}.pkl")
+    try:
+        with open(path, "rb") as fh:
+            return pickle.load(fh)
+    except Exception:  # noqa: BLE001 — нет файла, битый файл, другая версия: рендерим заново
+        pass
+    base = render_menu_surface(CANVAS, FIRE_HEARTH)
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "wb") as fh:
+            pickle.dump(base, fh, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, path)  # атомарно: два параллельных процесса не портят файл
+    except OSError:
+        pass
+    return base
+
+
 def build_camp_scene() -> CampScene:
     """Сцена лагеря: база (камни очага, без пламени) → поверхность 1:1; слой огня. Одноразово при загрузке."""
     pal = palette_rgb()
-    base = render_menu_surface(CANVAS, FIRE_HEARTH)
+    base = _render_base_cached()
     surface = pygame.image.frombuffer(bytes(base.to_rgba(pal)), (SCENE_W, SCENE_H), "RGBA").convert()
     scene = CampScene(surface, FireLayer(base, pal))
     scene.draw_fire(0.0)  # первый кадр огня уже в поверхности

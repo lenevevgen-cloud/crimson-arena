@@ -118,6 +118,26 @@ def test_music_sounds_cached_and_managers_work() -> None:
     assert m1._channels is not m2._channels, "каналы — у каждого менеджера свои"
 
 
+def test_camp_base_disk_cache_matches_fresh_render() -> None:
+    """G (ускорение run_all): база сцены лагеря из дискового кэша совпадает с заново отрендеренной пиксель в пиксель.
+    Кэш — pickle в каталоге $ARENA_SCENE_CACHE (или tmp); здесь каталог — временный, промах и попадание проверяются оба."""
+    import camp as Cm
+    from scene_ai2.background import CANVAS
+    from scene_ai2.scene import FIRE_HEARTH, palette_rgb, render_menu_surface
+    os.environ["ARENA_SCENE_CACHE"] = tempfile.mkdtemp()
+    try:
+        pal = palette_rgb()
+        fresh = render_menu_surface(CANVAS, FIRE_HEARTH)
+        first = Cm._render_base_cached()        # промах: рендер и запись
+        second = Cm._render_base_cached()       # попадание: чтение pickle
+        assert first.to_rgba(pal) == fresh.to_rgba(pal), "первый вызов кэша не совпадает с рендером"
+        assert second.to_rgba(pal) == fresh.to_rgba(pal), "кэш (чтение) не совпадает с рендером"
+        assert second is not first, "кэш отдаёт новый объект (нет общей поверхности между процессами)"
+        assert len(os.listdir(os.environ["ARENA_SCENE_CACHE"])) == 1, "ровно один файл кэша"
+    finally:
+        del os.environ["ARENA_SCENE_CACHE"]
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:
