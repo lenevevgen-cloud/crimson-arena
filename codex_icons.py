@@ -395,13 +395,18 @@ def make_class_badge(cid: str) -> pygame.Surface:
     return surf
 
 
+ICON_PAD = 3  # N4 (зам. 3): поле от края коробки — контур ствола не упирается в край карточки
+
+
 def make_weapon_icon(sprite: pygame.Surface, box: int = BOX) -> pygame.Surface:
-    """Спрайт ствола в боксе box×box, contain (масштаб по большей стороне, прозрачный фон)."""
+    """Спрайт ствола в боксе box×box: обрезка по содержимому, поле ICON_PAD, ЦЕЛЫЙ масштаб nearest (N4).
+    Раньше — smoothscale на нецелый коэффициент до самых краёв: пиксель-арт размывался, контур касался и выглядел обрезанным."""
     r = sprite.get_bounding_rect()
     src = sprite.subsurface(r).copy() if r.w > 0 and r.h > 0 else sprite
     w, h = src.get_size()
-    k = min(box / max(1, w), box / max(1, h))
-    scaled = pygame.transform.smoothscale(src, (max(1, round(w * k)), max(1, round(h * k))))
+    inner = box - 2 * ICON_PAD
+    k = max(1, min(inner // max(1, w), inner // max(1, h)))
+    scaled = pygame.transform.scale(src, (w * k, h * k))  # nearest, целый масштаб
     out = pygame.Surface((box, box), pygame.SRCALPHA)
     out.blit(scaled, scaled.get_rect(center=(box // 2, box // 2)))
     return out
