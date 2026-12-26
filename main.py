@@ -3100,10 +3100,9 @@ class Game:
                 wspr = self.assets.get("weapons", {}).get(p.weapon_id)
                 if wspr is not None:
                     self.screen.blit(wspr, wspr.get_rect(center=(sx, sy)))
-                if p.ttl is not None:  # оружие на полу при полных слотах (шаг 27 E)
-                    self.hud.draw_floor_timer(self.screen, sx, sy, p.ttl, pygame.time.get_ticks())
-                    if p is self._replace_target and self._replace_hold > 0.0:
-                        self.hud.draw_replace_hold(self.screen, sx, sy, min(1.0, self._replace_hold / REPLACE_HOLD_S))
+                if p is self._replace_target and p.ttl is not None and self._replace_hold > 0.0:
+                    self.hud.draw_replace_hold(self.screen, sx, sy, min(1.0, self._replace_hold / REPLACE_HOLD_S))
+                # таймер оружия (N15) — ниже, после препятствий
             else:
                 spr = pickups_spr[p.kind]
                 self.screen.blit(spr, spr.get_rect(center=(sx, sy)))
@@ -3118,6 +3117,12 @@ class Game:
 
         for rect, kind in self.level_rt.obstacles:
             self.screen.blit(tiles[kind], (int(rect.x - cx), int(rect.y - cy)))
+        # N15 (ход 10): таймер оружия на полу — поверх препятствий, чтобы ящик/колонна не перекрывали цифры
+        for p in self.pickups:
+            if p.kind.startswith("weapon:") and p.ttl is not None:
+                bob = math.sin(p.bob_phase) * 3.0
+                self.hud.draw_floor_timer(self.screen, int(p.x - cx), int(p.y - cy + bob), p.ttl,
+                                          pygame.time.get_ticks(), total=WEAPON_FLOOR_TTL)
 
         self._draw_puddles(cx, cy)
         self._draw_death_contours(cx, cy)  # контуры прошлых смертей — только на арене того же уровня (шаг 29 F)
