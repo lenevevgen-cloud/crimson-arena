@@ -10,7 +10,7 @@ import pygame  # noqa: E402
 import hud  # noqa: E402
 from save_manager import SaveManager  # noqa: E402
 
-def render(out_path):
+def render(out_path, hover_uid=None):
     tmp = tempfile.mkdtemp(prefix="p5_")
     save = SaveManager(path=os.path.join(tmp, "progress.json"))
     save.skill_points = 50
@@ -21,10 +21,12 @@ def render(out_path):
     surf = pygame.Surface((1280, 720))
     pygame.mouse.get_pos = lambda: (5, 5)
     pygame.mouse.get_pressed = lambda num_buttons=3: (False, False, False)
-    h.draw_skill_tree(surf, save, None)
+    h.draw_skill_tree(surf, save, hover_uid)
     h.draw_skill_tree_footer(surf, save)
     pygame.image.save(surf, out_path)
     return out_path
 
 if __name__ == "__main__":
-    print(render(sys.argv[1]))
+    out = sys.argv[1]
+    hover = sys.argv[2] if len(sys.argv) > 2 else None
+    print(render(out, hover))

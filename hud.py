@@ -1669,10 +1669,12 @@ class HUD:
         surf.blit(HT.plate(rect.w, rect.h, skin), rect.topleft)
         if selected:
             pygame.draw.rect(surf, _rgb(HT.HEAD), rect.inflate(-2, -2), 2)
-        _face_wrap(surf, node.name, rect.x + 6, rect.y + 6, rect.w - 12, name_col, FONT_SMALL, gap=3, max_lines=2)
-        # W2.4: ранг — ui2 ×2 (FONT_TEXT), было ×1; имена остаются ×1: «Запасливость» 142 px > 106 px в узле 118 px
+        # п.5 (решение автора, ход 11): названия узлов ×2 (FONT_TEXT); строки ≤ 106 px — имена подобраны в skilltree.
+        # Вторая строка — выше плашки ранга (y+4, без межстрочного зазора; ранг у низа — см. ниже).
+        _face_wrap(surf, node.name, rect.x + 6, rect.y + 4, rect.w - 12, name_col, FONT_TEXT, gap=0, max_lines=2)
+        # W2.4: ранг — ui2 ×2 (FONT_TEXT), было ×1. Имена — ×2 с ход 11 (п.5); ранее «Запасливость» 142 px > 106 px
         rank_txt = FONT_TEXT.render(f"{rank}/{node.max_rank}", True, rank_col)
-        surf.blit(rank_txt, (rect.right - rank_txt.get_width() - 6, rect.bottom - rank_txt.get_height() - 5))
+        surf.blit(rank_txt, (rect.right - rank_txt.get_width() - 6, rect.bottom - rank_txt.get_height() - 3))
 
     def _draw_skill_details(self, surf: pygame.Surface, save: "SaveManager", uid: str) -> None:
         node = skilltree.get_node(uid)

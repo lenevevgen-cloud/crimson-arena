@@ -135,13 +135,13 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
         effects=(SkillEffect("crit_chance_add", 0.03),),
     ),
     SkillNode(
-        uid="atk_velocity", name="Скоростные пули", branch="attack",
+        uid="atk_velocity", name="Быстрые пули", branch="attack",
         description="+8% скорости полёта пуль за ранг.",
         max_rank=2, parent_uid="atk_rapid", x=-2, y=-3,
         effects=(SkillEffect("bullet_speed_mult", 0.08),),
     ),
     SkillNode(
-        uid="atk_lethal", name="Смертельный удар", branch="attack",
+        uid="atk_lethal", name="Свирепый удар", branch="attack",
         description="+15% урона от критического попадания за ранг.",
         max_rank=2, parent_uid="atk_precision", x=2, y=-3,
         effects=(SkillEffect("crit_damage_mult", 0.15),),
@@ -155,7 +155,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
         effects=(SkillEffect("max_hp_add", 10.0),),
     ),
     SkillNode(
-        uid="sur_regen", name="Регенерация", branch="survival",
+        uid="sur_regen", name="Лечение", branch="survival",
         description="+0.5 HP в секунду за ранг.",
         max_rank=2, parent_uid="sur_fortress", x=-2, y=-1,
         effects=(SkillEffect("regen_add", 0.5),),
@@ -187,7 +187,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
         effects=(SkillEffect("move_speed_mult", 0.05),),
     ),
     SkillNode(
-        uid="mob_reactive", name="Реактивный рывок", branch="mobility",
+        uid="mob_reactive", name="Рывок", branch="mobility",
         description="-10% перезарядки рывка за ранг.",
         max_rank=2, parent_uid="mob_stride", x=-1, y=2,
         effects=(SkillEffect("dash_cd_mult", -0.10),),
@@ -199,7 +199,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
         effects=(SkillEffect("dash_charges_add", 1.0),),
     ),
     SkillNode(
-        uid="mob_phantom", name="Призрачный шаг", branch="mobility",
+        uid="mob_phantom", name="Призрак", branch="mobility",
         description="+0.1 с неуязвимости во время рывка за ранг.",
         max_rank=2, parent_uid="mob_reactive", x=0, y=3,
         effects=(SkillEffect("dash_iframes_add", 0.1),),
@@ -213,7 +213,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
 
     # --- Добыча ---
     SkillNode(
-        uid="loot_hunter", name="Охотник за монетами", branch="loot",
+        uid="loot_hunter", name="Охотник монет", branch="loot",
         description="+15% получаемых монет за ранг.",
         max_rank=2, parent_uid=ROOT_UID, x=1, y=0,
         effects=(SkillEffect("coin_mult", 0.15),),
@@ -225,7 +225,7 @@ SKILL_NODES: Tuple[SkillNode, ...] = (
         effects=(SkillEffect("drop_luck_mult", 0.10),),
     ),
     SkillNode(
-        uid="loot_stash", name="Запасливость", branch="loot",
+        uid="loot_stash", name="Запас", branch="loot",
         description="+10% патронов из ящиков за ранг.",
         max_rank=2, parent_uid="loot_hunter", x=2, y=1,
         effects=(SkillEffect("ammo_mult", 0.10),),

@@ -202,14 +202,18 @@ def test_no_missing_glyphs():
 
 
 def test_text_fits_without_truncation():
-    """Перенос без обрезки: имя узла ≤ 2 строк в узле, описание ≤ 6 строк в панели, остальное ≤ лимита."""
+    """Перенос без обрезки: имя узла ≤ 2 строк ×2 (FONT_TEXT) и каждая строка ≤ ширины узла (п.5, ход 11),
+    описание ≤ 6 строк в панели, остальное ≤ лимита."""
     small, text = hud.FONT_SMALL, hud.FONT_TEXT
     node_w = hud.SKILL_NODE_W - 12
     panel_w = hud.SKILL_PANEL.w - 32
     problems = []
     for node in skilltree.SKILL_NODES:
-        if len(hud._face_lines(node.name, small, node_w)) > 2:
+        lines = hud._face_lines(node.name, text, node_w)
+        if len(lines) > 2:
             problems.append(f"name:{node.uid}")
+        if any(text.size(l)[0] > node_w for l in lines):
+            problems.append(f"name_width:{node.uid}")
         if len(hud._face_lines(node.name, text, panel_w)) > 2:
             problems.append(f"panel_name:{node.uid}")
         if len(hud._face_lines(node.description, small, panel_w)) > 6:
