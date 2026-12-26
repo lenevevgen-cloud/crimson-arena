@@ -55,17 +55,17 @@ STEEL_L = _hex("#6b7fb0")
 
 # Тона бревён и камней. "ts" — исходные hex из campfire.ts (вне палитры).
 # "fit" — смеси ядра (fit_palette.py: линейная смесь двух ядерных цветов, t с шагом 0.05).
-# LOG (#2a1a16) не выражается смесью без потери вида (ближайшая #26222f, расстояние 26.6): исключение.
+# ход 11 (решение автора, гейт 13): исключение LOG снято — LOG по выходу fit_palette.best() (darkest 95% + orange 5%).
 TONES = {
     "ts": {"LOG": _hex("#2a1a16"), "LOG_LIT": _hex("#4a2a20"), "STONE": _hex("#2a2432"), "STONE_TOP": _hex("#3b3550")},
     "fit": {
-        "LOG": _hex("#2a1a16"),  # исключение (см. выше)
+        "LOG": tuple(int(round(v)) for v in _mix(DARKEST, ORANGE, 0.05)),  # darkest 95% + orange 5% (= fit_palette.best)
         "LOG_LIT": tuple(int(round(v)) for v in _mix(DARKEST, ORANGE, 0.20)),  # darkest 80% + orange 20%
         "STONE": tuple(int(round(v)) for v in _mix(DARKEST, ORANGE_L, 0.05)),  # darkest 95% + orangeLight 5%
         "STONE_TOP": tuple(int(round(v)) for v in _mix(DARKEST, STEEL_L, 0.30)),  # darkest 70% + steelLight 30%
     },
 }
-CAMPFIRE_OFFPALETTE_FIT = ["LOG"]  # остаётся вне палитры
+CAMPFIRE_OFFPALETTE_FIT = []  # ход 11: LOG выровнен по fit_palette; тоны fit — все смеси ядра
 
 STONES = [(-21, 3), (-15, -4), (-5, -8), (7, -8), (17, -4), (22, 3), (13, 8), (0, 9), (-12, 8)]
 BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
