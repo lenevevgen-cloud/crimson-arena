@@ -92,6 +92,7 @@
 | 8 | 2026-12-19 (системные часы песочницы) | класс «дата-часы»: системная дата сессии отстаёт от reflog (2026-12-25); записи, датированные по часам, — устаревшие | основная дата — reflog; в записях помечено «дата-часы» |
 | 7 | 2026-12-19 (сессия, ранее) | `/tmp/w2_before` и `/tmp/venv_arena` исчезают после восстановления снапшота | пересоздание; `/tmp` не считать постоянным |
 | 9 | 2026-12-25 16:34:43 (git reflog: `clone`) | класс «shallow-recovery»: песочница восстановлена с shallow-историей на `main` (`d0568c9`), `RECOVERY.md` в workspace | лечение: `git fetch --unshallow origin <ветка>`; сверка blob-id всех файлов с origin (`ls-tree -z`, `hash-object --no-filters`); `reset --mixed` на origin **без force**; `leaderboard.txt` восстановлен из `d0568c9` (gitignored) |
+| 10 | 2026-12-26 15:34:19 (git reflog: `clone`) | повторная класс «shallow-recovery»: клон, HEAD на `d0568c9`, рабочая копия с правками 5afd032 (19 файлов, 6228 строк расхождения с индексом) | `git fetch --unshallow origin <ветка>` → blob-сверка (`ls-tree -z`): 0 DIFF, 0 MISSING → `reset --mixed 5afd032`, md5 OK; `bootstrap_env.sh` (VENV_OK) |
 
 Примечание по терминологии: push-сбои в журнале — non-fast-forward после откатов ref. Лечение: `reset --mixed` на origin, повтор push без force. Таймаутов push в журнале нет.
 
