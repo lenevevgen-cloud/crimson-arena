@@ -1,0 +1,128 @@
+{
+ "zombie": {
+  "ai2_h": 40,
+  "ai2_w": 47,
+  "ai3_h": 38,
+  "ai3_w": 30,
+  "ratio_h": 0.95
+ },
+ "shield": {
+  "ai2_h": 42,
+  "ai2_w": 43,
+  "ai3_h": 46,
+  "ai3_w": 33,
+  "ratio_h": 1.1
+ },
+ "spitter": {
+  "ai2_h": 41,
+  "ai2_w": 44,
+  "ai3_h": 39,
+  "ai3_w": 33,
+  "ratio_h": 0.95
+ },
+ "toxic": {
+  "ai2_h": 45,
+  "ai2_w": 45,
+  "ai3_h": 44,
+  "ai3_w": 36,
+  "ratio_h": 0.98
+ },
+ "tank": {
+  "ai2_h": 38,
+  "ai2_w": 42,
+  "ai3_h": 33,
+  "ai3_w": 34,
+  "ratio_h": 0.87
+ },
+ "buffer": {
+  "ai2_h": 45,
+  "ai2_w": 41,
+  "ai3_h": 42,
+  "ai3_w": 38,
+  "ratio_h": 0.93
+ },
+ "bomber": {
+  "ai2_h": 51,
+  "ai2_w": 36,
+  "ai3_h": 39,
+  "ai3_w": 27,
+  "ratio_h": 0.76
+ },
+ "sprinter": {
+  "ai2_h": 44,
+  "ai2_w": 45,
+  "ai3_h": 36,
+  "ai3_w": 32,
+  "ratio_h": 0.82
+ },
+ "burrower": {
+  "ai2_h": 47,
+  "ai2_w": 39,
+  "ai3_h": 25,
+  "ai3_w": 37,
+  "ratio_h": 0.53
+ },
+ "collector": {
+  "ai2_h": 39,
+  "ai2_w": 41,
+  "ai3_h": 42,
+  "ai3_w": 38,
+  "ratio_h": 1.08
+ },
+ "wasp": {
+  "ai2_h": 43,
+  "ai2_w": 47,
+  "ai3_h": 45,
+  "ai3_w": 32,
+  "ratio_h": 1.05
+ },
+ "resonator": {
+  "ai2_h": 30,
+  "ai2_w": 32,
+  "ai3_h": 42,
+  "ai3_w": 33,
+  "ratio_h": 1.4
+ },
+ "serpentine": {
+  "ai2_h": 22,
+  "ai2_w": 49,
+  "ai3_h": 27,
+  "ai3_w": 25,
+  "ratio_h": 1.23
+ },
+ "bonebreaker": {
+  "ai2_h": 114,
+  "ai2_w": 115,
+  "ai3_h": 90,
+  "ai3_w": 80,
+  "ratio_h": 0.79
+ },
+ "broodmother": {
+  "ai2_h": 106,
+  "ai2_w": 106,
+  "ai3_h": 79,
+  "ai3_w": 80,
+  "ratio_h": 0.75
+ },
+ "demolisher": {
+  "ai2_h": 110,
+  "ai2_w": 115,
+  "ai3_h": 97,
+  "ai3_w": 85,
+  "ratio_h": 0.88
+ },
+ "colossus": {
+  "ai2_h": 112,
+  "ai2_w": 108,
+  "ai3_h": 80,
+  "ai3_w": 81,
+  "ratio_h": 0.71
+ },
+ "reaper": {
+  "ai2_h": 110,
+  "ai2_w": 115,
+  "ai3_h": 115,
+  "ai3_w": 104,
+  "ratio_h": 1.05
+ }
+}

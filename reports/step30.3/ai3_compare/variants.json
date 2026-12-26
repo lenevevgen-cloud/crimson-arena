@@ -1,0 +1,74 @@
+{
+ "zombie": {
+  "tone_v3": "#c8a29c",
+  "tone_v2": "#f2f6ff"
+ },
+ "shield": {
+  "tone_v3": "#605a53",
+  "tone_v2": "#f2f6ff"
+ },
+ "spitter": {
+  "tone_v3": "#b0a487",
+  "tone_v2": "#f2f6ff"
+ },
+ "toxic": {
+  "tone_v3": "#ddbd73",
+  "tone_v2": "#f2f6ff"
+ },
+ "tank": {
+  "tone_v3": "#c8a29c",
+  "tone_v2": "#f2f6ff"
+ },
+ "buffer": {
+  "tone_v3": "#9c8e74",
+  "tone_v2": "#f2f6ff"
+ },
+ "bomber": {
+  "tone_v3": "#56524c",
+  "tone_v2": "#f2f6ff"
+ },
+ "sprinter": {
+  "tone_v3": "#c8a29c",
+  "tone_v2": "#f2f6ff"
+ },
+ "burrower": {
+  "tone_v3": "#a37457",
+  "tone_v2": "#f2f6ff"
+ },
+ "collector": {
+  "tone_v3": "#9c8e74",
+  "tone_v2": "#f2f6ff"
+ },
+ "wasp": {
+  "tone_v3": "#e8dab9",
+  "tone_v2": "#f2f6ff"
+ },
+ "resonator": {
+  "tone_v3": "#e8dab9",
+  "tone_v2": "#f2f6ff"
+ },
+ "serpentine": {
+  "tone_v3": "#582e28",
+  "tone_v2": "#f2f6ff"
+ },
+ "bonebreaker": {
+  "tone_v3": "#e8dab9",
+  "tone_v2": "#f2f6ff"
+ },
+ "broodmother": {
+  "tone_v3": "#e2aa7a",
+  "tone_v2": "#f2f6ff"
+ },
+ "demolisher": {
+  "tone_v3": "#c8a29c",
+  "tone_v2": "#f2f6ff"
+ },
+ "colossus": {
+  "tone_v3": "#b4aa90",
+  "tone_v2": "#f2f6ff"
+ },
+ "reaper": {
+  "tone_v3": "#c8a29c",
+  "tone_v2": "#f2f6ff"
+ }
+}
