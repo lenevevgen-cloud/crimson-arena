@@ -203,6 +203,64 @@ def test_cold_start_handoff_is_one_frame() -> None:
     assert out["menu_first_frame_mean"] > 8.0, f"первый кадр меню не чёрный: {out['menu_first_frame_mean']}"
 
 
+class _TestBuild:
+    """Фейковая сборка из трёх шагов: интерфейс AssetBuild, без ассетов и без записи в кеш."""
+
+    def __init__(self) -> None:
+        self.total = 3
+        self.index = 0
+        self.notes: list = []
+
+    def label(self, i: int) -> str:
+        return ["Полы и препятствия", "Спрайты", "Звуки и музыка"][min(i, 2)] if i < self.total else "Готово"
+
+    def done(self) -> bool:
+        return self.index >= self.total
+
+    def run_next(self) -> None:
+        self.index += 1
+
+    def result(self) -> dict:
+        return {}
+
+
+def test_fullscreen_loading_frame_reaches_display() -> None:
+    """Зам. 1: окно загрузки на полном экране выводит кадр на дисплей (раньше — чёрный экран).
+
+    Логический кадр 1280×720 рисуется в поверхность, а дисплей получает его через раскладку (display.present_to).
+    Проверяем первый и последний кадр окна: средняя яркость дисплея > 8 (тот же порог, что у первого кадра меню).
+    """
+    import display as D
+
+    pygame.init()
+    disp = pygame.display.set_mode(D.desktop_size(), pygame.FULLSCREEN)
+    D.set_layout(D.fit_layout(*disp.get_size()))  # по фактической поверхности
+    real_store = L.assets_mod.store_built_assets
+    real_flip = pygame.display.flip
+    shots: list = []
+
+    def spy() -> None:
+        shots.append(pygame.display.get_surface().copy())
+        real_flip()
+
+    try:
+        L.assets_mod.store_built_assets = lambda store: None
+        pygame.display.flip = spy
+        logical = pygame.Surface((1280, 720)).convert()
+        res = L.run_loading(logical, build=_TestBuild(), log_dir=tempfile.mkdtemp(), wait=lambda: None,
+                            show=lambda surf: D.present_to(disp, surf, D.get_layout()))
+    finally:
+        pygame.display.flip = real_flip
+        L.assets_mod.store_built_assets = real_store
+        D.set_layout(None)
+        pygame.display.set_mode((1280, 720))
+    assert res.ok, "сборка-заглушка должна пройти"
+    assert len(shots) >= 2, f"кадров окна мало: {len(shots)}"
+    for name, surf in (("первый", shots[0]), ("последний", shots[-1])):
+        mean = sum(pygame.transform.average_color(surf)[:3]) / 3.0
+        assert mean > 8.0, f"кадр окна загрузки ({name}) на дисплее чёрный: средняя яркость {mean:.1f}"
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:

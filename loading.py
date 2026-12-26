@@ -187,7 +187,8 @@ def write_error_log(step: str, exc: BaseException, notes: Sequence[str], log_dir
 def run_loading(screen: pygame.Surface, *,
                 build: Optional[assets_mod.AssetBuild] = None,
                 log_dir: Optional[str] = None,
-                wait: Callable[[], None] = wait_for_key) -> LoadResult:
+                wait: Callable[[], None] = wait_for_key,
+                show: Optional[Callable[[pygame.Surface], None]] = None) -> LoadResult:
     """Пошаговая сборка ассетов с окном. Успех — ассеты кладутся в кеш assets (generate_all_assets их возьмёт).
 
     Ошибка шага: показывается экран ошибки, пишется лог, затем wait() и результат ok=False (Game выходит с кодом 1).
@@ -199,7 +200,10 @@ def run_loading(screen: pygame.Surface, *,
 
     def present(done: int, label: str, error: Optional[Sequence[str]] = None) -> None:
         draw_frame(screen, fonts, done, total, label, build.notes, error=error)
-        pygame.display.flip()
+        if show is not None:
+            show(screen)  # вывод на дисплей с раскладкой полного экрана (зам. 1): без него — чёрный экран
+        else:
+            pygame.display.flip()
         result.frames.append((done, label))
 
     present(0, build.label(0))  # окно видно сразу, до первого шага

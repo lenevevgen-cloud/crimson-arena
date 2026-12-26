@@ -74,6 +74,21 @@ def set_layout(layout: Optional[Tuple[int, int, int, int]]) -> None:
     _LAYOUT = layout
 
 
+def present_to(display: pygame.Surface, logical: pygame.Surface, layout: Optional[Tuple[int, int, int, int]]) -> None:
+    """Вывод логического кадра 1280×720 на дисплей — один путь для игры и окна загрузки (зам. 1).
+
+    Без раскладки (окно 1:1) логический кадр и есть дисплей — только flip. С раскладкой (полный экран,
+    без рамки) кадр масштабируется линейно с сохранением пропорций и кладётся по центру; без этого копирования
+    дисплей остаётся чёрным (окно загрузки на полном экране — так и было до исправления).
+    """
+    if layout is not None:
+        tw, th, ox, oy = layout
+        display.fill((0, 0, 0))
+        frame = logical if (tw, th) == (LOGICAL_W, LOGICAL_H) else pygame.transform.smoothscale(logical, (tw, th))
+        display.blit(frame, (ox, oy))
+    pygame.display.flip()
+
+
 def get_layout() -> Optional[Tuple[int, int, int, int]]:
     return _LAYOUT
 

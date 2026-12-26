@@ -421,7 +421,7 @@ class Game:
         # Окно загрузки — только при холодном старте (ассеты ещё не собраны в процессе); повторные Game() — без окна.
         self._handoff: Optional[pygame.Surface] = None  # последний кадр окна: один полупрозрачный кадр перехода в меню
         if not assets_ready():
-            res = loading.run_loading(self.screen)
+            res = loading.run_loading(self.screen, show=self._show_logical_frame)  # зам. 1: тот же вывод, что и игра
             if not res.ok:
                 raise SystemExit(1)  # ошибка показана на экране, лог записан (см. loading.py)
             self._handoff = res.handoff
@@ -2190,12 +2190,11 @@ class Game:
             shade = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
             shade.fill((0, 0, 0, max(0, min(255, int(255 * self._fade_t / self._fade_total)))))
             self.screen.blit(shade, (0, 0))
-        if self._layout is not None:  # полный экран / без рамки: кадр 1280×720 — с сохранением пропорций, линейно
-            tw, th, ox, oy = self._layout
-            self._display.fill((0, 0, 0))
-            frame = self.screen if (tw, th) == (SCREEN_W, SCREEN_H) else pygame.transform.smoothscale(self.screen, (tw, th))
-            self._display.blit(frame, (ox, oy))
-        pygame.display.flip()
+        self._show_logical_frame(self.screen)
+
+    def _show_logical_frame(self, surf: pygame.Surface) -> None:
+        """Кадр 1280×720 на дисплей: полный экран / без рамки — с раскладкой (зам. 1: окно загрузки тоже)."""
+        screen_modes.present_to(self._display, surf, self._layout)
 
     def _start_level(self, level_idx: int, diff_idx: int) -> None:
         """Старт забега с выбранного уровня; уровень запоминается в progress.json (шаг 29 C)."""
