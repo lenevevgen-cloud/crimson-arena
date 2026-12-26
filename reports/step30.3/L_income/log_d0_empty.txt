@@ -1,0 +1,16 @@
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:228: UserWarning: 'fc-list' is missing, system fonts cannot be loaded on your platform
+  warnings.warn(
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:500: UserWarning: The system font 'arial' couldn't be found. Verify your font name input. Using the default font instead.
+  warnings.warn(
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+{"level": 1, "diff": 0, "tree": "empty", "cleared": true, "coins": 50, "dup_coins": 0, "seconds": 66.8, "monsters": 57, "elites": 0, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 2, "diff": 0, "tree": "empty", "cleared": true, "coins": 93, "dup_coins": 4, "seconds": 98.0, "monsters": 98, "elites": 0, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 3, "diff": 0, "tree": "empty", "cleared": true, "coins": 172, "dup_coins": 1, "seconds": 106.8, "monsters": 118, "elites": 15, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 4, "diff": 0, "tree": "empty", "cleared": true, "coins": 235, "dup_coins": 10, "seconds": 157.4, "monsters": 171, "elites": 18, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 5, "diff": 0, "tree": "empty", "cleared": true, "coins": 191, "dup_coins": 3, "seconds": 207.6, "monsters": 140, "elites": 11, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 6, "diff": 0, "tree": "empty", "cleared": true, "coins": 96, "dup_coins": 2, "seconds": 151.3, "monsters": 72, "elites": 7, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 7, "diff": 0, "tree": "empty", "cleared": true, "coins": 147, "dup_coins": 0, "seconds": 197.5, "monsters": 100, "elites": 9, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 8, "diff": 0, "tree": "empty", "cleared": true, "coins": 101, "dup_coins": 0, "seconds": 199.5, "monsters": 112, "elites": 4, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 9, "diff": 0, "tree": "empty", "cleared": true, "coins": 144, "dup_coins": 5, "seconds": 224.5, "monsters": 136, "elites": 11, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+{"level": 10, "diff": 0, "tree": "empty", "cleared": true, "coins": 135, "dup_coins": 0, "seconds": 339.8, "monsters": 166, "elites": 8, "reward_mult": 1.0, "coin_mult_tree": 1.0}
+saved /home/user/crimson-arena/reports/step30.3/L_income/res_d0_empty.json
