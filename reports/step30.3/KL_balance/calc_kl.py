@@ -19,8 +19,9 @@ cum = 0; cums = []
 for _, _, c in inc: cum += c; cums.append(round(cum, 1))
 print("накопл. доход:", cums)
 pur = 0; tot = 0
-for uid, base in [("titanium_skin", 13), ("ricochet", 12), ("homing", 14)]:
-    p = math.ceil(base * (1 + pur * S.INFLATION_PER_BUY)); tot += p; pur += 1
+for uid in ("titanium_skin", "ricochet", "homing"):
+    base = S.SHOP_MAP[uid].base_price  # цены из кода, не зашиты
+    p = math.ceil(base * (1 + pur * S.INFLATION_PER_BUY)); tot += p; pur += 1; print("  ", uid, base, p)
 print("цепочка рикошет+самонаводка (с титан. кожей):", tot)
 pur = 0; total = 0
 for u in S.SHOP_POOL:
