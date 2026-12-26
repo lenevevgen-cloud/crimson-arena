@@ -1,0 +1,995 @@
+[
+ {
+  "role": "e3_zombie",
+  "file": "e3_zombie.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.11,
+    "worst_theme": "throne"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "e1a65fb5fb",
+     "9977cac73b",
+     "873093cb34",
+     "2fbb22895a"
+    ],
+    "min_contrast": 1.05,
+    "worst_theme": "throne"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.11 < 2.0 (throne)",
+   "walk: контраст 1.05 < 2.0 (throne)",
+   "attack: контраст 1.01 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_shield",
+  "file": "e3_shield.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_yard"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "723212ec74",
+     "5ae39a10c8",
+     "7bb5664d24",
+     "ec19f83973"
+    ],
+    "min_contrast": 1.01,
+    "worst_theme": "ash_depot"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_yard"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.0 < 2.0 (ash_yard)",
+   "walk: контраст 1.01 < 2.0 (ash_depot)",
+   "attack: контраст 1.0 < 2.0 (ash_yard)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_spitter",
+  "file": "e3_spitter.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 5,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.02,
+    "worst_theme": "ash_reactor"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "8b2d324fd5",
+     "e698f2f794",
+     "10bee9a2e2",
+     "03a2e1e139"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.02 < 2.0 (ash_reactor)",
+   "walk: контраст 1.0 < 2.0 (ash_reactor)",
+   "attack: контраст 1.0 < 2.0 (ash_reactor)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_toxic",
+  "file": "e3_toxic.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "ash_reactor"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "ddf1f71ddf",
+     "973396818a",
+     "07612fa909",
+     "3cf8478217"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "ash_reactor"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.01 < 2.0 (ash_reactor)",
+   "walk: контраст 1.0 < 2.0 (ash_reactor)",
+   "attack: контраст 1.01 < 2.0 (ash_reactor)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_tank",
+  "file": "e3_tank.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 7,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.03,
+    "worst_theme": "throne"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 7,
+    "unique": 4,
+    "hashes": [
+     "1a352ba868",
+     "96052c59ef",
+     "2dbf5de4a8",
+     "03364147e5"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "throne"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_yard"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.03 < 2.0 (throne)",
+   "walk: контраст 1.0 < 2.0 (throne)",
+   "attack: контраст 1.0 < 2.0 (ash_yard)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_buffer",
+  "file": "e3_buffer.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "ash_outpost"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": 4,
+    "hashes": [
+     "086a5fd4e9",
+     "020add00ba",
+     "3631db8747",
+     "75d0ec6eb0"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_outpost"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_depot"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.01 < 2.0 (ash_outpost)",
+   "walk: контраст 1.0 < 2.0 (ash_outpost)",
+   "attack: контраст 1.0 < 2.0 (ash_depot)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_bomber",
+  "file": "e3_bomber.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "throne"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "9a265f0adc",
+     "e26d681103",
+     "d44af41de9",
+     "731c68a909"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "throne"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.05,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.0 < 2.0 (throne)",
+   "walk: контраст 1.0 < 2.0 (throne)",
+   "attack: контраст 1.05 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_sprinter",
+  "file": "e3_sprinter.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.07,
+    "worst_theme": "throne"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "7a0eb46dc1",
+     "2041855d78",
+     "19a0155534",
+     "6b9397bb71"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "throne"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.05,
+    "worst_theme": "ash_reactor"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.07 < 2.0 (throne)",
+   "walk: контраст 1.0 < 2.0 (throne)",
+   "attack: контраст 1.05 < 2.0 (ash_reactor)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_burrower",
+  "file": "e3_burrower.png",
+  "cell": 52,
+  "states": {
+   "emerge": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.08,
+    "worst_theme": "throne"
+   },
+   "leap": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.12,
+    "worst_theme": "throne"
+   },
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.03,
+    "worst_theme": "throne"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.04,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "emerge: контраст 1.08 < 2.0 (throne)",
+   "leap: контраст 1.12 < 2.0 (throne)",
+   "idle: контраст 1.03 < 2.0 (throne)",
+   "attack: контраст 1.04 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_collector",
+  "file": "e3_collector.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "throne"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "147e093afc",
+     "4c231a552a",
+     "6284e747d9",
+     "be30a7ad6b"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "throne"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.05,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.0 < 2.0 (throne)",
+   "walk: контраст 1.0 < 2.0 (throne)",
+   "attack: контраст 1.05 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_wasp",
+  "file": "e3_wasp.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": 4,
+    "hashes": [
+     "c9518ad5fe",
+     "5f3cf2bc56",
+     "61d7cd03cd",
+     "ab798bede5"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.01 < 2.0 (lab)",
+   "walk: контраст 1.0 < 2.0 (lab)",
+   "attack: контраст 1.0 < 2.0 (lab)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_resonator",
+  "file": "e3_resonator.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 5,
+    "unique": 4,
+    "hashes": [
+     "c8869579de",
+     "4ac2cbceb6",
+     "f24e11dae3",
+     "e25cd4b299"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "ash_reactor"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.0 < 2.0 (ash_reactor)",
+   "walk: контраст 1.0 < 2.0 (ash_reactor)",
+   "attack: контраст 1.01 < 2.0 (ash_reactor)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_serpentine",
+  "file": "e3_serpentine.png",
+  "cell": 52,
+  "states": {
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "629cf6192c",
+     "992de9fd5d",
+     "497bfafc91",
+     "f19556f67d"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   }
+  },
+  "fails": [
+   "walk: контраст 1.0 < 2.0 (ash_reactor)",
+   "idle: контраст 1.0 < 2.0 (ash_reactor)",
+   "attack: контраст 1.0 < 2.0 (ash_reactor)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_bonebreaker",
+  "file": "e3_bonebreaker.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 9,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.02,
+    "worst_theme": "throne"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.02,
+    "worst_theme": "throne",
+    "visible": 0.21,
+    "visible_full_frame": 0.21
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.07,
+    "worst_theme": "throne"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 9,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.02 < 2.0 (throne)",
+   "telegraph: контраст 1.02 < 2.0 (throne)",
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.21 < 0.8",
+   "attackA: контраст 1.07 < 2.0 (throne)",
+   "attackB: контраст 1.0 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_broodmother",
+  "file": "e3_broodmother.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 22,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.03,
+    "worst_theme": "throne"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 15,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.08,
+    "worst_theme": "ash_reactor",
+    "visible": 0.2,
+    "visible_full_frame": 0.2
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.08,
+    "worst_theme": "throne"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.11,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.03 < 2.0 (throne)",
+   "telegraph: контраст 1.08 < 2.0 (ash_reactor)",
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.2 < 0.8",
+   "attackA: контраст 1.08 < 2.0 (throne)",
+   "attackB: контраст 1.11 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_demolisher",
+  "file": "e3_demolisher.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 15,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "throne"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 15,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "throne",
+    "visible": 0.07,
+    "visible_full_frame": 0.07
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.07,
+    "worst_theme": "throne"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 11,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.03,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.01 < 2.0 (throne)",
+   "telegraph: контраст 1.01 < 2.0 (throne)",
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.07 < 0.8",
+   "attackA: контраст 1.07 < 2.0 (throne)",
+   "attackB: контраст 1.03 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_colossus",
+  "file": "e3_colossus.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 13,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.07,
+    "worst_theme": "throne"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.12,
+    "worst_theme": "ash_reactor",
+    "visible": 0.34,
+    "visible_full_frame": 0.34
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.11,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.07 < 2.0 (throne)",
+   "telegraph: контраст 1.12 < 2.0 (ash_reactor)",
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.34 < 0.8",
+   "attackA: контраст 1.0 < 2.0 (ash_reactor)",
+   "attackB: контраст 1.11 < 2.0 (throne)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_reaper",
+  "file": "e3_reaper.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_outpost"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "crypt",
+    "visible": 0.52,
+    "visible_full_frame": 0.52
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 5,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "ash_yard"
+   },
+   "attackB": {
+    "frames": 1,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 6,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.13,
+    "worst_theme": "ash_reactor"
+   }
+  },
+  "fails": [
+   "idle: контраст 1.0 < 2.0 (ash_outpost)",
+   "telegraph: контраст 1.0 < 2.0 (crypt)",
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.52 < 0.8",
+   "attackA: контраст 1.01 < 2.0 (ash_yard)",
+   "attackB: контраст 1.13 < 2.0 (ash_reactor)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ }
+]
