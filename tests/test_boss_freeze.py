@@ -125,16 +125,17 @@ def test_cryo_boss_hit_freezes_only_target() -> None:
 
 @_with_juice
 def test_hit_target_pauses_briefly_others_do_not() -> None:
-    """Сок сохранён: цель попадания замирает на время хит-стопа (90 мс у босса) и не двигается в эти кадры;
-    у соседей замирания нет; кулдаун 120 мс стоит у цели."""
+    """W3.1: замирание цели при попадании — не больше одного кадра (раньше 90 мс у босса); кулдаун 120 мс у цели;
+    у соседей замирания нет. Цель стоит не дольше кадра и движется в следующем после попадания кадре."""
     g, boss, neighbours, _ = _scenario(0, "pistol", boss_level=1)
-    assert boss.hit_freeze > 0.0, "цель попадания замирает"
+    one_frame = 1.0 / 60.0
+    assert 0.0 < boss.hit_freeze <= one_frame + 1e-9, f"замирание цели ≤1 кадра: {boss.hit_freeze:.4f} с"
     assert boss.hit_cool > 0.0, "кулдаун замирания у цели"
     for n in neighbours:
         assert n.hit_freeze == 0.0, "соседи не замирают"
     bx, by = boss.x, boss.y
     _frame(g)
-    assert (boss.x, boss.y) == (bx, by), "цель не двигается, пока держится замирание"
+    assert (boss.x, boss.y) != (bx, by), "цель движется в кадре после попадания (фриз не длиннее кадра)"
 
 
 def main() -> int:

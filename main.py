@@ -217,6 +217,7 @@ SCREEN_H = 720
 FPS = 60
 CHEAT_COINS = 5000  # чит Alt+1: монеты в активном забеге
 DEATH_FREEZE_S = 0.6  # заморозка мира при смерти до итогов, с: маркер E2 виден на арене (шаг 30.3, 3e; на утверждении автора)
+HIT_FREEZE_MONSTER_S = 1.0 / 60.0  # W3.1: замирание цели при попадании — не больше одного кадра (60 FPS), для всех типов; juice.HITSTOP_S не меняем
 HITSTOP_KILL_FRAMES = 3  # hit-stop при убийстве: мир замирает на 3 кадра (игрок и таймеры не замирают)
 
 # Комбо: каждые COMBO_STEP_KILLS убийств без перерыва дают +COMBO_STEP_BONUS к множителю очков,
@@ -1197,13 +1198,13 @@ class Game:
         self.sound.play("explosion", 0.5)
 
     def _hit_freeze_target(self, m: Monster, kind: str) -> None:
-        """Замирание цели попадания: 25/50/90 мс, кулдаун 120 мс у самой цели (шаг 30.1, P0).
+        """Замирание цели попадания: ≤1 кадр (W3.1; раньше 25/50/90 мс по типу), кулдаун 120 мс у самой цели (шаг 30.1, P0).
 
         Раньше хит-стоп останавливал весь мир, и все монстры вокруг стояли, пока босса бьют.
         Теперь пауза у монстра, в которого попали; остальные идут дальше. Урон не меняется."""
         if not juice_fx.VISUAL_JUICE or m.hit_cool > 0.0:
             return
-        m.hit_freeze = max(m.hit_freeze, HITSTOP_S.get(kind, HITSTOP_S["normal"]))
+        m.hit_freeze = max(m.hit_freeze, HIT_FREEZE_MONSTER_S)  # W3.1: было 25/50/90 мс по типу; теперь ≤1 кадр
         m.hit_cool = HITSTOP_COOLDOWN_S
 
     def _juice_on_hit(self, m: Monster, b, kx: float, ky: float) -> None:
