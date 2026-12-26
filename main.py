@@ -2237,10 +2237,18 @@ class Game:
         """Лагерь: клик по герою — класс забега (закрытый не берётся) и панель героя (W2.6);
         кнопки — переходы; Esc — меню. Пока открыта панель: Esc/Enter/клик мимо закрывают её, лагерь не трогается."""
         if self._camp_info is not None:
+            # W2.6-A1: панель — колонка справа; ряд героев сдвинут (CP.PANEL_SHIFT): клик по герою переключает панель
             if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
                 self._camp_info = None
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                if CP.panel_close_at(ev.pos) or not CP.panel_contains(ev.pos):
+                if CP.panel_close_at(ev.pos):
+                    self._camp_info = None
+                    return
+                shifted = CP.hero_at(CLASS_ORDER, ev.pos, CP.PANEL_SHIFT)
+                if shifted is not None:
+                    self._select_class(shifted)
+                    self._camp_info = shifted
+                elif not CP.panel_contains(ev.pos):
                     self._camp_info = None
             return
         if ev.type == pygame.KEYDOWN:
@@ -3001,9 +3009,10 @@ class Game:
     def draw(self) -> None:
         mouse_pos = screen_modes.mouse_pos()
         if self.state == STATE_CAMP:
+            dx = CP.PANEL_SHIFT if self._camp_info is not None else 0  # W2.6-A1: ряд героев сдвинут при открытой панели
             CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
-                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos),
-                         fire_t=pygame.time.get_ticks() / 1000.0)
+                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos, dx),
+                         fire_t=pygame.time.get_ticks() / 1000.0, hero_dx=dx)
             if self._camp_info is not None:
                 CP.draw_hero_panel(self.screen, self._camp_info, self.assets, self.save)
             self._present()

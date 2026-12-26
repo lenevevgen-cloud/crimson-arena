@@ -79,7 +79,10 @@ def build_camp_scene() -> CampScene:
     return scene
 
 
-def hero_feet() -> Dict[int, Tuple[int, int]]:
+PANEL_SHIFT = 170                    # W2.6-A1: ряд героев сдвигается влево, когда открыта панель-колонка
+
+
+def hero_feet(dx: int = 0) -> Dict[int, Tuple[int, int]]:
     """Точки ног героев в кадре 1280×720 по индексу класса (CLASS_ORDER → углы кольца).
 
     Координаты слотов — из scene_ai2.background.MENU_SLOTS (дизайн), смещение холста (ox, oy).
@@ -88,13 +91,13 @@ def hero_feet() -> Dict[int, Tuple[int, int]]:
     out: Dict[int, Tuple[int, int]] = {}
     for i, deg in enumerate(CAMP_SLOT_ANGLES):
         slot = by_angle[deg]
-        out[i] = (SCENE_X + slot["x"] + CANVAS["ox"], SCENE_Y + slot["y"] + CANVAS["oy"])
+        out[i] = (SCENE_X + slot["x"] + CANVAS["ox"] - dx, SCENE_Y + slot["y"] + CANVAS["oy"])
     return out
 
 
-def hero_rects(class_order) -> Dict[str, pygame.Rect]:
-    """Прямоугольники кликов по героям (кадр 1280×720)."""
-    feet = hero_feet()
+def hero_rects(class_order, dx: int = 0) -> Dict[str, pygame.Rect]:
+    """Прямоугольники кликов по героям (кадр 1280×720); dx — сдвиг ряда влево (панель открыта)."""
+    feet = hero_feet(dx)
     rects = {}
     for i, cid in enumerate(class_order):
         fx, fy = feet[i]
@@ -102,8 +105,8 @@ def hero_rects(class_order) -> Dict[str, pygame.Rect]:
     return rects
 
 
-def hero_at(class_order, pos) -> Optional[str]:
-    for cid, rect in hero_rects(class_order).items():
+def hero_at(class_order, pos, dx: int = 0) -> Optional[str]:
+    for cid, rect in hero_rects(class_order, dx).items():
         if rect.collidepoint(pos):
             return cid
     return None
@@ -140,7 +143,7 @@ def _dark(sprite: pygame.Surface) -> pygame.Surface:
 
 
 def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
-              selected: str, mouse, hint_cid: Optional[str] = None, fire_t: float = 0.0) -> None:
+              selected: str, mouse, hint_cid: Optional[str] = None, fire_t: float = 0.0, hero_dx: int = 0) -> None:
     """Кадр лагеря. selected — класс забега; hint_cid — класс под курсором (подсказка открытия).
 
     scene — CampScene (с анимацией огня по fire_t, секунды) или pygame.Surface (кадр без анимации).
@@ -153,8 +156,8 @@ def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
     title = HT.render("ЛАГЕРЬ", "lg", HT.HEAD)
     _plate_text(surf, title, (FRAME_W // 2, 36), pad=(24, 8))  # заголовок на подложке, сверху кадра
 
-    rects = hero_rects(class_order)
-    hovered = hero_at(class_order, mouse)
+    rects = hero_rects(class_order, hero_dx)
+    hovered = hero_at(class_order, mouse, hero_dx)
     heroes = assets["camp_heroes"]  # W2.10: спрайты ИИ3 (68 px холст), в лагере ×2 = 136 px
     for cid in class_order:
         rect = rects[cid]
@@ -188,15 +191,14 @@ def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
 
 
 # ---------------------------------------------------------------------------
-# W2.6: панель описания героя (клик по герою в лагере).
-# Крупный герой (HERO_BOX, целое кратное), полоски ARMOR / FIREPOWER / MOBILITY,
-# особенности класса. Значения полосок — производные от стартовых параметров класса
-# (CharacterClass), баланс не меняется; таблица огневой мощи — по стартовому оружию.
+# W2.6 (ревизия A, решения автора): панель описания героя — колонка справа, лагерь и костёр видны.
+# Клик по герою открывает панель (класс выбирается как раньше), ряд героев сдвигается влево на PANEL_SHIFT.
+# Полоски: БРОНЯ / УРОН / ПОДВИЖНОСТЬ — производные от стартовых параметров класса (CharacterClass);
+# баланс не менялся; огневая мощь по стартовому оружию (FIREPOWER_BY_WEAPON).
 # ---------------------------------------------------------------------------
-PANEL_RECT = pygame.Rect(260, 70, 760, 540)
-PANEL_CLOSE = pygame.Rect(FRAME_W // 2 - 110, PANEL_RECT.bottom - 60, 220, 40)
+PANEL_RECT = pygame.Rect(FRAME_W - 420, 70, 404, 560)   # правая треть кадра, y 70..630 (кнопка «Выбор уровня» x<890 не закрыта)
+PANEL_CLOSE = pygame.Rect(PANEL_RECT.centerx - 110, PANEL_RECT.bottom - 48, 220, 36)
 PANEL_SEGMENTS = 5
-PANEL_STAT_TITLES = ("ARMOR", "FIREPOWER", "MOBILITY")
 # огневая мощь по стартовому оружию (1..5): пистолет 2, автомат 3, дробовик 4
 FIREPOWER_BY_WEAPON = {"pistol": 2, "smg": 3, "shotgun": 4}
 
@@ -207,16 +209,17 @@ def class_profile(cid: str) -> Dict[str, object]:
     armor = max(1, min(5, round(3 * spec.max_hp_mult)))
     mobility = max(1, min(5, round(3 + (spec.speed_mult - 1) * 10 + (spec.dash_charges - 1))))
     firepower = FIREPOWER_BY_WEAPON.get(spec.weapon, 2)
-    feats = [f"Оружие: {WEAPONS[spec.weapon].name}",
-             f"Рывки: {spec.dash_charges}",
-             f"Запас HP: x{spec.max_hp_mult:g}" if spec.max_hp_mult != 1.0 else "Запас HP: базовый",
-             f"Скорость: x{spec.speed_mult:g}" if spec.speed_mult != 1.0 else "Скорость: базовая"]
+    feats = [f"Оружие: {WEAPONS[spec.weapon].name}", f"Рывки: {spec.dash_charges}"]
+    if spec.max_hp_mult != 1.0:                       # в список — только отличия от базы
+        feats.append(f"Запас HP: ×{spec.max_hp_mult:g}")
+    if spec.speed_mult != 1.0:
+        feats.append(f"Скорость: ×{spec.speed_mult:g}")
     if spec.drone:
         feats.append("Дрон с начала забега")
     if spec.coin_mult != 1.0:
-        feats.append(f"Монеты: x{spec.coin_mult:g}")
-    return {"stats": (("ARMOR", armor), ("FIREPOWER", firepower), ("MOBILITY", mobility)),
-            "features": feats, "rule": spec.rule.replace("×", "x"), "name": spec.name}
+        feats.append(f"Монеты: ×{spec.coin_mult:g}")
+    return {"stats": (("БРОНЯ", armor), ("УРОН", firepower), ("ПОДВИЖНОСТЬ", mobility)),
+            "features": feats, "rule": spec.rule, "name": spec.name}
 
 
 def panel_close_at(pos) -> bool:
@@ -228,43 +231,40 @@ def panel_contains(pos) -> bool:
 
 
 def draw_hero_panel(surf: pygame.Surface, cid: str, assets: dict, save) -> None:
-    """Панель героя поверх лагеря: затемнение палитрой (α 170), карточка, герой ×2, полоски, особенности."""
-    dim = pygame.Surface((FRAME_W, FRAME_H), pygame.SRCALPHA)
-    dim.fill((*_rgb(HT.PALETTE["P00"]), 170))
-    surf.blit(dim, (0, 0))
+    """Панель героя — колонка справа: подложка, герой ×2 (136 px), особенность, полоски, параметры."""
     pygame.draw.rect(surf, PLATE, PANEL_RECT, border_radius=6)
     pygame.draw.rect(surf, ACCENT, PANEL_RECT, 2, border_radius=6)
 
     prof = class_profile(cid)
     unlocked = save.class_unlocked(cid)
-    title = HT.fit(prof["name"], "lg", HT.HEAD, PANEL_RECT.w - 40)
-    surf.blit(title, title.get_rect(center=(PANEL_RECT.centerx, PANEL_RECT.y + 34)))
+    px, py, pw = PANEL_RECT.x, PANEL_RECT.y, PANEL_RECT.w
+    inner_x = px + 24
+    inner_w = pw - 48
+    title = HT.fit(prof["name"], "lg", HT.HEAD, pw - 40)
+    surf.blit(title, title.get_rect(center=(PANEL_RECT.centerx, py + 34)))
 
-    # крупный герой: кадр ×2 (136 px) на подложке слева
-    sprite = pygame.transform.scale(assets["camp_heroes"][cid], (HERO_BOX, HERO_BOX))  # W2.10: ИИ3
+    # крупный герой: спрайт ИИ3 (68 px холст) ×2 = 136 px на подложке сверху
+    sprite = pygame.transform.scale(assets["camp_heroes"][cid], (HERO_BOX, HERO_BOX))
     if not unlocked:
         sprite = _dark(sprite)
-    stage = pygame.Rect(PANEL_RECT.x + 40, PANEL_RECT.y + 80, 200, 220)
+    stage = pygame.Rect(0, 0, 220, 130)          # верх ниже строки заголовка (py+16..py+52)
+    stage.center = (PANEL_RECT.centerx, py + 131)
     pygame.draw.rect(surf, PLATE_HOVER, stage, border_radius=4)
     pygame.draw.rect(surf, EDGE, stage, 1, border_radius=4)
     surf.blit(sprite, sprite.get_rect(center=stage.center))
 
-    # правая колонка: особенность, полоски, параметры
-    x0 = PANEL_RECT.x + 280
-    colw = PANEL_RECT.right - 40 - x0
-    y = PANEL_RECT.y + 80
-    rule_lines = HT.wrap_lines("Особенность: " + prof["rule"], "sm", colw, max_lines=2)
-    for line in rule_lines:
-        t = HT.render(line, "sm", HT.TEXT)
-        surf.blit(t, (x0, y))
+    y = stage.bottom + 14
+    for line in HT.wrap_lines("Особенность: " + prof["rule"], "sm", inner_w, max_lines=3):  # полный текст правила (3 строки)
+        surf.blit(HT.render(line, "sm", HT.TEXT), (inner_x, y))
         y += HT.line_height("sm") + 2
-    y += 14
+    y += 12
+
     label_w = 150
-    seg_w, seg_h, gap = 40, 16, 6
+    seg_w, seg_h, gap = 34, 14, 5
     for stat, value in prof["stats"]:
         lab = HT.render(stat, "xs", HT.HEAD if unlocked else HT.DIM)
-        surf.blit(lab, (x0, y + (seg_h - lab.get_height()) // 2))
-        sx = x0 + label_w
+        surf.blit(lab, (inner_x, y + (seg_h - lab.get_height()) // 2))
+        sx = inner_x + label_w
         for i in range(PANEL_SEGMENTS):
             r = pygame.Rect(sx + i * (seg_w + gap), y, seg_w, seg_h)
             if i < value:
@@ -272,18 +272,16 @@ def draw_hero_panel(surf: pygame.Surface, cid: str, assets: dict, save) -> None:
             else:
                 pygame.draw.rect(surf, PLATE, r, border_radius=2)
             pygame.draw.rect(surf, EDGE, r, 1, border_radius=2)
-        y += seg_h + 18
-    y += 10
-    head = HT.render("Параметры класса", "xs", HT.HEAD if unlocked else HT.DIM)
-    surf.blit(head, (x0, y))
+        y += seg_h + 10
+    y += 8
+    surf.blit(HT.render("Параметры класса", "xs", HT.HEAD if unlocked else HT.DIM), (inner_x, y))
     y += HT.line_height("xs") + 6
     for feat in prof["features"]:
-        t = HT.fit("· " + feat, "sm", HT.TEXT if unlocked else HT.DIM, colw)
-        surf.blit(t, (x0, y))
+        surf.blit(HT.fit("· " + feat, "sm", HT.TEXT if unlocked else HT.DIM, inner_w), (inner_x, y))
         y += HT.line_height("sm") + 4
 
     if not unlocked:
-        hint = HT.fit(save.class_unlock_hint(cid), "xs", HT.DIM, colw)
-        surf.blit(hint, (x0, PANEL_RECT.bottom - 110))
+        hint = HT.fit(save.class_unlock_hint(cid), "xs", HT.DIM, inner_w)
+        surf.blit(hint, (inner_x, PANEL_CLOSE.y - 30))
 
     _button(surf, PANEL_CLOSE, "ЗАКРЫТЬ [Esc]", PANEL_CLOSE.collidepoint(pygame.mouse.get_pos()))
