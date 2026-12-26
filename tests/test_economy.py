@@ -130,7 +130,7 @@ def test_coin_pull_arc() -> None:
     for d0 in (40.0, 80.0, 120.0, 150.0):
         total = CA.pull_duration(d0)
         lift = CA.pull_lift(d0)
-        assert 0.20 <= total <= 0.45, f"d0={d0}: длительность {total}"
+        assert 0.11 <= total <= 0.45, f"d0={d0}: длительность {total}"
         assert 10.0 <= lift <= 22.0, f"d0={d0}: подъём {lift}"
         start, target = (d0, 0.0), (0.0, 0.0)
         p0 = CA.pull_point(start, target, 0.0, total, lift)
@@ -142,6 +142,33 @@ def test_coin_pull_arc() -> None:
         mid = CA.pull_point(start, target, total / 2, total, lift)
         assert abs(mid[1] + lift) < 1e-9, "в середине дуги монета поднята на lift (y вверх — меньше)"
     assert CA.pull_point((5.0, 5.0), (0.0, 0.0), 0.0, 0.0, 0.0) == (0.0, 0.0), "нулевая длительность — сразу у игрока"
+
+
+def test_coin_near_collect_time() -> None:
+    """Решение автора (ход 8): монета ≤ 50 px собирается у игрока не дольше ~0.08 с.
+    Сбор — когда монета в радиусе 15 (игрок) + 10 (монета) + 4 = 29 px."""
+    import coin_art as CA
+
+    for d0 in (20.0, 30.0, 40.0, 50.0):
+        total = CA.pull_duration(d0)
+        lift = CA.pull_lift(d0)
+        t_hit = None
+        t = 0.0
+        while t <= total + 1e-9:
+            x, y = CA.pull_point((d0, 0.0), (0.0, 0.0), t, total, lift)
+            if math.hypot(x, y) <= 29.0:
+                t_hit = t
+                break
+            t += 1.0 / 600.0
+        assert t_hit is not None and t_hit <= 0.08 + 1e-9, f"d0={d0}: сбор за {t_hit} с, нужно ≤ 0.08"
+
+
+def test_coin_far_duration_unchanged() -> None:
+    """Дальние монеты (≥ 100 px) — прежняя формула 0.20 + d/900 (не больше 0.45 с)."""
+    import coin_art as CA
+
+    for d0 in (100.0, 120.0, 150.0):
+        assert abs(CA.pull_duration(d0) - min(0.45, 0.20 + d0 / 900.0)) < 1e-9, f"d0={d0}"
 
 
 def test_coin_pull_commits_and_collects() -> None:
@@ -171,6 +198,8 @@ def main() -> int:
         ("coin_sprite_palette_only", test_coin_sprite_palette_only),
         ("coin_spin_cycle", test_coin_spin_cycle),
         ("coin_pull_arc", test_coin_pull_arc),
+        ("coin_near_collect_time", test_coin_near_collect_time),
+        ("coin_far_duration_unchanged", test_coin_far_duration_unchanged),
         ("coin_pull_commits_and_collects", test_coin_pull_commits_and_collects),
     ]:
         try:
