@@ -33,9 +33,9 @@ def _surf(n: int) -> pygame.Surface:
 def _bomber_frame(f: int, walk: bool = True) -> pygame.Surface:
     s = _surf(52)
     c = BOMB
-    lift = (0, 1, 0, -1)[f % 4] if walk else 0
-    lf = (19 + (-2 if f % 2 else 0), 46 + (lift if walk else 0))
-    rf = (33 + (2 if f % 2 else 0), 46 - (lift if walk else 0))
+    # W1.2b-фикс (п.7/11): 4 различных кадра цикла — широкий контакт / переход (левая) / узкий контакт / переход (правая).
+    # Прежняя формула (lift 0,1,0,-1) давала кадры 0 и 2 с одинаковыми пикселями (хэш совпадал).
+    lf, rf = [((15, 46), (37, 46)), ((24, 44), (33, 46)), ((20, 46), (32, 46)), ((24, 46), (33, 44))][f % 4] if walk else ((19, 46), (33, 46))
     for foot in (lf, rf):
         pygame.draw.line(s, c["ink"], (26, 36), foot, 5)
         pygame.draw.ellipse(s, c["ink"], (foot[0] - 4, foot[1] - 2, 9, 5))
