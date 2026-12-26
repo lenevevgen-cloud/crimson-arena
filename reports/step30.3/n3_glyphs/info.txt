@@ -1,0 +1,7 @@
+HT missing_glyphs: []
+HT missing_glyphs: []
+HT missing_glyphs: []
+has_glyph ←: True
+has_glyph →: True
+has_glyph ↑: True
+has_glyph ↓: True

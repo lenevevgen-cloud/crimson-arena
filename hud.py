@@ -11,7 +11,7 @@ import random
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import pygame
-from typography import HINT_ROLE, make_font
+from typography import HINT_ROLE, make_font, render_text
 import hud_text as HT
 from display import MODE_NAMES
 from display import mouse_pos as _mouse_pos  # W1.1: координаты курсора — в логическом кадре 1280×720
@@ -1393,7 +1393,7 @@ class HUD:
             if locked:
                 break
             line = rankfx.shop_next_rank(item.uid, rank, item.max_rank)
-            t = self.font_xs.render(line, True, (130, 230, 255))
+            t = render_text(self.font_xs, line, (130, 230, 255))  # N3: стрелки маской ui2
             if t.get_width() > self.w - 48:
                 break
             bg = pygame.Surface((t.get_width() + 20, t.get_height() + 6), pygame.SRCALPHA)

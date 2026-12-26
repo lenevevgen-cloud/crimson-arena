@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 
 import pygame
-from typography import make_font
+from typography import make_font, render_text
 
 from juice import ArcPool, SparkPool, Trauma, flash_sprite, FLASH_BLEND_S  # искры и дуги щита: пулы без аллокаций (шаг 29 A)
 
@@ -362,10 +362,10 @@ class ParticleSystem:
             sy = int(t.y - cam_y)
             font = self._font_big if t.big else self._font
             alpha = int(255 * max(0.0, t.life / t.max_life))
-            txt_surf = font.render(t.text, True, t.color)
+            txt_surf = render_text(font, t.text, t.color)  # N3: стрелки маской ui2
             if t.outlined:
                 # обводка 2 px по 8 направлениям: красное число на красной вспышке читается на любом фоне
-                edge = font.render(t.text, True, (14, 12, 16))
+                edge = render_text(font, t.text, (14, 12, 16))
                 edge.set_alpha(alpha)
                 for ox, oy in ((-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, -2), (-2, 2), (2, 2)):
                     surf.blit(edge, (sx - edge.get_width() // 2 + ox, sy + oy))
