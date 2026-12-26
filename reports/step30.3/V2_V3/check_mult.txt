@@ -1,0 +1,3 @@
+diff0 Рядовой: reward_mult=1.0 _coin_value(10)=10 _coin_value(100)=100 ratio100=1.000
+diff1 Ветеран: reward_mult=1.3 _coin_value(10)=13 _coin_value(100)=130 ratio100=1.300
+diff2 Кошмар: reward_mult=1.7 _coin_value(10)=17 _coin_value(100)=170 ratio100=1.700

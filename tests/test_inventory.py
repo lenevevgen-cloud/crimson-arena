@@ -305,6 +305,19 @@ def test_monster_weapon_drop_timer_starts_at_drop_not_at_approach() -> None:
     assert d.ttl < M.WEAPON_FLOOR_TTL, "таймер стартовал при выпадении"
 
 
+def test_boss_weapon_drop_has_floor_timer() -> None:
+    """V4 (п.19, W3.6): дроп оружия босса (monsters.roll_drops без ttl) получает таймер при выпадении.
+    Настоящий roll_drops, без подмены; полные слоты — оружие остаётся на полу."""
+    import monsters as mon
+    g = _game()
+    _fill(g, ["pistol", "shotgun", "smg", "laser"])
+    x, y = g.player.x + 500.0, g.player.y
+    g._on_monster_killed(mon.Monster("boss", x, y, elite=False))
+    weap = [p for p in g.pickups if p.kind.startswith("weapon:")]
+    assert weap, "босс должен уронить оружие"
+    assert all(p.ttl == M.WEAPON_FLOOR_TTL for p in weap), f"таймер у дропа босса: {[p.ttl for p in weap]}"
+
+
 def main() -> None:
     os.chdir(tempfile.mkdtemp())
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
