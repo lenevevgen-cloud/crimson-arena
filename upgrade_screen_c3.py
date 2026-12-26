@@ -176,6 +176,8 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
         pygame.draw.polygon(shield, _rgb("M09"), inset, 1)
     edge = _rgb(tone) if hovered and not banished else _rgb("P04")
     pygame.draw.polygon(shield, edge, pts, 3 if hovered else 2)
+    if banished:  # N10: исключённая — красная рамка 2 px (M03: P11 на P01 даёт 3.22:1, M03 — 7.20:1)
+        pygame.draw.polygon(shield, _rgb("M03"), pts, 2)
     cx = CARD_W // 2
 
     # плитка иконки 96 px: гранёная рамка, двойная обводка категории, тень, иконка 64 nearest
@@ -219,7 +221,8 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
             desc_y += HT.line_height("xs") + 2
 
     # панель «было → стало» (рамка, заклёпки) — геометрия и подсветка дельты (N7) НЕ меняются
-    if not evo:
+    # N10: у исключённой карточки панель дельты не рисуется
+    if not evo and not banished:
         panel = pygame.Rect(16, 350, CARD_W - 32, 48)
         pygame.draw.rect(shield, _rgb("P01"), panel)
         pygame.draw.rect(shield, _rgb("P04"), panel, 2)
@@ -235,20 +238,27 @@ def paint_card(surf: pygame.Surface, x: int, y: int, upg, cur_lvl: int, hovered:
             after_col = HT.PALETTE[tone] if direction > 0 else HT.DIM
             _paint_delta(shield, before, after, after_col, cx, panel.y + 24, panel.w - 24)
 
-    # прямоугольная клавиша под номером (1/2/3), у нижнего края — механика не менялась
-    key = pygame.Rect(cx - 17, CARD_H - 40, 34, 30)
-    pygame.draw.rect(shield, _rgb("P01"), key)
-    pygame.draw.rect(shield, _rgb(tone if not banished else "P04"), key, 2)
-    if key_label:
-        ks = HT.render(key_label, "sm", HT.PALETTE[tone] if not banished else HT.DIM)
-        shield.blit(ks, ks.get_rect(center=key.center))
+    # прямоугольная клавиша под номером (1/2/3), у нижнего края — механика не менялась; у исключённой не рисуется
+    if not banished:
+        key = pygame.Rect(cx - 17, CARD_H - 40, 34, 30)
+        pygame.draw.rect(shield, _rgb("P01"), key)
+        pygame.draw.rect(shield, _rgb(tone), key, 2)
+        if key_label:
+            ks = HT.render(key_label, "sm", HT.PALETTE[tone])
+            shield.blit(ks, ks.get_rect(center=key.center))
 
     if banished:
+        # N10: диагонали нет. Всё содержимое — приглушённым тоном (затемнение P01), лента «ИСКЛЮЧЕНО»
+        # на собственной полосе между плиткой и именем (не поверх текста), текст P07 на P11: 4.69:1
         shade = pygame.Surface((CARD_W, CARD_H), pygame.SRCALPHA)
         shade.fill((*_rgb("P01"), 200))
         shield.blit(shade, (0, 0))
-        pygame.draw.line(shield, _rgb("P11"), (10, 10), (CARD_W - 10, CARD_H - 10), 3)
-        _text_c(shield, "ИСКЛЮЧЕНО", "sm", HT.PALETTE["P11"], cx, 220, CARD_W - 2 * PAD)
+        band = pygame.Rect(14, 116, CARD_W - 28, 22)
+        pygame.draw.rect(shield, _rgb("P11"), band)
+        pygame.draw.rect(shield, _rgb("M03"), band, 1)
+        bt = HT.render("ИСКЛЮЧЕНО", "xs", HT.PALETTE["P07"])
+        shield.blit(bt, bt.get_rect(center=band.center))
+        pygame.draw.polygon(shield, _rgb("M03"), pts, 2)  # рамка поверх затемнения
 
     surf.blit(shield, r.topleft)
     return r
