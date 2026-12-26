@@ -23,7 +23,8 @@ import assets as A  # noqa: E402
 import player as PL  # noqa: E402
 
 NAMES = {"pistol": "пистолет", "laser": "лазер", "minigun": "миниган", "acid": "кислотный плеватель",
-         "grenade": "гранатомёт", "cryo": "криопушка"}
+         "grenade": "гранатомёт", "cryo": "криопушка",
+         "shotgun": "дробовик", "smg": "пистолет-пулемёт", "plasma": "плазменная винтовка", "missile": "ракетомёт"}
 W35 = list(NAMES)
 LEVELS = range(1, 11)
 THRESH = 2.0
@@ -65,12 +66,12 @@ def contrast(sprite, level):
 def sketch() -> None:
     from weapons_w35 import build_weapon
     cell = 200
-    sheet = pygame.Surface((cell * 3, cell * 2 + 0))
+    sheet = pygame.Surface((cell * 5, cell * 2 + 0))   # п.9: 10 видов, 5×2
     sheet.fill((18, 20, 28))
     font = pygame.font.Font(FONT, 14)
     for i, n in enumerate(W35):
         img = pygame.transform.scale(build_weapon(n), (32 * 4, 24 * 4))
-        x, y = (i % 3) * cell, (i // 3) * cell
+        x, y = (i % 5) * cell, (i // 5) * cell
         sheet.blit(img, (x + (cell - img.get_width()) // 2, y + 36))
         sheet.blit(font.render(NAMES[n], True, (235, 240, 250)), (x + 6, y + 8))
     out = os.path.join(HERE, "sketch_weapons.png")
