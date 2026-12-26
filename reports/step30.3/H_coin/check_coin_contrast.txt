@@ -1,0 +1,47 @@
+# check_coin_contrast — H (эскиз монеты), контраст спрайта к полу
+# метрика: STANDARD_masks.md; маска = пиксели кадра; кольцо 6 px; WCAG; порог ≥ 2:1
+# спрайт: черновик (coin_draft.py), 8 кадров вращения; «текущая» — main.py до внедрения
+
+theme	level	variant	draft_min	draft_max	current_min	verdict
+ash_outpost	1	a	6.61	12.18	4.77	PASS
+ash_outpost	1	b	6.60	12.16	4.76	PASS
+ash_outpost	1	c	6.58	12.11	4.75	PASS
+ash_depot	2	a	6.68	12.11	4.79	PASS
+ash_depot	2	b	6.72	12.12	4.80	PASS
+ash_depot	2	c	6.68	12.13	4.79	PASS
+ash_reactor	3	a	4.65	8.57	3.36	PASS
+ash_reactor	3	b	4.75	8.72	3.40	PASS
+ash_reactor	3	c	4.63	8.51	3.34	PASS
+ash_yard	4	a	6.91	12.69	4.99	PASS
+ash_yard	4	b	6.92	12.68	4.99	PASS
+ash_yard	4	c	6.88	12.58	4.96	PASS
+ash_lair	5	a	7.45	13.65	5.37	PASS
+ash_lair	5	b	7.45	13.65	5.36	PASS
+ash_lair	5	c	7.42	13.56	5.35	PASS
+lab	6	a	3.42	6.30	2.46	PASS
+lab	6	b	3.47	6.38	2.48	PASS
+lab	6	c	3.40	6.26	2.45	PASS
+dock	7	a	7.48	13.58	5.36	PASS
+dock	7	b	7.40	13.40	5.30	PASS
+dock	7	c	7.47	13.62	5.37	PASS
+wasteland	8	a	4.59	8.42	3.31	PASS
+crypt	9	a	7.31	13.46	5.27	PASS
+crypt	9	b	7.30	13.44	5.26	PASS
+crypt	9	c	7.28	13.39	5.25	PASS
+throne	10	a	6.10	11.25	4.40	PASS
+throne	10	b	6.10	11.22	4.40	PASS
+throne	10	c	6.08	11.19	4.39	PASS
+
+# итог по темам (худший вариант, худший кадр):
+ash_outpost: черновик 6.58:1, текущая 4.75:1 -> PASS
+ash_depot: черновик 6.68:1, текущая 4.79:1 -> PASS
+ash_reactor: черновик 4.63:1, текущая 3.34:1 -> PASS
+ash_yard: черновик 6.88:1, текущая 4.96:1 -> PASS
+ash_lair: черновик 7.42:1, текущая 5.35:1 -> PASS
+lab: черновик 3.40:1, текущая 2.45:1 -> PASS
+dock: черновик 7.40:1, текущая 5.30:1 -> PASS
+wasteland: черновик 4.59:1, текущая 3.31:1 -> PASS
+crypt: черновик 7.28:1, текущая 5.25:1 -> PASS
+throne: черновик 6.08:1, текущая 4.39:1 -> PASS
+
+ИТОГ: ВСЕ 10 ТЕМ PASS (≥2:1)
