@@ -1,0 +1,764 @@
+[
+ {
+  "sheet": "sheet-01.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_zombie": {
+    "cell": 52,
+    "scale": 0.1756,
+    "bbox_src": [
+     0,
+     32,
+     234,
+     294
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 25656,
+    "dark_interior_after": 25656,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.01,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_shield": {
+    "cell": 52,
+    "scale": 0.1716,
+    "bbox_src": [
+     0,
+     16,
+     234,
+     284
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 32832,
+    "dark_interior_after": 32832,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.001,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 1073955,
+  "sheet_px": 1573044,
+  "boundary_px": 27667,
+  "decontaminated_px": 24647,
+  "halo_before": [
+   20680,
+   27399
+  ],
+  "halo_after": [
+   1,
+   27399
+  ]
+ },
+ {
+  "sheet": "sheet-02.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_spitter": {
+    "cell": 52,
+    "scale": 0.1901,
+    "bbox_src": [
+     0,
+     40,
+     242,
+     270
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 15001,
+    "dark_interior_after": 15001,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.0,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_toxic": {
+    "cell": 52,
+    "scale": 0.1901,
+    "bbox_src": [
+     0,
+     21,
+     242,
+     256
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 14260,
+    "dark_interior_after": 14260,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.001,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 1056018,
+  "sheet_px": 1572528,
+  "boundary_px": 19030,
+  "decontaminated_px": 18595,
+  "halo_before": [
+   15493,
+   18940
+  ],
+  "halo_after": [
+   0,
+   18940
+  ]
+ },
+ {
+  "sheet": "sheet-03.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_tank": {
+    "cell": 52,
+    "scale": 0.1597,
+    "bbox_src": [
+     0,
+     19,
+     241,
+     307
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 17958,
+    "dark_interior_after": 17958,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.995,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_buffer": {
+    "cell": 52,
+    "scale": 0.184,
+    "bbox_src": [
+     0,
+     17,
+     242,
+     267
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 46796,
+    "dark_interior_after": 46796,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.992,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 1069470,
+  "sheet_px": 1572528,
+  "boundary_px": 27841,
+  "decontaminated_px": 25654,
+  "halo_before": [
+   21923,
+   27426
+  ],
+  "halo_after": [
+   0,
+   27426
+  ]
+ },
+ {
+  "sheet": "sheet-04.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_bomber": {
+    "cell": 52,
+    "scale": 0.187,
+    "bbox_src": [
+     0,
+     78,
+     231,
+     324
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 5113,
+    "dark_interior_after": 5113,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.001,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_sprinter": {
+    "cell": 52,
+    "scale": 0.1991,
+    "bbox_src": [
+     0,
+     55,
+     231,
+     270
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 12648,
+    "dark_interior_after": 12648,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.996,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 1247188,
+  "sheet_px": 1571724,
+  "boundary_px": 22857,
+  "decontaminated_px": 21160,
+  "halo_before": [
+   18249,
+   22659
+  ],
+  "halo_after": [
+   5,
+   22659
+  ]
+ },
+ {
+  "sheet": "sheet-05.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_burrower": {
+    "cell": 52,
+    "scale": 0.1742,
+    "bbox_src": [
+     0,
+     44,
+     242,
+     308
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "emerge",
+      2
+     ],
+     [
+      "leap",
+      2
+     ],
+     [
+      "idle",
+      2
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 15745,
+    "dark_interior_after": 15745,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.005,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_collector": {
+    "cell": 52,
+    "scale": 0.1901,
+    "bbox_src": [
+     0,
+     37,
+     242,
+     269
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 27615,
+    "dark_interior_after": 27615,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.998,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 1125069,
+  "sheet_px": 1572528,
+  "boundary_px": 25301,
+  "decontaminated_px": 24036,
+  "halo_before": [
+   22152,
+   24915
+  ],
+  "halo_after": [
+   0,
+   24915
+  ]
+ },
+ {
+  "sheet": "sheet-06.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_wasp": {
+    "cell": 52,
+    "scale": 0.1804,
+    "bbox_src": [
+     0,
+     45,
+     242,
+     300
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 2420,
+    "dark_interior_after": 2420,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.02,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_resonator": {
+    "cell": 52,
+    "scale": 0.1901,
+    "bbox_src": [
+     0,
+     36,
+     242,
+     264
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 13439,
+    "dark_interior_after": 13439,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.006,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 1273985,
+  "sheet_px": 1572528,
+  "boundary_px": 25605,
+  "decontaminated_px": 24544,
+  "halo_before": [
+   22590,
+   25284
+  ],
+  "halo_after": [
+   1,
+   25284
+  ]
+ },
+ {
+  "sheet": "sheet-07.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_serpentine": {
+    "cell": 52,
+    "scale": 0.1586,
+    "bbox_src": [
+     0,
+     60,
+     221,
+     350
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "walk",
+      4
+     ],
+     [
+      "idle",
+      2
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "dark_interior_before": 5690,
+    "dark_interior_after": 5690,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.008,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_reaper": {
+    "cell": 128,
+    "scale": 0.4053,
+    "bbox_src": [
+     0,
+     0,
+     284,
+     301
+    ],
+    "frames": 7,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      1
+     ]
+    ],
+    "dark_interior_before": 16275,
+    "dark_interior_after": 16275,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.004,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 1189273,
+  "sheet_px": 1572519,
+  "boundary_px": 32813,
+  "decontaminated_px": 31293,
+  "halo_before": [
+   28296,
+   32476
+  ],
+  "halo_after": [
+   0,
+   32476
+  ]
+ },
+ {
+  "sheet": "sheet-08.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_bonebreaker": {
+    "cell": 128,
+    "scale": 0.3557,
+    "bbox_src": [
+     0,
+     12,
+     248,
+     355
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "dark_interior_before": 41050,
+    "dark_interior_after": 41050,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.998,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_broodmother": {
+    "cell": 128,
+    "scale": 0.3417,
+    "bbox_src": [
+     0,
+     0,
+     248,
+     357
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "dark_interior_before": 32950,
+    "dark_interior_after": 32950,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.995,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 988027,
+  "sheet_px": 1572519,
+  "boundary_px": 28967,
+  "decontaminated_px": 25294,
+  "halo_before": [
+   22659,
+   27497
+  ],
+  "halo_after": [
+   1,
+   27497
+  ]
+ },
+ {
+  "sheet": "sheet-09.png",
+  "T_BG": 8,
+  "AREA_MIN": 0.9,
+  "HALO_FACTOR": 0.8,
+  "roles": {
+   "e3_demolisher": {
+    "cell": 128,
+    "scale": 0.3789,
+    "bbox_src": [
+     0,
+     31,
+     248,
+     353
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "dark_interior_before": 15017,
+    "dark_interior_after": 15017,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.001,
+    "area_ok": true,
+    "invariant_ok": true
+   },
+   "e3_colossus": {
+    "cell": 128,
+    "scale": 0.3446,
+    "bbox_src": [
+     0,
+     0,
+     248,
+     354
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "dark_interior_before": 18486,
+    "dark_interior_after": 18486,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.002,
+    "area_ok": true,
+    "invariant_ok": true
+   }
+  },
+  "bg_px": 973754,
+  "sheet_px": 1572519,
+  "boundary_px": 25203,
+  "decontaminated_px": 23260,
+  "halo_before": [
+   20539,
+   24859
+  ],
+  "halo_after": [
+   6,
+   24859
+  ]
+ }
+]
