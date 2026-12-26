@@ -79,9 +79,25 @@ def flood(mask):
         reg = d
 
 
+ALPHA_CUT = 128  # RGBA-вход: α ≥ 128 — силуэт, иначе фон (бинаризация; доля полупрозрачных пишется в статистику)
+
+
 def load_rgb(path):
     s = pygame.image.load(path)
     return pygame.surfarray.array3d(s).transpose(1, 0, 2).astype(np.uint8)
+
+
+def load_sheet(path):
+    """Вход листа: (rgb, alpha, mode). mode='rgba' — настоящая альфа с прозрачностью (план А, если придёт);
+    mode='rgb' — альфы нет или она вся непрозрачна (поставка ИИ3 как есть → протокол Б). alpha — uint8 или None."""
+    s = pygame.image.load(path)
+    rgb = pygame.surfarray.array3d(s).transpose(1, 0, 2).astype(np.uint8)
+    if not (s.get_flags() & pygame.SRCALPHA):
+        return rgb, None, "rgb"
+    alpha = pygame.surfarray.array_alpha(s).T.astype(np.uint8)
+    if (alpha < 255).sum() == 0:
+        return rgb, None, "rgb"
+    return rgb, alpha, "rgba"
 
 
 def frame_edges(w, count):
@@ -100,10 +116,15 @@ def _shift_any(mask, dy, dx):
     return out
 
 
-def cut_sheet(rgb, rows_cfg):
-    """Протокол а)–в) на всём листе. Возвращает альфу, rgb до и после декотаминации, границы, статистику."""
-    dark = rgb.max(axis=2) <= T_BG
-    bg = flood(dark)                       # а) фон — связный с краями листа
+def cut_sheet(rgb, rows_cfg, alpha=None):
+    """Протокол а)–в) на всём листе. Возвращает альфу, rgb до и после декотаминации, границы, статистику.
+    alpha=None — протокол Б (порог T_BG + flood fill от краёв); alpha задан — RGBA-вход: фон = связный с краями α<ALPHA_CUT."""
+    alpha_in = alpha
+    if alpha is None:
+        dark = rgb.max(axis=2) <= T_BG
+        bg = flood(dark)                   # а) фон — связный с краями листа
+    else:
+        bg = flood(alpha < ALPHA_CUT)      # а') RGBA: фон — связная прозрачная область от краёв
     alpha = ~bg                            # силуэт = всё, что не фон (включая тёмные внутри — инвариант б)
     near_bg = np.zeros_like(bg)
     for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -127,7 +148,9 @@ def cut_sheet(rgb, rows_cfg):
         if lum[y, x] < np.median(nb_lum):
             rgb2[y, x] = np.median(nb_rgb, axis=0).astype(np.uint8)
             changed += 1
-    return dict(alpha=alpha, bg=bg, boundary=boundary, interior=interior, rgb=rgb, rgb2=rgb2, changed=changed)
+    enclosed = int(((alpha_in < ALPHA_CUT) & ~bg).sum()) if alpha_in is not None else 0  # дыры: прозрачное, не связанное с краем
+    return dict(alpha=alpha, bg=bg, boundary=boundary, interior=interior, rgb=rgb, rgb2=rgb2, changed=changed,
+                enclosed=enclosed)
 
 
 HALO_FACTOR = 0.8  # ореол = кромочный пиксель темнее 80% медианы силуэтных соседей (порог выбран до замера)
@@ -153,7 +176,8 @@ def halo_stats(rgb, boundary, interior):
 
 def role_frames(cut, row):
     """Кадры роли: (состояние, кадр) → RGBA-массивы кадра (ширина = кадр листа, высота rh)."""
-    edges = frame_edges(row["w"], row["count"])
+    x_off = row.get("x", 0)                # смещение ячейки сетки (RGBA-композит); 0 для листов enemies.ts
+    edges = [x_off + e for e in frame_edges(row["w"], row["count"])]
     y0, y1 = row["y"], row["y"] + row["rh"]
     frames = []
     for i in range(row["count"]):
@@ -232,15 +256,19 @@ def save_body(path, states_frames, cell):
     pygame.image.save(surf, path)
 
 
-def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list):
-    rows_all = [r for r in parse_rows() if os.path.basename(r["src"]) == sheet_name]
-    if not rows_all:
-        raise ValueError(f"нет строк для {sheet_name} в enemies.ts")
-    sheet_path = os.path.join(SPRITES_DIR, rows_all[0]["src"])
-    rgb = load_rgb(sheet_path)
-    cut = cut_sheet(rgb, rows_all)
-    stats = {"sheet": sheet_name, "T_BG": T_BG, "AREA_MIN": AREA_MIN, "HALO_FACTOR": HALO_FACTOR, "roles": {},
-             "bg_px": int(cut["bg"].sum()), "sheet_px": int(cut["bg"].size),
+def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None, sheet_path=None):
+    if rows_all is None:
+        rows_all = [r for r in parse_rows() if os.path.basename(r["src"]) == sheet_name]
+        if not rows_all:
+            raise ValueError(f"нет строк для {sheet_name} в enemies.ts")
+        sheet_path = os.path.join(SPRITES_DIR, rows_all[0]["src"])
+    rgb, alpha, mode = load_sheet(sheet_path)
+    cut = cut_sheet(rgb, rows_all, alpha)
+    partial = 0.0 if alpha is None else float(((alpha > 0) & (alpha < 255)).mean())
+    # cut["enclosed"] — для RGB-входа 0 по построению (фон = связный с краями), для RGBA — дыры внутри силуэта
+    stats = {"sheet": sheet_name, "mode": mode, "alpha_partial_share": round(partial, 4), "T_BG": T_BG,
+             "AREA_MIN": AREA_MIN, "HALO_FACTOR": HALO_FACTOR, "roles": {},
+             "bg_px": int(cut["bg"].sum()), "sheet_px": int(cut["bg"].size), "enclosed_transparent_px": cut["enclosed"],
              "boundary_px": int(cut["boundary"].sum()), "decontaminated_px": cut["changed"]}
     hd, ht = halo_stats(rgb, cut["boundary"], cut["interior"])
     hd2, ht2 = halo_stats(cut["rgb2"], cut["boundary"], cut["interior"])
@@ -291,7 +319,7 @@ def main(argv):
     for sh in sheets:
         st = process_sheet(sh, out_dir, allowed_arr, allowed)
         all_stats.append(st)
-        print(f"{sh}: ролей {len(st['roles'])}; кромка исправлена {st['decontaminated_px']}; "
+        print(f"{sh} [{st['mode']}]: ролей {len(st['roles'])}; кромка исправлена {st['decontaminated_px']}; "
               f"halo {st['halo_before'][0]}/{st['halo_before'][1]} → {st['halo_after'][0]}/{st['halo_after'][1]}")
         for r, v in st["roles"].items():
             print(f"  {r}: масштаб {v['scale']}, площадь {v['area_ratio']} ({'OK' if v['area_ok'] else 'FAIL'}), "

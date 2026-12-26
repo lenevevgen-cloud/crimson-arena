@@ -221,6 +221,55 @@ def visible_share(telegraph: pygame.Surface, body: pygame.Surface) -> float:
     return vis / total if total else 0.0
 
 
+TELEGRAPH_ZONE_PAD = 2  # область телеграфа = bbox пикселей, отличающихся от покоя, +2 px (решение автора, ход 15)
+
+
+def telegraph_zone(telegraph: pygame.Surface, idle: pygame.Surface):
+    """bbox области телеграфа (x0, y0, x1, y1) в пределах кадра; None — если кадр не отличается от покоя."""
+    tw, th = telegraph.get_size()
+    a = pygame.image.tobytes(telegraph, "RGBA")
+    b = pygame.image.tobytes(idle, "RGBA")
+    x0 = y0 = 10 ** 9
+    x1 = y1 = -1
+    for i in range(tw * th):
+        pa = a[4 * i:4 * i + 4]
+        pb = b[4 * i:4 * i + 4]
+        if pa == pb or (pa[3] == 0 and pb[3] == 0):
+            continue
+        x, y = i % tw, i // tw
+        x0, x1 = min(x0, x), max(x1, x)
+        y0, y1 = min(y0, y), max(y1, y)
+    if x1 < 0:
+        return None
+    return (max(0, x0 - TELEGRAPH_ZONE_PAD), max(0, y0 - TELEGRAPH_ZONE_PAD),
+            min(tw - 1, x1 + TELEGRAPH_ZONE_PAD), min(th - 1, y1 + TELEGRAPH_ZONE_PAD))
+
+
+def visible_share_zone(telegraph: pygame.Surface, idle: pygame.Surface) -> float:
+    """Видимость телеграфа В ОБЛАСТИ телеграфа (bbox +2 px): доля пикселей области, отличных от покоя,
+    которые лежат вне силуэта покоя (α=0 в кадре покоя). Порог ≥ 80% — к этой области, не к полному кадру.
+    Примечание (ход 15): отличия от покоя по определению лежат внутри своего bbox, поэтому значение совпадает
+    с полнокадровым visible_share_body; различие в том, что порог теперь фиксирован на области телеграфа."""
+    zone = telegraph_zone(telegraph, idle)
+    if zone is None:
+        return 0.0
+    x0, y0, x1, y1 = zone
+    tw = telegraph.get_width()
+    a = pygame.image.tobytes(telegraph, "RGBA")
+    b = pygame.image.tobytes(idle, "RGBA")
+    delta = vis = 0
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            i = 4 * (y * tw + x)
+            pa, pb = a[i:i + 4], b[i:i + 4]
+            if pa == pb or (pa[3] == 0 and pb[3] == 0):
+                continue
+            delta += 1
+            if pb[3] == 0:
+                vis += 1
+    return vis / delta if delta else 0.0
+
+
 def visible_share_body(telegraph: pygame.Surface, idle: pygame.Surface) -> float:
     """Режим «эффекты в теле» (ИИ3, ход 14): видимость телеграфа по ПОЛНОМУ кадру.
 
@@ -315,10 +364,11 @@ def check_role(role: str, sheet_path: str, report_dir: str, floors, allowed) -> 
             res["fails"].append(f"{state}: поле {st['min_margin']} px < {SP.MIN_MARGIN_PX}")
         if role in SP.E3_STATES and state == SP.E3_TELEGRAPH_STATE:
             idle0 = frames_by_state[rows[0][0]][0]
-            vis = min(visible_share_body(f, idle0) for f in frames)
+            vis = min(visible_share_zone(f, idle0) for f in frames)
             st["visible"] = round(vis, 2)
+            st["visible_full_frame"] = round(min(visible_share_body(f, idle0) for f in frames), 2)
             if vis < SP.MIN_TELEGRAPH_VISIBLE:
-                res["fails"].append(f"{state}: видимая доля телеграфа (полный кадр) {st['visible']} < {SP.MIN_TELEGRAPH_VISIBLE}")
+                res["fails"].append(f"{state}: видимая доля телеграфа (в области телеграфа +2 px) {st['visible']} < {SP.MIN_TELEGRAPH_VISIBLE}")
         if st["semi"]:  # предупреждение, не провал: полупрозрачные крылья/мембраны — по DESIGN.md
             res.setdefault("warnings", []).append(f"{state}: полупрозрачных пикселей: {st['semi']} (проверить по DESIGN)")
         res["states"][state] = st
