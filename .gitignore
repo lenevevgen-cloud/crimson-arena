@@ -18,3 +18,5 @@ leaderboard.txt
 reports/load_errors/
 *.bak
 
+# Зависимости npm из референсов enemy/* (ход 12): не коммитить
+node_modules/
