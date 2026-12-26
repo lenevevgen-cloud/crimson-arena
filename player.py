@@ -119,6 +119,35 @@ HURT_BLINK_S = 0.06  # видимая вспышка спрайта при ур�
 from weapons_w35 import BUILDERS as _W35_BUILDERS, grip_offset_rotated  # noqa: E402  (W3.5)
 W35_WEAPONS = frozenset(_W35_BUILDERS)
 
+# N2 (живой прогон, зам. 2): оверлей оружия при произвольном угле прицела огрубляется (поворот на каждый кадр).
+# Углы прицела квантуются на 16 фиксированных шагов (22.5°; включают 0/45/90/135), спрайт предрендерится
+# для каждого угла (nearest, отзеркален по вертикали при взгляде влево), в кадре берётся готовый.
+AIM_STEPS = 16
+AIM_STEP_DEG = 360.0 / AIM_STEPS
+_OVERLAY_CACHE: Dict[Tuple[int, float], Tuple[pygame.Surface, pygame.Surface]] = {}
+
+
+def quantize_aim(deg: float) -> float:
+    """Ближайший фиксированный угол прицела в градусах, в диапазоне (-180, 180]."""
+    q = round(deg / AIM_STEP_DEG) * AIM_STEP_DEG
+    if q > 180.0:
+        q -= 360.0
+    elif q <= -180.0:
+        q += 360.0
+    return q
+
+
+def overlay_sprite(wspr: pygame.Surface, qdeg: float) -> pygame.Surface:
+    """Предрендер оверлея оружия для квантованного угла (кэш по спрайту и углу; ссылка на спрайт хранится, id не переиспользуется)."""
+    key = (id(wspr), qdeg)
+    hit = _OVERLAY_CACHE.get(key)
+    if hit is not None and hit[0] is wspr:
+        return hit[1]
+    src = pygame.transform.flip(wspr, False, True) if abs(qdeg) > 90.0 else wspr
+    rot = pygame.transform.rotate(src, -qdeg)
+    _OVERLAY_CACHE[key] = (wspr, rot)
+    return rot
+
 
 class Player:
     """Игрок: позиция, здоровье, опыт, арсенал, способности Q/E."""
@@ -725,20 +754,20 @@ class Player:
         # Оружие в руках с отдачей (семантика контрольного проекта)
         wspr = weapon_sprites.get(self.current_weapon)
         if wspr is not None:
-            deg = math.degrees(self.aim_angle)
-            if abs(deg) > 90:
-                wspr = pygame.transform.flip(wspr, False, True)
-            rot = pygame.transform.rotate(wspr, -deg)
+            # N2: угол квантуется, оверлей — предрендер; позиция руки — по тому же квантованному углу
+            qdeg = quantize_aim(math.degrees(self.aim_angle))
+            qrad = math.radians(qdeg)
+            rot = overlay_sprite(wspr, qdeg)
             dist = 14.0 - self.recoil * 0.45
             if self.current_weapon in W35_WEAPONS:
                 # W3.5: якорь рукояти спрайта — в точке руки героя; смещение поворачивается с прицелом и отдачей
-                hx = sx + math.cos(self.aim_angle) * dist
-                hy = sy + math.sin(self.aim_angle) * dist
-                ox, oy = grip_offset_rotated(deg, flipped=abs(deg) > 90)
+                hx = sx + math.cos(qrad) * dist
+                hy = sy + math.sin(qrad) * dist
+                ox, oy = grip_offset_rotated(qdeg, flipped=abs(qdeg) > 90)
                 surf.blit(rot, rot.get_rect(center=(int(round(hx - ox)), int(round(hy - oy)))))
             else:
-                gx = int(sx + math.cos(self.aim_angle) * dist)
-                gy = int(sy + math.sin(self.aim_angle) * dist)
+                gx = int(sx + math.cos(qrad) * dist)
+                gy = int(sy + math.sin(qrad) * dist)
                 surf.blit(rot, rot.get_rect(center=(gx, gy)))
 
         # Вспышка на дуле
