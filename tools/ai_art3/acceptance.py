@@ -221,6 +221,31 @@ def visible_share(telegraph: pygame.Surface, body: pygame.Surface) -> float:
     return vis / total if total else 0.0
 
 
+def visible_share_body(telegraph: pygame.Surface, idle: pygame.Surface) -> float:
+    """Режим «эффекты в теле» (ИИ3, ход 14): видимость телеграфа по ПОЛНОМУ кадру.
+
+    Телеграф = пиксели кадра телеграфа, которые отличаются от кадра покоя той же роли (цвет или α).
+    Видимы — те из них, что лежат ВНЕ силуэта покоя (α=0 в кадре покоя). Доля видимых ≥ 80% (порог не менять).
+    Ограничение: изменение позы тоже попадает в «телеграф» — завышает знаменатель; см. REPORT_check.
+    """
+    a = pygame.image.tobytes(telegraph, "RGBA")
+    b = pygame.image.tobytes(idle, "RGBA")
+    if len(a) != len(b):
+        raise ValueError("кадры разного размера")
+    ta = [a[i:i + 4] for i in range(0, len(a), 4)]
+    ib = [b[i:i + 4] for i in range(0, len(b), 4)]
+    delta = vis = 0
+    for pa, pb in zip(ta, ib):
+        if pa == pb:
+            continue
+        if pa[3] == 0 and pb[3] == 0:  # оба прозрачны — не телеграф
+            continue
+        delta += 1
+        if pb[3] == 0:
+            vis += 1
+    return vis / delta if delta else 0.0
+
+
 def check_effect(role: str, state: str, count: int, size: int, frames: List[pygame.Surface], body: pygame.Surface,
                  floors, allowed) -> dict:
     st = {"frames": len(frames), "size": size, "bad_colors": [], "black": 0, "min_contrast": None,
@@ -288,6 +313,12 @@ def check_role(role: str, sheet_path: str, report_dir: str, floors, allowed) -> 
             res["fails"].append(f"{state}: #000000 пикселей: {st['black']}")
         if st["min_margin"] < SP.MIN_MARGIN_PX:
             res["fails"].append(f"{state}: поле {st['min_margin']} px < {SP.MIN_MARGIN_PX}")
+        if role in SP.E3_STATES and state == SP.E3_TELEGRAPH_STATE:
+            idle0 = frames_by_state[rows[0][0]][0]
+            vis = min(visible_share_body(f, idle0) for f in frames)
+            st["visible"] = round(vis, 2)
+            if vis < SP.MIN_TELEGRAPH_VISIBLE:
+                res["fails"].append(f"{state}: видимая доля телеграфа (полный кадр) {st['visible']} < {SP.MIN_TELEGRAPH_VISIBLE}")
         if st["semi"]:  # предупреждение, не провал: полупрозрачные крылья/мембраны — по DESIGN.md
             res.setdefault("warnings", []).append(f"{state}: полупрозрачных пикселей: {st['semi']} (проверить по DESIGN)")
         res["states"][state] = st
@@ -342,11 +373,11 @@ def write_report(results: List[dict], report_dir: str, title: str) -> str:
     return path
 
 
-def run_check(src_dir: str, report_dir: str, title: str) -> List[dict]:
+def run_check(src_dir: str, report_dir: str, title: str, roles=None) -> List[dict]:
     floors = floor_tiles_by_theme()
     allowed = allowed_colors()
     results = []
-    for role in SP.STATES:
+    for role in (list(SP.STATES) if roles is None else roles):
         path = os.path.join(src_dir, f"{role}.png")
         if not os.path.exists(path):
             results.append({"role": role, "file": "—", "cell": 0, "states": {}, "fails": ["файл не передан"],
@@ -364,6 +395,11 @@ def main(argv: List[str]) -> int:
     pygame.display.set_mode((1280, 720))
     if len(argv) >= 4 and argv[1] == "check":
         res = run_check(argv[2], argv[3], "ai_art3 — приёмка спрайтов")
+        bad = [r for r in res if r["status"] != "PASS"]
+        print("\n".join(f"{r['role']}: {r['status']}" for r in res))
+        return 1 if bad else 0
+    if len(argv) >= 4 and argv[1] == "check-e3":  # ИИ3: роли e3_* (эффекты в теле)
+        res = run_check(argv[2], argv[3], "ai_art3 — приёмка ИИ3 (эффекты в теле)", roles=list(SP.E3_STATES))
         bad = [r for r in res if r["status"] != "PASS"]
         print("\n".join(f"{r['role']}: {r['status']}" for r in res))
         return 1 if bad else 0

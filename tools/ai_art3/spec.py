@@ -54,11 +54,45 @@ CONTOUR_RGB = (0xF2, 0xF6, 0xFF)  # P07 — контур 1 px (STD-CONTOUR)
 ART_EXCLUDED = ("P08", "P09", "P10")
 
 
+# ---- ИИ3 (ход 14): роли партии 3, поставка reports/step30.3/enemy/3 ----
+# Префикс e3_: имя shield уже занято контрактом ai_art2. Раскладка строк — карта enemies.ts (просмотрщик):
+# враги — ячейка 52, боссы — 128 (контракт ai_art3, решение автора ход 14). Эффекты ЗАПЕЧЕНЫ В ТЕЛО:
+# отдельных слоёв нет (EFFECTS_IN_BODY_E3). Телеграф — состояние `telegraph` в теле.
+EFFECTS_IN_BODY_E3 = True
+E3_STATES: Dict[str, List[Tuple[str, int]]] = {
+    "e3_zombie": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_shield": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_spitter": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_toxic": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_tank": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_buffer": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_bomber": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_sprinter": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_burrower": [("emerge", 2), ("leap", 2), ("idle", 2), ("attack", 3)],
+    "e3_collector": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_wasp": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_resonator": [("idle", 2), ("walk", 4), ("attack", 3)],
+    "e3_serpentine": [("walk", 4), ("idle", 2), ("attack", 3)],
+    "e3_bonebreaker": [("idle", 2), ("telegraph", 2), ("attackA", 2), ("attackB", 2)],
+    "e3_broodmother": [("idle", 2), ("telegraph", 2), ("attackA", 2), ("attackB", 2)],
+    "e3_demolisher": [("idle", 2), ("telegraph", 2), ("attackA", 2), ("attackB", 2)],
+    "e3_colossus": [("idle", 2), ("telegraph", 2), ("attackA", 2), ("attackB", 2)],
+    "e3_reaper": [("idle", 2), ("telegraph", 2), ("attackA", 2), ("attackB", 1)],  # 7 кадров — принято автором
+}
+E3_BOSSES = {"e3_bonebreaker", "e3_broodmother", "e3_demolisher", "e3_colossus", "e3_reaper"}
+E3_TELEGRAPH_STATE = "telegraph"
+E3_WALK_STATES = ("walk",)
+
+
 def cell_for(role: str) -> int:
-    return BOSS_CELL if role.startswith("boss") else ORDINARY_CELL
+    if role in E3_BOSSES or role.startswith("boss"):
+        return BOSS_CELL
+    return ORDINARY_CELL
 
 
 def states_for(role: str) -> List[Tuple[str, int]]:
+    if role in E3_STATES:
+        return E3_STATES[role]
     if role not in STATES:
         raise KeyError(f"нет контракта состояний для роли: {role}")
     return STATES[role]
