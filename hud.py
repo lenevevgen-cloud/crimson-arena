@@ -20,6 +20,7 @@ import assets
 import rankfx
 import skilltree
 import upgrade_screen_c3 as UC3
+import codex_icons
 import bestiary
 import codex
 from bestiary import KIND_BOSS, KIND_MONSTER, MET, MET_LABEL, UNKNOWN_TEXT, UNMET_LABEL, appears_text
@@ -1449,17 +1450,26 @@ class HUD:
             (rect.x + pad, rect.y + 34), (rect.right - pad, rect.y + 34),
         )
 
+        # D (W2.9 часть 2): слот иконки 64 px в левой колонке карточки (иконка пака ИИ3, nearest);
+        # описание и «Требуется» — в правой колонке рядом с иконкой
+        icon = codex_icons.ai3_icon(item.uid, codex_icons.ICON_SIZE)
+        if locked:
+            icon = icon.copy()
+            icon.set_alpha(90)
+        surf.blit(icon, (rect.x + pad, rect.y + 42))
+        text_x = rect.x + pad + codex_icons.ICON_SIZE + 8
+        text_w = rect.w - 2 * pad - codex_icons.ICON_SIZE - 8
         self._draw_wrapped_text(
-            surf, item.description, rect.x + pad, rect.y + 42, rect.w - 2 * pad,
+            surf, item.description, text_x, rect.y + 42, text_w,
             (110, 110, 120) if locked else (200, 210, 225),
-            font=self.font_xs, line_h=15, max_lines=3 if locked else 4,
+            font=self.font_xs, line_h=15, max_lines=4 if not locked else 3,
         )
 
         bottom = rect.bottom - 26  # верх нижней строки
         if locked:
             req_name = SHOP_MAP[item.requires].name
             self._draw_wrapped_text(
-                surf, f"Требуется: {req_name}", rect.x + pad, rect.bottom - 38, rect.w - 2 * pad,
+                surf, f"Требуется: {req_name}", text_x, rect.y + 42 + 3 * 15 + 2, text_w,
                 (235, 130, 90), font=self.font_xs, line_h=13, max_lines=2,
             )
         elif maxed:
