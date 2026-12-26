@@ -1,0 +1,62 @@
+[
+ {
+  "role": "flyer",
+  "file": "—",
+  "cell": 0,
+  "states": {},
+  "fails": [
+   "файл не передан"
+  ],
+  "status": "NO_FILE"
+ },
+ {
+  "role": "burrower",
+  "file": "—",
+  "cell": 0,
+  "states": {},
+  "fails": [
+   "файл не передан"
+  ],
+  "status": "NO_FILE"
+ },
+ {
+  "role": "shield",
+  "file": "—",
+  "cell": 0,
+  "states": {},
+  "fails": [
+   "файл не передан"
+  ],
+  "status": "NO_FILE"
+ },
+ {
+  "role": "amplifier",
+  "file": "—",
+  "cell": 0,
+  "states": {},
+  "fails": [
+   "файл не передан"
+  ],
+  "status": "NO_FILE"
+ },
+ {
+  "role": "collector",
+  "file": "—",
+  "cell": 0,
+  "states": {},
+  "fails": [
+   "файл не передан"
+  ],
+  "status": "NO_FILE"
+ },
+ {
+  "role": "marksman",
+  "file": "—",
+  "cell": 0,
+  "states": {},
+  "fails": [
+   "файл не передан"
+  ],
+  "status": "NO_FILE"
+ }
+]
