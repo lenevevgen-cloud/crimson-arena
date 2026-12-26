@@ -57,10 +57,11 @@ def test_evolution_icons_by_recipe_same_box_as_upgrades() -> None:
         key = f"evo:{evo.uid}"
         assert key in icons, f"нет иконки эволюции {evo.uid}"
         img = icons[key]
-        # W2.9 (часть 1): пак ИИ3 (улучшения, узлы, товары) — 64 px; эволюции вне пака — прежние 40 px (вопрос автору)
-        assert img.get_size() == (40, 40), (evo.uid, img.get_size())
+        # W2.9 (часть 1): пак ИИ3 (улучшения, узлы, товары) — 64 px; эволюции вне пака — 52 px.
+        # Шаг 30.1 п. 3в: было 40 px. решение автора: читаемость иконки важнее прежнего инварианта (ход 10, решение 2).
+        assert img.get_size() == (52, 52), (evo.uid, img.get_size())
         assert icons[evo.item].get_size() == (64, 64), (evo.item, icons[evo.item].get_size())
-        assert any(img.get_at((x, y)).a > 0 for x in range(0, 40, 4) for y in range(0, 40, 4)), f"{evo.uid}: иконка пустая"
+        assert any(img.get_at((x, y)).a > 0 for x in range(0, 52, 4) for y in range(0, 52, 4)), f"{evo.uid}: иконка пустая"
 
 
 def test_evolution_icon_has_weapon_badge() -> None:

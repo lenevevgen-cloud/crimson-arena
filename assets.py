@@ -1516,14 +1516,17 @@ def _generate_evolution_icons(icons: Dict[str, pygame.Surface], weapons: Dict[st
     Ключ — "evo:<uid>". Нет иконки предмета или спрайта оружия — KeyError: ошибка сборки, без фолбэка."""
     from evolutions import EVOLUTIONS  # локально: evolutions не тянет assets, цикла нет
 
-    box, badge_d = 40, 22
+    # N14 (ход 10): плитка 52 px (было 40), иконка предмета 40 px без масштаба по центру, бейдж 26 px (было 22),
+    # спрайт оружия в бейдже 20 px (было 16) — оружие читается с первого взгляда в карточке кодекса.
+    box, badge_d, item_d = 52, 26, 40
     out: Dict[str, pygame.Surface] = {}
     for evo in EVOLUTIONS:
         base = _shade_icon(icons[evo.item])
         wsrc = weapons[evo.weapon]
         surf = pygame.Surface((box, box), pygame.SRCALPHA)
         pygame.draw.circle(surf, (20, 16, 28, 210), (box // 2, box // 2), box // 2)  # тёмная подложка-круг
-        surf.blit(base, (0, 0))
+        off = (box - item_d) // 2
+        surf.blit(base, (off, off))
         k = min((badge_d - 6) / max(1, wsrc.get_width()), (badge_d - 6) / max(1, wsrc.get_height()))
         ws = pygame.transform.smoothscale(wsrc, (max(1, round(wsrc.get_width() * k)), max(1, round(wsrc.get_height() * k))))
         badge = _make_surface((badge_d, badge_d))
