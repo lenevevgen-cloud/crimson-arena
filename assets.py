@@ -254,17 +254,23 @@ AI3_CAMP_CANVAS = 68
 AI3_CAMP_OFFSET = (2, 4)
 AI3_CLASS_IDS = ("rifleman", "saboteur", "drummer", "berserker")
 AI3_CLASS_FILE = {"rifleman": "vanguard", "saboteur": "specter", "drummer": "recon", "berserker": "cerberus"}
+# W2.10-B (решение автора): все четверо лицом к костру. Спрайты ИИ3 смотрят вправо; левая пара (Рядовой,
+# Барабанщик) стоит слева от костра — смотрит вправо как есть; правая пара (Диверсант, Берсерк) — зеркало влево.
+# Правило по слоту (слот справа от костра, x≈637 в кадре 1280×720), не по сдвигу панели. Данные классов не меняются.
+AI3_CAMP_MIRRORED = ("saboteur", "berserker")
 
 
 def _generate_camp_heroes() -> Dict[str, pygame.Surface]:
     """Кадры героев для лагеря (W2.10): {cid: 68×68}. Соответствие классов — решение автора:
     Рядовой → Авангард (vanguard), Диверсант → Спектр (specter), Барабанщик → Следопыт (recon), Берсерк → Цербер (cerberus).
-    Все четыре смотрят вправо (как в ИИ3); отсутствие файла — ошибка сборки, без фолбэка."""
+    Левая пара смотрит вправо, правая — влево (к костру, W2.10-B); отсутствие файла — ошибка сборки, без фолбэка."""
     out: Dict[str, pygame.Surface] = {}
     for cid in AI3_CLASS_IDS:
         src = pygame.image.load(os.path.join(AI3_CLASS_DIR, AI3_CLASS_FILE[cid] + ".png")).convert_alpha()
         if src.get_size() != (64, 64):
             raise ValueError(f"{cid}: спрайт ИИ3 {src.get_size()}, ожидалось 64×64")
+        if cid in AI3_CAMP_MIRRORED:
+            src = pygame.transform.flip(src, True, False)  # W2.10-B: правая пара лицом к костру (влево)
         canvas = pygame.Surface((AI3_CAMP_CANVAS, AI3_CAMP_CANVAS), pygame.SRCALPHA)
         canvas.blit(src, AI3_CAMP_OFFSET)
         out[cid] = canvas
