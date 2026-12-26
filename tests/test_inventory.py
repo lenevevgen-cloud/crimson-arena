@@ -280,6 +280,31 @@ def test_telemetry_carry_time_follows_active_weapon() -> None:
     assert d["fire_time"].get("shotgun", 0.0) == 0.0, "без кнопки огня время стрельбы не растёт"
 
 
+def test_monster_weapon_drop_timer_starts_at_drop_not_at_approach() -> None:
+    """W3.6: таймер исчезновения выпавшего оружия стартует с момента выпадения, а не с подхода игрока.
+    Игрок далеко (слоты полные, подхода нет): таймер уже идёт и уменьшается каждый кадр."""
+    import monsters as mon
+    g = _game()
+    _fill(g, ["pistol", "shotgun", "smg", "laser"])
+    far_x, far_y = g.player.x + 500.0, g.player.y
+    real_roll = M.roll_drops
+    M.roll_drops = lambda *a, **k: [Pickup(x=far_x, y=far_y, kind="weapon:minigun", radius=16.0)]
+    try:
+        g._on_monster_killed(mon.Monster("zombie", far_x, far_y, elite=False))
+    finally:
+        M.roll_drops = real_roll
+    d = next(p for p in g.pickups if p.kind == "weapon:minigun")
+    assert d.ttl == M.WEAPON_FLOOR_TTL, f"таймер задан при выпадении: {d.ttl}"
+    for _ in range(M.HITSTOP_KILL_FRAMES):  # хит-стоп при убийстве замораживает мир на 3 кадра; таймер на них не идёт
+        g.update(DT)
+    before = d.ttl
+    for _ in range(60):
+        g.update(DT)
+    assert any(q is d for q in g.pickups), "дроп ещё на полу"
+    assert abs((before - d.ttl) - 60 * DT) < 1e-6, f"таймер идёт без подхода игрока: {d.ttl}"
+    assert d.ttl < M.WEAPON_FLOOR_TTL, "таймер стартовал при выпадении"
+
+
 def main() -> None:
     os.chdir(tempfile.mkdtemp())
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]

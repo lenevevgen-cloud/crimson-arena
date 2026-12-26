@@ -1611,6 +1611,8 @@ class Game:
         for drop in drops:
             if drop.kind == "coin":
                 drop.value = self._coin_value(drop.value) * m.coin_mult
+            elif drop.kind.startswith("weapon:") and drop.ttl is None:
+                drop.ttl = WEAPON_FLOOR_TTL  # W3.6: таймер исчезновения идёт с момента выпадения, не с подхода игрока
         elite_extra = int(round(self.tree_bonuses["elite_coin_add"]))
         if m.elite and elite_extra > 0:
             drops.append(Pickup(x=m.x, y=m.y, kind="coin", value=self._coin_value(elite_extra), radius=14.0))
