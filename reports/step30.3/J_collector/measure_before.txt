@@ -1,0 +1,19 @@
+=== J collector measure, label=before, D=40.0, band=0.0
+hold: вход в полосу D+25 за 6.75 с; далее min=0.3 max=1.1 mean=0.7 px; доля времени в полосе D±25=0.000
+steal: кража в t=10.67 с; с украденным (после входа в полосу +1 с) dist min=39.2 max=39.2 px
+corner: share of time within 90 px of corner after 2s=0.000; min dist to player=0.6 px
+player_corner: сборщик в (131,112); дистанция до игрока 88.1 px; ближайший край 112 px
+  нарушений: на пустом поле при очереди других видов=1; >3 других и таймер >8 с=8
+gate: появлений сборщика: 20; при 0 других врагах: 6; при >3 других: 8; при 1–3 других: 6; из них при таймере ≤8 с: 0; медиана других врагов при появлении: 3
+  L5 seed1 others=0 next_wave_in=None other_queued=0
+  L5 seed2 others=0 next_wave_in=None other_queued=0
+  L5 seed3 others=0 next_wave_in=None other_queued=0
+  L5 seed4 others=0 next_wave_in=None other_queued=0
+  L5 seed5 others=0 next_wave_in=None other_queued=0
+  L6 seed1 others=2 next_wave_in=20.51 other_queued=7
+  L6 seed2 others=3 next_wave_in=14.85 other_queued=4
+  L6 seed3 others=2 next_wave_in=26.59 other_queued=9
+  L6 seed4 others=1 next_wave_in=27.35 other_queued=11
+  L6 seed5 others=1 next_wave_in=29.37 other_queued=10
+  L8 seed1 others=7 next_wave_in=22.77 other_queued=7
+  L8 seed2 others=6 next_wave_in=16.69 other_queued=1
