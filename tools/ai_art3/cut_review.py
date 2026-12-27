@@ -6,6 +6,8 @@
   <out>/<role>_after_4x.png  — виртуальный лист после раздвига и срезов: рамки кадров цветом владельца,
                                срезы (потеря ≤300) — красным, мосты — оранжевым пунктиром.
   <out>/<role>_cut<col>_4x.png — крупный план места каждого среза и моста (до/после рядом).
+Для каждой тонированной/размеченной иллюстрации рядом кладётся ЧИСТАЯ 4×-версия (ход 17, решение автора):
+  *_clean_4x.png — то же место без тонировки владельцев, без рамок, без срезов и мостов (служебный слой только в основных файлах).
 Исходные листы не меняются.
 """
 import os
@@ -117,6 +119,7 @@ def main():
         for b in pl["bridges"]:
             draw_col(before, orig_col(vmap, b["nominal"]), RED)
         save(os.path.join(out, f"{role}_before_4x.png"), before)
+        save(os.path.join(out, f"{role}_before_clean_4x.png"), upscale(canvas(ab, rb)))
         # после
         after_base = canvas(av, rv)
         for f in range(n):
@@ -131,6 +134,7 @@ def main():
         for b in pl["bridges"]:
             draw_col(after, int(b["best"]["col"]), ORANGE, dashed=True)
         save(os.path.join(out, f"{role}_after_4x.png"), after)
+        save(os.path.join(out, f"{role}_after_clean_4x.png"), upscale(canvas(av, rv)))
         # крупный план каждого среза и моста: до | после
         marks = [("cut", int(c["col"])) for c in pl["cuts"]] + [("bridge", int(b["best"]["col"])) for b in pl["bridges"]]
         for kind, v in marks:
@@ -146,6 +150,12 @@ def main():
             pair = np.concatenate([np.pad(left, ((0, hgt - left.shape[0]), (0, 0), (0, 0)), constant_values=0), sep,
                                    np.pad(right, ((0, hgt - right.shape[0]), (0, 0), (0, 0)), constant_values=0)], axis=1)
             save(os.path.join(out, f"{role}_{kind}{v}_before_after_4x.png"), pair)
+            cl = upscale(canvas(ab[:, olo:ohi], rb[:, olo:ohi]))
+            cr = upscale(canvas(av[:, lo:hi], rv[:, lo:hi]))
+            hc = max(cl.shape[0], cr.shape[0])
+            pair_clean = np.concatenate([np.pad(cl, ((0, hc - cl.shape[0]), (0, 0), (0, 0))), sep,
+                                         np.pad(cr, ((0, hc - cr.shape[0]), (0, 0), (0, 0)))], axis=1)
+            save(os.path.join(out, f"{role}_{kind}{v}_before_after_clean_4x.png"), pair_clean)
         summary[role] = dict(sheet=sheet, frames=n, gaps=[int(g) for g in pl["gaps"]],
                              cuts=[dict(boundary=c["boundary"], col_virtual=int(c["col"]), loss=c["loss"],
                                         contact=c["contact"], comps=c["comps"]) for c in pl["cuts"]],

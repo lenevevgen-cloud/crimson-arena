@@ -58,15 +58,17 @@ def _split_pieces(mask_k, a2):
     return pieces
 
 
-def try_cut(a, lab0, c):
-    """Проверка среза столбца c. Возвращает (ok, info). info: loss, contact, per-K pieces, a2."""
+def try_cut(a, lab0, c, limits=True):
+    """Проверка среза столбца c. Возвращает (ok, info, extra). info: loss, contact, per-K pieces.
+    limits=False — только для выгрузки кадров автору (force): пороги потери и переноса не применяются, срез должен разделять.
+    """
     loss = int(a[:, c].sum())
     contact_rows = np.nonzero(a[:, c - 1] & a[:, c])[0]
     info = dict(col=int(c), loss=loss, contact=int(contact_rows.size), comps=[], reason="")
     if contact_rows.size == 0:
         info["reason"] = "свободный столбец"
         return True, info, None
-    if loss > LOSS_MAX:
+    if limits and loss > LOSS_MAX:
         info["reason"] = f"потеря {loss} > {LOSS_MAX}"
         return False, info, None
     a2 = a.copy()
@@ -81,16 +83,21 @@ def try_cut(a, lab0, c):
             info["reason"] = "срез не разделяет компонент (связь в обход)"
             return False, info, None
         transfer = sum(p["px"] for p in pieces[1:])
+        # периметр контакта главного компонента со срезом: пиксели K по обе стороны столбца c (для приписывания владельца)
+        ring = [(int(y), int(x)) for y in np.nonzero(a[:, c] & (a[:, c - 1] | a[:, c + 1]))[0]
+                for x in (c - 1, c + 1) if a[y, x] and lab0[y, x] == k]
         info["comps"].append(dict(k=k, px=int(mask_k.sum()), pieces=[p["px"] for p in pieces], transfer=int(transfer)))
-        if transfer > TRANSFER_MAX:
+        if limits and transfer > TRANSFER_MAX:
             info["reason"] = f"перенос {transfer} > {TRANSFER_MAX} (компонент {k}, части {[p['px'] for p in pieces]})"
             return False, info, None
-        frags.append(dict(main=pieces[0]["rep"], pieces=pieces[1:], transfer=int(transfer)))
+        frags.append(dict(main=pieces[0]["rep"], pieces=pieces[1:], transfer=int(transfer), ring=ring))
     return True, info, dict(a2=a2, frags=frags)
 
 
-def cut_boundary(a, b):
-    """Стык с номинальной границей b (виртуальный столбец). Возвращает (a_new, record) — record: 'cut' | 'bridge'."""
+def cut_boundary(a, b, force=False):
+    """Стык с номинальной границей b (виртуальный столбец). Возвращает (a_new, record) — record: 'cut' | 'bridge'.
+    force=True (только выгрузка кадров): если штатный срез не прошёл — режется столбец с минимумом альфы без порогов.
+    """
     H, W = a.shape
     lo = max(1, b - SH.SEARCH_SHIFT)
     hi = min(W - 1, b + SH.SEARCH_SHIFT)
@@ -108,12 +115,19 @@ def cut_boundary(a, b):
         if ok:
             return extra["a2"], dict(kind="cut", col=c, nominal=int(b), loss=info["loss"],
                                      contact=info["contact"], comps=info["comps"], frags=extra["frags"])
+    if force:
+        # только выгрузка: срез по минимуму альфы (cands[0]) без порогов потери и переноса
+        loss, _, c = cands[0]
+        ok, info, extra = try_cut(a, lab0, c, limits=False)
+        if ok and extra is not None:
+            return extra["a2"], dict(kind="forced", col=c, nominal=int(b), loss=info["loss"],
+                                     contact=info["contact"], comps=info["comps"], frags=extra["frags"])
     best = min(tried, key=lambda i: (i["loss"] if i["comps"] else 10 ** 9, i["loss"]))
     return a, dict(kind="bridge", nominal=int(b), window=[int(lo), int(hi)], tried=len(tried),
                    best=best, reason=best.get("reason", ""))
 
 
-def plan_band_pipeline(alpha_b, rgb_b, n, edges):
+def plan_band_pipeline(alpha_b, rgb_b, n, edges, force=False):
     """Полный конвейер одной полосы. alpha_b (H×W bool), rgb_b (H×W×3), n — кадров, edges — номинальные границы (len n+1).
     Возвращает dict: alpha_v, rgb_v, vmap, gaps, cuts, bridges, debris, fails, owner, frames, attach."""
     H, W = alpha_b.shape
@@ -126,9 +140,9 @@ def plan_band_pipeline(alpha_b, rgb_b, n, edges):
     cuts, bridges = [], []
     for i in range(1, n):
         b = edges_v[i]
-        a, rec = cut_boundary(a, b)
+        a, rec = cut_boundary(a, b, force=force)
         rec["boundary"] = i
-        if rec["kind"] == "cut":
+        if rec["kind"] in ("cut", "forced"):
             cuts.append(rec)
         elif rec["kind"] == "bridge":
             bridges.append(rec)
@@ -150,7 +164,7 @@ def plan_band_pipeline(alpha_b, rgb_b, n, edges):
                     continue
                 frag_ids[pid] = main_id
                 frag_list.append(dict(cut_col=rec["col"], boundary=rec["boundary"], frag_id=pid,
-                                      main_id=main_id, px=p["px"]))
+                                      main_id=main_id, px=p["px"], ring=fr.get("ring", [])))
     comp_px = {c["id"]: c["px"] for c in comps}
     lost_fails = [f"представитель фрагмента {r} удалён следующим срезом" for r in lost_reps]
     debris_ids = set(c["id"] for c in comps if c["px"] <= DEBRIS_PX and c["id"] not in frag_ids)
@@ -183,7 +197,14 @@ def plan_band_pipeline(alpha_b, rgb_b, n, edges):
     # фрагменты срезов — владельцу главного компонента
     frag_attach = []
     for fl in frag_list:
-        oi = int(owner[lab == fl["main_id"]].max()) if np.any(lab == fl["main_id"]) else 0
+        # владелец = кадр, у которого БОЛЬШЕ всего контактных пикселей периметра со срезом (доля периметра, не пиксели)
+        ring = fl.get("ring", [])
+        ring_pts = [(y, x) for (y, x) in ring if lab[y, x] == fl["main_id"] and owner[y, x] > 0]
+        if ring_pts:
+            vals, cnts = np.unique([owner[y, x] for (y, x) in ring_pts], return_counts=True)
+            oi = int(vals[int(np.argmax(cnts))])
+        else:
+            oi = int(owner[lab == fl["main_id"]].max()) if np.any(lab == fl["main_id"]) else 0
         if oi == 0:
             fails.append(f"фрагмент среза {fl['px']} px: владелец не найден")
             continue
