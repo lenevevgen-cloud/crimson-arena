@@ -1,0 +1,1016 @@
+[
+ {
+  "role": "e3_zombie",
+  "file": "e3_zombie.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.53,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "c111579d77",
+     "d606f7eae7",
+     "8034eb5454",
+     "2d1f6b0efe"
+    ],
+    "min_contrast": 1.4,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.52,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.53 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.4 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.52 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_shield",
+  "file": "e3_shield.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "wasteland"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "ddfac07c04",
+     "3dac1da141",
+     "3e86b0e43b",
+     "e4216f16bc"
+    ],
+    "min_contrast": 1.01,
+    "worst_theme": "ash_reactor"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.04,
+    "worst_theme": "wasteland"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.01 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.01 < 2.0 (ash_reactor) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.04 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_spitter",
+  "file": "e3_spitter.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 9,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.06,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 6,
+    "unique": 4,
+    "hashes": [
+     "0109f6aa86",
+     "80a90eaf6e",
+     "b118ceec4c",
+     "aefb6d8d5f"
+    ],
+    "min_contrast": 1.1,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.05,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.06 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.1 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.05 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_toxic",
+  "file": "e3_toxic.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 5,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": 4,
+    "hashes": [
+     "0d38f37cd8",
+     "0c8182c60a",
+     "03b3ae5e37",
+     "adaa07c4f0"
+    ],
+    "min_contrast": 1.0,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.04,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.0 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.0 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.04 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_tank",
+  "file": "e3_tank.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 6,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.09,
+    "worst_theme": "wasteland"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 7,
+    "unique": 4,
+    "hashes": [
+     "ade5341681",
+     "7cdd01185f",
+     "13676e2fff",
+     "520e3a9a0d"
+    ],
+    "min_contrast": 1.07,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.09,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.09 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.07 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.09 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_buffer",
+  "file": "e3_buffer.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 7,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.05,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "9e55e0050b",
+     "20525ceaa1",
+     "d8f5a63306",
+     "15af8c6a16"
+    ],
+    "min_contrast": 1.01,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.13,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.05 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.01 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.13 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_bomber",
+  "file": "e3_bomber.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "b0061daf68",
+     "f8d222068b",
+     "5e820bcd17",
+     "0f027d34cb"
+    ],
+    "min_contrast": 1.02,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.01 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.02 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.01 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_sprinter",
+  "file": "e3_sprinter.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 6,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "3bf5999421",
+     "3b3289befd",
+     "5dfe018e43",
+     "df90b40f60"
+    ],
+    "min_contrast": 1.03,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.03,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.0 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.03 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.03 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_burrower",
+  "file": "e3_burrower.png",
+  "cell": 52,
+  "states": {
+   "emerge": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.06,
+    "worst_theme": "lab"
+   },
+   "leap": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.11,
+    "worst_theme": "lab"
+   },
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.13,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.09,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "emerge: контраст 1.06 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "leap: контраст 1.11 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "idle: контраст 1.13 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.09 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_collector",
+  "file": "e3_collector.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.21,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "1f31e567b0",
+     "e6091233ec",
+     "640bf19ec4",
+     "c2adefb308"
+    ],
+    "min_contrast": 1.22,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.24,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.21 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.22 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.24 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_wasp",
+  "file": "e3_wasp.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 2.12,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "c336d63fa2",
+     "c74c7bef77",
+     "5c02246b11",
+     "ba2618053b"
+    ],
+    "min_contrast": 2.07,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.93,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "attack: контраст 1.93 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_resonator",
+  "file": "e3_resonator.png",
+  "cell": 52,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "lab"
+   },
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": 4,
+    "hashes": [
+     "a7464f0302",
+     "1fcf64bc8d",
+     "ba9ef6fffc",
+     "a86c694fc4"
+    ],
+    "min_contrast": 1.05,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "idle: контраст 1.0 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "walk: контраст 1.05 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.01 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_serpentine",
+  "file": "e3_serpentine.png",
+  "cell": 52,
+  "states": {
+   "walk": {
+    "frames": 4,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": 4,
+    "hashes": [
+     "f023b9f426",
+     "f9271ec69f",
+     "e66b9cc612",
+     "f52868f4e0"
+    ],
+    "min_contrast": 1.49,
+    "worst_theme": "lab"
+   },
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 5,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.34,
+    "worst_theme": "lab"
+   },
+   "attack": {
+    "frames": 3,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.49,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [],
+  "waived": [
+   "walk: контраст 1.49 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "idle: контраст 1.34 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attack: контраст 1.49 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "PASS"
+ },
+ {
+  "role": "e3_bonebreaker",
+  "file": "e3_bonebreaker.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 7,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.08,
+    "worst_theme": "throne"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.06,
+    "worst_theme": "throne",
+    "visible": 0.16,
+    "visible_full_frame": 0.16
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.05,
+    "worst_theme": "throne"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 7,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.09,
+    "worst_theme": "throne"
+   }
+  },
+  "fails": [
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.16 < 0.8"
+  ],
+  "waived": [
+   "idle: контраст 1.08 < 2.0 (throne) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "telegraph: контраст 1.06 < 2.0 (throne) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackA: контраст 1.05 < 2.0 (throne) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackB: контраст 1.09 < 2.0 (throne) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_broodmother",
+  "file": "e3_broodmother.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 16,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.1,
+    "worst_theme": "wasteland"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 18,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.07,
+    "worst_theme": "lab",
+    "visible": 0.19,
+    "visible_full_frame": 0.19
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.02,
+    "worst_theme": "lab"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "lab"
+   }
+  },
+  "fails": [
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.19 < 0.8"
+  ],
+  "waived": [
+   "idle: контраст 1.1 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "telegraph: контраст 1.07 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackA: контраст 1.02 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackB: контраст 1.01 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_demolisher",
+  "file": "e3_demolisher.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.01,
+    "worst_theme": "wasteland",
+    "visible": 0.05,
+    "visible_full_frame": 0.05
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.08,
+    "worst_theme": "lab"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "wasteland"
+   }
+  },
+  "fails": [
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.05 < 0.8"
+  ],
+  "waived": [
+   "idle: контраст 1.0 < 2.0 (ash_reactor) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "telegraph: контраст 1.01 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackA: контраст 1.08 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackB: контраст 1.0 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_colossus",
+  "file": "e3_colossus.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 9,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.04,
+    "worst_theme": "wasteland"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.02,
+    "worst_theme": "lab",
+    "visible": 0.35,
+    "visible_full_frame": 0.35
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 4,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.05,
+    "worst_theme": "lab"
+   },
+   "attackB": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.07,
+    "worst_theme": "wasteland"
+   }
+  },
+  "fails": [
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.35 < 0.8"
+  ],
+  "waived": [
+   "idle: контраст 1.04 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "telegraph: контраст 1.02 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackA: контраст 1.05 < 2.0 (lab) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackB: контраст 1.07 < 2.0 (wasteland) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ },
+ {
+  "role": "e3_reaper",
+  "file": "e3_reaper.png",
+  "cell": 128,
+  "states": {
+   "idle": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 12,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.12,
+    "worst_theme": "throne"
+   },
+   "telegraph": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 3,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.09,
+    "worst_theme": "throne",
+    "visible": 0.37,
+    "visible_full_frame": 0.37
+   },
+   "attackA": {
+    "frames": 2,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 6,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.07,
+    "worst_theme": "ash_reactor"
+   },
+   "attackB": {
+    "frames": 1,
+    "bad_colors": [],
+    "semi": 0,
+    "black": 0,
+    "min_margin": 12,
+    "unique": null,
+    "hashes": [],
+    "min_contrast": 1.0,
+    "worst_theme": "ash_reactor"
+   }
+  },
+  "fails": [
+   "telegraph: видимая доля телеграфа (в области телеграфа +2 px) 0.37 < 0.8"
+  ],
+  "waived": [
+   "idle: контраст 1.12 < 2.0 (throne) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "telegraph: контраст 1.09 < 2.0 (throne) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackA: контраст 1.07 < 2.0 (ash_reactor) — контраст тел к полу принят с отклонением решением автора (ход 16)",
+   "attackB: контраст 1.0 < 2.0 (ash_reactor) — контраст тел к полу принят с отклонением решением автора (ход 16)"
+  ],
+  "effects": {},
+  "status": "FAIL"
+ }
+]

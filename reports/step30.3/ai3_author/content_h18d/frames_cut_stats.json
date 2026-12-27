@@ -1,0 +1,203 @@
+{
+ "e3_collector": {
+  "role": "e3_collector",
+  "cell": 52,
+  "scale": 0.1354,
+  "bbox_src": [
+   3,
+   1,
+   328,
+   225
+  ],
+  "frames": 9,
+  "contract": 9,
+  "states": [
+   [
+    "idle",
+    2
+   ],
+   [
+    "walk",
+    4
+   ],
+   [
+    "attack",
+    3
+   ]
+  ],
+  "clip_px": 0,
+  "area_ratio": 1.002,
+  "area_ok": true,
+  "outline": true,
+  "tone": [
+   242,
+   246,
+   255
+  ],
+  "fails": []
+ },
+ "e3_reaper": {
+  "role": "e3_reaper",
+  "cell": 128,
+  "scale": 0.3429,
+  "bbox_src": [
+   3,
+   0,
+   259,
+   350
+  ],
+  "frames": 7,
+  "contract": 7,
+  "states": [
+   [
+    "idle",
+    2
+   ],
+   [
+    "telegraph",
+    2
+   ],
+   [
+    "attackA",
+    2
+   ],
+   [
+    "attackB",
+    1
+   ]
+  ],
+  "clip_px": 0,
+  "area_ratio": 1.0,
+  "area_ok": true,
+  "outline": true,
+  "tone": [
+   242,
+   246,
+   255
+  ],
+  "fails": []
+ },
+ "e3_bonebreaker": {
+  "role": "e3_bonebreaker",
+  "cell": 128,
+  "scale": 0.3509,
+  "bbox_src": [
+   3,
+   1,
+   321,
+   343
+  ],
+  "frames": 8,
+  "contract": 8,
+  "states": [
+   [
+    "idle",
+    2
+   ],
+   [
+    "telegraph",
+    2
+   ],
+   [
+    "attackA",
+    2
+   ],
+   [
+    "attackB",
+    2
+   ]
+  ],
+  "clip_px": 0,
+  "area_ratio": 0.999,
+  "area_ok": true,
+  "outline": true,
+  "tone": [
+   20,
+   16,
+   24
+  ],
+  "fails": []
+ },
+ "e3_demolisher": {
+  "role": "e3_demolisher",
+  "cell": 128,
+  "scale": 0.3727,
+  "bbox_src": [
+   3,
+   6,
+   325,
+   312
+  ],
+  "frames": 8,
+  "contract": 8,
+  "states": [
+   [
+    "idle",
+    2
+   ],
+   [
+    "telegraph",
+    2
+   ],
+   [
+    "attackA",
+    2
+   ],
+   [
+    "attackB",
+    2
+   ]
+  ],
+  "clip_px": 0,
+  "area_ratio": 1.001,
+  "area_ok": true,
+  "outline": true,
+  "tone": [
+   242,
+   246,
+   255
+  ],
+  "fails": []
+ },
+ "e3_colossus": {
+  "role": "e3_colossus",
+  "cell": 128,
+  "scale": 0.3297,
+  "bbox_src": [
+   2,
+   0,
+   330,
+   364
+  ],
+  "frames": 8,
+  "contract": 8,
+  "states": [
+   [
+    "idle",
+    2
+   ],
+   [
+    "telegraph",
+    2
+   ],
+   [
+    "attackA",
+    2
+   ],
+   [
+    "attackB",
+    2
+   ]
+  ],
+  "clip_px": 0,
+  "area_ratio": 0.999,
+  "area_ok": true,
+  "outline": true,
+  "tone": [
+   242,
+   246,
+   255
+  ],
+  "fails": []
+ }
+}
