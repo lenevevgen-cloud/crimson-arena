@@ -1,0 +1,390 @@
+{
+  "shift_gap_px": 10,
+  "search_shift_px": 60,
+  "roles": {
+    "e3_collector": {
+      "sheet": "sheet-05.png",
+      "band": [
+        423,
+        654
+      ],
+      "frames": 9,
+      "width_in": 2172,
+      "width_out": 2242,
+      "gaps": [
+        241,
+        483,
+        724,
+        965,
+        1198,
+        1416,
+        1931
+      ],
+      "bridges": [
+        {
+          "col": 1685,
+          "crossing_rows": 13,
+          "contact_px": 26,
+          "components": 1,
+          "component_px": 29716,
+          "boundary": 7,
+          "nominal": 1689,
+          "window": [
+            1629,
+            1749
+          ]
+        }
+      ],
+      "clean_boundaries": 7,
+      "boundaries": 8,
+      "loss": {
+        "alpha_in": 256384,
+        "alpha_out": 256384,
+        "rgb_in": 41544654,
+        "rgb_out": 41544654,
+        "ok": true
+      },
+      "verify_frames": 8,
+      "verify_fails": [
+        "кластеров 8 < кадров 9"
+      ],
+      "verify_frame_px": [
+        31775,
+        29399,
+        28360,
+        28424,
+        26007,
+        26313,
+        58297,
+        27809
+      ]
+    },
+    "e3_reaper": {
+      "sheet": "sheet-07.png",
+      "band": [
+        323,
+        671
+      ],
+      "frames": 7,
+      "width_in": 1983,
+      "width_out": 2003,
+      "gaps": [
+        267,
+        1439
+      ],
+      "bridges": [
+        {
+          "col": 507,
+          "crossing_rows": 71,
+          "contact_px": 142,
+          "components": 1,
+          "component_px": 34660,
+          "boundary": 2,
+          "nominal": 567,
+          "window": [
+            507,
+            627
+          ]
+        },
+        {
+          "col": 899,
+          "crossing_rows": 132,
+          "contact_px": 264,
+          "components": 1,
+          "component_px": 44705,
+          "boundary": 3,
+          "nominal": 850,
+          "window": [
+            790,
+            910
+          ]
+        },
+        {
+          "col": 1193,
+          "crossing_rows": 79,
+          "contact_px": 158,
+          "components": 2,
+          "component_px": 35651,
+          "boundary": 4,
+          "nominal": 1133,
+          "window": [
+            1073,
+            1193
+          ]
+        },
+        {
+          "col": 1717,
+          "crossing_rows": 1,
+          "contact_px": 2,
+          "components": 1,
+          "component_px": 47,
+          "boundary": 6,
+          "nominal": 1700,
+          "window": [
+            1640,
+            1760
+          ]
+        }
+      ],
+      "clean_boundaries": 2,
+      "boundaries": 6,
+      "loss": {
+        "alpha_in": 257988,
+        "alpha_out": 257988,
+        "rgb_in": 39378231,
+        "rgb_out": 39378231,
+        "ok": true
+      },
+      "verify_frames": 6,
+      "verify_fails": [
+        "кластеров 6 < кадров 7"
+      ],
+      "verify_frame_px": [
+        30630,
+        31553,
+        82567,
+        35859,
+        32155,
+        45224
+      ]
+    },
+    "e3_bonebreaker": {
+      "sheet": "sheet-08.png",
+      "band": [
+        26,
+        369
+      ],
+      "frames": 8,
+      "width_in": 1983,
+      "width_out": 2023,
+      "gaps": [
+        249,
+        496,
+        983,
+        1206
+      ],
+      "bridges": [
+        {
+          "col": 710,
+          "crossing_rows": 29,
+          "contact_px": 58,
+          "components": 3,
+          "component_px": 59046,
+          "boundary": 3,
+          "nominal": 744,
+          "window": [
+            684,
+            804
+          ]
+        },
+        {
+          "col": 1430,
+          "crossing_rows": 32,
+          "contact_px": 64,
+          "components": 2,
+          "component_px": 27304,
+          "boundary": 6,
+          "nominal": 1487,
+          "window": [
+            1427,
+            1547
+          ]
+        },
+        {
+          "col": 1679,
+          "crossing_rows": 42,
+          "contact_px": 84,
+          "components": 1,
+          "component_px": 27240,
+          "boundary": 7,
+          "nominal": 1735,
+          "window": [
+            1675,
+            1795
+          ]
+        }
+      ],
+      "clean_boundaries": 4,
+      "boundaries": 7,
+      "loss": {
+        "alpha_in": 245904,
+        "alpha_out": 245904,
+        "rgb_in": 45310106,
+        "rgb_out": 45310106,
+        "ok": true
+      },
+      "verify_frames": 7,
+      "verify_fails": [
+        "кластеров 7 < кадров 8",
+        "кадр мельче 25% медианы — возможно, обломок принят за кадр"
+      ],
+      "verify_frame_px": [
+        33775,
+        33131,
+        60827,
+        28,
+        37019,
+        30083,
+        51041
+      ]
+    },
+    "e3_demolisher": {
+      "sheet": "sheet-09.png",
+      "band": [
+        56,
+        368
+      ],
+      "frames": 8,
+      "width_in": 1983,
+      "width_out": 2023,
+      "gaps": [
+        248,
+        496,
+        744,
+        1680
+      ],
+      "bridges": [
+        {
+          "col": 969,
+          "crossing_rows": 7,
+          "contact_px": 14,
+          "components": 1,
+          "component_px": 28841,
+          "boundary": 4,
+          "nominal": 992,
+          "window": [
+            932,
+            1052
+          ]
+        },
+        {
+          "col": 1227,
+          "crossing_rows": 63,
+          "contact_px": 126,
+          "components": 1,
+          "component_px": 39291,
+          "boundary": 5,
+          "nominal": 1239,
+          "window": [
+            1179,
+            1299
+          ]
+        },
+        {
+          "col": 1475,
+          "crossing_rows": 35,
+          "contact_px": 70,
+          "components": 2,
+          "component_px": 39390,
+          "boundary": 6,
+          "nominal": 1487,
+          "window": [
+            1427,
+            1547
+          ]
+        }
+      ],
+      "clean_boundaries": 4,
+      "boundaries": 7,
+      "loss": {
+        "alpha_in": 256867,
+        "alpha_out": 256867,
+        "rgb_in": 44918677,
+        "rgb_out": 44918677,
+        "ok": true
+      },
+      "verify_frames": 6,
+      "verify_fails": [
+        "кластеров 6 < кадров 8",
+        "кадр мельче 25% медианы — возможно, обломок принят за кадр"
+      ],
+      "verify_frame_px": [
+        35160,
+        31396,
+        29554,
+        130977,
+        4,
+        29776
+      ]
+    },
+    "e3_colossus": {
+      "sheet": "sheet-09.png",
+      "band": [
+        384,
+        749
+      ],
+      "frames": 8,
+      "width_in": 1983,
+      "width_out": 2023,
+      "gaps": [
+        246,
+        496,
+        741,
+        972
+      ],
+      "bridges": [
+        {
+          "col": 1201,
+          "crossing_rows": 20,
+          "contact_px": 40,
+          "components": 2,
+          "component_px": 76464,
+          "boundary": 5,
+          "nominal": 1239,
+          "window": [
+            1179,
+            1299
+          ]
+        },
+        {
+          "col": 1461,
+          "crossing_rows": 49,
+          "contact_px": 98,
+          "components": 2,
+          "component_px": 109858,
+          "boundary": 6,
+          "nominal": 1487,
+          "window": [
+            1427,
+            1547
+          ]
+        },
+        {
+          "col": 1698,
+          "crossing_rows": 89,
+          "contact_px": 178,
+          "components": 2,
+          "component_px": 54361,
+          "boundary": 7,
+          "nominal": 1735,
+          "window": [
+            1675,
+            1795
+          ]
+        }
+      ],
+      "clean_boundaries": 4,
+      "boundaries": 7,
+      "loss": {
+        "alpha_in": 322786,
+        "alpha_out": 322786,
+        "rgb_in": 61953248,
+        "rgb_out": 61953248,
+        "ok": true
+      },
+      "verify_frames": 6,
+      "verify_fails": [
+        "кластеров 6 < кадров 8",
+        "кадр мельче 25% медианы — возможно, обломок принят за кадр"
+      ],
+      "verify_frame_px": [
+        34617,
+        40138,
+        40827,
+        40735,
+        17,
+        166452
+      ]
+    }
+  }
+}
