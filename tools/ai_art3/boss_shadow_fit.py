@@ -1,19 +1,17 @@
-"""ИИ3, ход 25: подбор тени боссов по кадрам (покадровые dx, dy и ширина по фазе).
+"""ИИ3, ход 26: подбор тени боссов по кадрам — посадка по вертикали, покадровый dx и ширина по фазе.
 
-Правила (решение автора по h24, ход 25):
-  1) контакт: верхний край эллипса перекрывает подошву на 3–6 px, зазора нет;
-     верх эллипса = (строка подошвы + 1) − OVERLAP, OVERLAP = 4; допускаемая полоса на кадр — [3, 6] px;
-  2) причина зазора в ходе 24 — не двойной учёт (проверено: центр спрайта = (sx, sy), dy и _draw_shadow сходятся),
-     а верх эллипса, поставленный на строку под подошвой; исправлено определением точки, а не подгонкой dy;
-  3) ширина по фазе: w = max(размах опоры (медиана фазы), ceil(0.7 × нижняя треть bbox роли), W_MIN = 40 px);
-  4) центр по x — середина опорных участков кадра (как в ходе 24), зеркало — отдельные кадры «влево»;
-  5) сглаживание dy: скользящее среднее (окно 3, по кругу) по верхам эллипса внутри фазы, затем зажим в полосе
-     контакта [подошва−5, подошва−2] на каждом кадре — сглаживание не нарушает правило 1.
+Правила (решение автора по after_h25, ход 26):
+  1) вертикальная посадка: линия подошвы проходит через ВЕРХНЮЮ ТРЕТЬ эллипса (SEAT = h/3 ≈ 12 px от верха);
+     выступ эллипса ниже подошвы — 2/3 высоты (метрика «доля ниже подошвы», допуск [0.60, 2/3]);
+  2) центрирование по опоре, зеркало dx и ширина (ход 25) — без изменений, правится только вертикаль;
+  3) подошва кадра = нижний непрозрачный пиксель КАДРА (включая обломки и отростки), не только тело;
+  4) сглаживание dy (окно 3, по кругу) внутри фазы — затем зажим в допуске метрики п.1 на каждом кадре;
+  5) параметр посадки seat передаётся в fit_role; таблица BOSS_SHADOW пишется этим же инструментом.
 
-Тело: непрозрачные 4-связные компоненты ≥ 29 px (обломки ≤ 28 px не входят); опорная полоса — нижние BAND = 8 строк.
+Тело для dx и ширины: непрозрачные 4-связные компоненты ≥ 29 px (обломки ≤ 28 px не входят); опора — нижние 8 строк тела.
 Запуск из корня репозитория:
   /tmp/venv_arena/bin/python tools/ai_art3/boss_shadow_fit.py
-Выход: reports/step30.3/ai3_author/h25_boss_shadow/fit.json (печать по кадрам).
+Выход: reports/step30.3/ai3_author/h26_boss_shadow/fit.json и блок BOSS_SHADOW в ai3_monsters.py.
 """
 import json
 import math
@@ -37,11 +35,14 @@ SHADOW_H = int(BOSS_SIZE * 0.32)     # как в monsters.Monster.draw: int(size
 BAND = 8                              # нижние строки тела — опорная полоса
 GAP = 2                               # зазор по x, при котором опорные столбцы сливаются
 DEBRIS_MAX = 28
-OVERLAP = 4                           # верх эллипса на 4 px выше строки подошвы (середина полосы 3–6)
-OVERLAP_LO, OVERLAP_HI = 3, 6         # допуск контакта на кадр
+SEAT = round(SHADOW_H / 3.0)           # линия подошвы: верхняя треть эллипса (≈12 px от верха при h=35)
+BELOW_LO, BELOW_HI = 0.60, 2.0 / 3.0  # допуск метрики «доля эллипса ниже подошвы» (правило 1)
+F_MIN = math.ceil(SHADOW_H * (1.0 - BELOW_HI))   # ≥ 12 px от верха до подошвы
+F_MAX = math.floor(SHADOW_H * (1.0 - BELOW_LO))  # ≤ 14 px
 W_FLOOR_FRAC = 0.7                    # ширина ≥ 70% нижней трети bbox роли
 W_MIN = 40                            # нижняя граница ширины, px
-OUT = os.path.join(ROOT, "reports", "step30.3", "ai3_author", "h25_boss_shadow", "fit.json")
+OUT = os.path.join(ROOT, "reports", "step30.3", "ai3_author", "h26_boss_shadow", "fit.json")
+TABLE_PATH = os.path.join(ROOT, "ai3_monsters.py")
 
 
 def boss_roles():
@@ -91,11 +92,18 @@ def contact_runs(pts):
     return yb, runs
 
 
+def support_yb(surf):
+    """Подошва кадра: нижняя строка любого непрозрачного пикселя (тело, обломки, отростки — правило 3)."""
+    w, h = surf.get_size()
+    ys = [y for y in range(h) for x in range(w) if surf.get_at((x, y)).a > 0]
+    return max(ys)
+
+
 def frame_facts(surf):
     pts = body_pixels(surf)
     yb, runs = contact_runs(pts)
     left, right = runs[0][0], runs[-1][1]
-    return {"yb": yb, "cx": (left + right) / 2.0, "span": right - left + 1}
+    return {"yb": yb, "yb_all": support_yb(surf), "cx": (left + right) / 2.0, "span": right - left + 1}
 
 
 def third_width(frames):
@@ -111,32 +119,39 @@ def third_width(frames):
     return int(round(statistics.median(widths)))
 
 
-def smoothed_tops(ybs):
-    """Верх эллипса по кадру: скользящее среднее (окно 3, по кругу) сырых верхов, зажатое в полосе контакта."""
+def smoothed_tops(ybs, seat=SEAT):
+    """Верх эллипса по кадру: сырой верх = подошва + 1 − seat; скользящее среднее (окно 3, по кругу);
+    зажим в допуске метрики «доля ниже подошвы» (правило 1): верх ∈ [подошва + 1 − F_MAX, подошва + 1 − F_MIN]."""
     n = len(ybs)
-    raw = [y + 1 - OVERLAP for y in ybs]
+    raw = [y + 1 - seat for y in ybs]
     out = []
     for i in range(n):
         win = [raw[(i - 1) % n], raw[i], raw[(i + 1) % n]]
-        s = sum(win) / 3.0
-        lo = ybs[i] + 1 - OVERLAP_HI       # самый верхний допустимый верх (захват 6 px)
-        hi = ybs[i] + 1 - OVERLAP_LO       # самый нижний допустимый верх (захват 3 px)
-        out.append(min(max(s, lo), hi))
+        s_ = sum(win) / 3.0
+        lo = ybs[i] + 1 - F_MAX
+        hi = ybs[i] + 1 - F_MIN
+        out.append(min(max(s_, lo), hi))
     return out
 
 
-def fit_role(role, frames_p1, frames_p2, third_w):
+def below_fraction(top, foot):
+    """Доля эллипса ниже подошвы: строки верх+h−1 .. подошва+1 — от высоты эллипса."""
+    return (top + SHADOW_H - (foot + 1)) / SHADOW_H
+
+
+def fit_role(role, frames_p1, frames_p2, third_w, seat=SEAT):
     k_floor = math.ceil(W_FLOOR_FRAC * third_w)
-    res = {"third_w": third_w, "w_floor": k_floor, "w_min": W_MIN}
+    res = {"third_w": third_w, "w_floor": k_floor, "w_min": W_MIN, "seat": seat}
     for phase, frames in (("p1", frames_p1), ("p2", frames_p2)):
         facts = [frame_facts(f) for f in frames]
-        ybs = [ff["yb"] for ff in facts]
+        ybs = [ff["yb_all"] for ff in facts]   # подошва кадра, включая обломки (правило 3)
         spans = [ff["span"] for ff in facts]
         w = max(int(round(statistics.median(spans))), k_floor, W_MIN)
-        tops = [round(t) for t in smoothed_tops(ybs)]   # целые строки: контакт проверяется по целым
+        tops = [round(t) for t in smoothed_tops(ybs, seat)]   # целые строки
         res[f"w_{phase}"] = w
         res[f"{phase}_span_frames"] = spans
         res[f"{phase}_yb_frames"] = ybs
+        res[f"{phase}_below_frames"] = [round(below_fraction(t, y), 3) for t, y in zip(tops, ybs)]
         res[f"{phase}_top_frames"] = tops
         for side in ("right", "left"):
             rows = []
@@ -148,6 +163,35 @@ def fit_role(role, frames_p1, frames_p2, third_w):
                 rows.append((dx, dy))
             res[f"{phase}_{side}"] = rows
     return res
+
+
+def write_table(table) -> None:
+    """Перегенерирует блок BOSS_SHADOW в ai3_monsters.py из результатов fit_role (правило 5)."""
+    roles = ["e3_bonebreaker", "e3_broodmother", "e3_demolisher", "e3_colossus", "e3_reaper"]
+    lines = [
+        "# BEGIN BOSS_SHADOW (ход 26: генерация — tools/ai_art3/boss_shadow_fit.py → h26_boss_shadow/fit.json; не править вручную)",
+        "# w_p1 / w_p2 — ширина эллипса по фазе; dx, dy — покадровый офсет центра тени от центра холста 128;",
+        "# посадка: линия подошвы (нижний непрозрачный пиксель кадра) через верхнюю треть эллипса, ниже — 2/3 высоты.",
+        "BOSS_SHADOW: Dict[str, dict] = {",
+    ]
+    for role in roles:
+        r = table[role]
+        lines.append(f"    {role!r}: {{")
+        lines.append(f"        \"w_p1\": {r['w_p1']}, \"w_p2\": {r['w_p2']},")
+        for ph in ("p1", "p2"):
+            for side in ("right", "left"):
+                lst = ", ".join(f"({dx}, {dy})" for dx, dy in r[f"{ph}_{side}"])
+                lines.append(f"        \"{ph}_{side}\": [{lst}],")
+        lines.append("    },")
+    lines.append("}")
+    lines.append("# END BOSS_SHADOW")
+    block = "\n".join(lines) + "\n"
+    with open(TABLE_PATH, encoding="utf-8") as fh:
+        src = fh.read()
+    a_ = src.index("# BEGIN BOSS_SHADOW")
+    b_ = src.index("# END BOSS_SHADOW") + len("# END BOSS_SHADOW\n")
+    with open(TABLE_PATH, "w", encoding="utf-8") as fh:
+        fh.write(src[:a_] + block + src[b_:])
 
 
 def main() -> int:
@@ -165,7 +209,8 @@ def main() -> int:
             print(f"   {ph} yb {r[ph + '_yb_frames']} top {r[ph + '_top_frames']} span {r[ph + '_span_frames']}")
             print(f"   {ph} right {r[ph + '_right']}")
             print(f"   {ph} left  {r[ph + '_left']}")
-    print("saved", os.path.relpath(OUT, ROOT))
+    write_table(table)
+    print("saved", os.path.relpath(OUT, ROOT), "+ BOSS_SHADOW в ai3_monsters.py")
     return 0
 
 

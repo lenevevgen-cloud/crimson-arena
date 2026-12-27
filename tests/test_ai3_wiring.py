@@ -147,8 +147,8 @@ def test_boss_shadow_table_matches_frames() -> None:
                 assert [tuple(v) for v in t[f"{ph}_{side}"]] == [tuple(v) for v in r[f"{ph}_{side}"]], (role, ph, side)
 
 
-def test_boss_shadow_contact_overlap_every_frame() -> None:
-    """Ход 25, правило 1: верх эллипса перекрывает подошву кадра на 3–6 px (зазора нет), каждый кадр, обе стороны."""
+def test_boss_shadow_seat_below_fraction_every_frame() -> None:
+    """Ход 26, правило 1: линия подошвы — через верхнюю треть эллипса; доля эллипса ниже подошвы ∈ [0.60, 2/3], каждый кадр, обе стороны."""
     sys.path.insert(0, os.path.join(ROOT, "tools", "ai_art3"))
     import boss_shadow_fit as BSF  # noqa: E402
 
@@ -158,15 +158,15 @@ def test_boss_shadow_contact_overlap_every_frame() -> None:
             for side in ("right", "left"):
                 for i, f in enumerate(frames):
                     img = pygame.transform.flip(f, True, False) if side == "left" else f
-                    yb = BSF.frame_facts(img)["yb"]
+                    foot = BSF.support_yb(img)
                     dy = t[f"{ph}_{side}"][i][1]
                     top = dy + BSF.CANVAS // 2 - BSF.SHADOW_H // 2
-                    overlap = yb + 1 - top
-                    assert BSF.OVERLAP_LO <= overlap <= BSF.OVERLAP_HI, (role, ph, side, i, overlap)
+                    frac = BSF.below_fraction(top, foot)
+                    assert BSF.BELOW_LO - 1e-9 <= frac <= BSF.BELOW_HI + 1e-9, (role, ph, side, i, round(frac, 3))
 
 
 def test_boss_shadow_draw_adds_no_second_offset() -> None:
-    """Ход 25, правило 2: в Monster.draw нижняя строка тела и верх эллипса — в одной системе координат (без двойного смещения)."""
+    """Ход 26: в Monster.draw подошва кадра и верх эллипса — в одной системе координат (без двойного смещения)."""
     sys.path.insert(0, os.path.join(ROOT, "tools", "ai_art3"))
     import boss_shadow_fit as BSF  # noqa: E402
     import pygame as pg  # noqa: E402
@@ -188,10 +188,10 @@ def test_boss_shadow_draw_adds_no_second_offset() -> None:
                 cx, cy, w, h = rec[-1]
                 frame = m.sprite_frame(d)
                 rect = frame.get_rect(center=(100, 100))
-                bb = max(y for _, y in BSF.body_pixels(frame))
-                foot = rect.top + bb
+                foot = rect.top + BSF.support_yb(frame)
                 top = cy - h // 2  # _draw_shadow: верх эллипса = cy − h//2
-                assert BSF.OVERLAP_LO <= foot + 1 - top <= BSF.OVERLAP_HI, (role, ph, foot, top)
+                frac = BSF.below_fraction(top, foot)
+                assert BSF.BELOW_LO - 1e-9 <= frac <= BSF.BELOW_HI + 1e-9, (role, ph, foot, top, frac)
     finally:
         MO._draw_shadow = real
 
