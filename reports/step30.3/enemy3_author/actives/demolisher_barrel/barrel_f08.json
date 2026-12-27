@@ -1,0 +1,20 @@
+{
+ "role": "e3_demolisher",
+ "source": "frames/e3_demolisher/frame_08.png",
+ "file_bbox_xyxy": [
+  204,
+  25,
+  297,
+  96
+ ],
+ "sheet_bbox_xyxy": [
+  1881,
+  133,
+  1974,
+  204
+ ],
+ "sheet": "sheet-09.png",
+ "px": 4585,
+ "residue_px_le40": 116,
+ "note": "снаряд вне анимации кадров; стёрт из кадра 08 до α=0; отдельный актив для атаки (решение автора)"
+}
