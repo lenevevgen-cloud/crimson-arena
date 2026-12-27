@@ -36,6 +36,7 @@ import pygame  # noqa: E402
 
 import spec as SP  # noqa: E402
 import acceptance as AC  # noqa: E402
+import content_cut as CC  # noqa: E402
 
 ENEMIES_TS = os.path.join(ROOT, "reports", "step30.3", "enemy", "3", "src", "data", "enemies.ts")
 SPRITES_DIR = os.path.join(ROOT, "reports", "step30.3", "enemy", "3", "public")
@@ -245,6 +246,44 @@ def downscale_role(frames, cell, allowed_arr, allowed_list, margin=None):
     return out_frames, s, (bx0, by0, bx1, by1)
 
 
+def downscale_shifted(frames, origins, cell, allowed_arr, allowed_list, margin):
+    """ход 17: как downscale_role, но кадры — маски в координатах листа; локальная система кадра i —
+    абсолютная x минус номинальная ячейка origins[i] (= frame_edges(w, n)[i]), чтобы сохранить раскладку
+    положений внутри клетки прежнего протокола. Границ кадра нет: семплирование идёт по всему листу,
+    поэтому обломки за номинальной клеткой не режутся. Масштаб и якорь — объединённый bbox роли."""
+    x0 = y0 = 10 ** 9
+    x1 = y1 = -1
+    for (m, _), ox in zip(frames, origins):
+        ys, xs = np.nonzero(m)
+        if ys.size == 0:
+            continue
+        x0 = min(x0, int(xs.min()) - ox)
+        x1 = max(x1, int(xs.max()) + 1 - ox)
+        y0 = min(y0, int(ys.min()))
+        y1 = max(y1, int(ys.max()) + 1)
+    bw, bh = x1 - x0, y1 - y0
+    s = min((cell - 2 * margin) / bw, (cell - 2 * margin) / bh)
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    u = np.arange(cell)
+    lx = np.floor(cx + (u + 0.5 - cell / 2.0) / s).astype(int)
+    ly = np.floor(cy + (u + 0.5 - cell / 2.0) / s).astype(int)
+    outs = []
+    for (m, r), ox in zip(frames, origins):
+        h, w = m.shape
+        gx = np.broadcast_to((lx + ox)[None, :], (cell, cell))
+        gy = np.broadcast_to(ly[:, None], (cell, cell))
+        valid = (gx >= 0) & (gx < w) & (gy >= 0) & (gy < h)
+        vy = np.clip(gy, 0, h - 1)
+        vx = np.clip(gx, 0, w - 1)
+        op = valid & m[vy, vx]
+        rgb = r[vy, vx]
+        out = np.zeros((cell, cell, 4), dtype=np.uint8)
+        out[op, 3] = 255
+        out[op, :3] = quantize(rgb[op], allowed_arr, allowed_list)
+        outs.append(out)
+    return outs, s, (x0, y0, x1, y1)
+
+
 _QCACHE = {}
 
 
@@ -329,6 +368,74 @@ def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None,
     return stats
 
 
+def process_sheet_content(sheet_name, out_dir, probe_dir, allowed_arr, allowed_list, rows_all, sheet_path,
+                          outline=False):
+    """ход 17: нарезка ПО СОДЕРЖИМОМУ (решение автора). Строгий режим: кадры = кластеры по перекрытию X
+    (content_cut.plan_band); роль без FAIL пишется в out_dir. Роль с FAIL — проба (вертикальные срезы
+    в минимумах альфы, content_cut.valley_owner) в probe_dir, с числом разрезанных компонентов."""
+    rgb, alpha, mode = load_sheet(sheet_path)
+    cut = cut_sheet(rgb, rows_all, alpha)
+    a = cut["alpha"]
+    edge_touch = bool(a[0].any() or a[-1].any() or a[:, 0].any() or a[:, -1].any())
+    bands = CC.split_bands(a)
+    rows_sorted = sorted(rows_all, key=lambda r: r["y"])
+    if len(bands) != len(rows_sorted):
+        raise ValueError(f"{sheet_name}: полос содержимого {len(bands)} ≠ ролей {len(rows_sorted)}")
+    stats = {"sheet": sheet_name, "mode": mode, "cut": "content", "sheet_edge_touch": edge_touch,
+             "bands": [list(b) for b in bands], "roles": {}}
+    for (y0, y1), row in zip(bands, rows_sorted):
+        n = row["count"]
+        cell = SP.cell_for(row["role"])
+        alpha_b = a[y0:y1]
+        plan = CC.plan_band(alpha_b, n)
+        if plan["fails"]:
+            owner, vinfo = CC.valley_owner(alpha_b, n)
+            tgt = probe_dir
+            tag = "valley_probe"
+        else:
+            owner, vinfo = plan["owner"], None
+            tgt = out_dir
+            tag = "content"
+        frames = [(owner == i + 1, cut["rgb2"][y0:y1]) for i in range(n)]
+        origins = frame_edges(a.shape[1], n)[:n]          # номинальные ячейки — только для раскладки внутри клетки
+        m_fit = MARGIN + (OUTLINE_PX if outline else 0)
+        outs, s, bbox = downscale_shifted(frames, origins, cell, allowed_arr, allowed_list, margin=m_fit)
+        outs_body = outs
+        # контроль: ни один пиксель кадра не на краю клетки (обрезка клеткой)
+        clip_px = int(sum(int(o[0, :, 3].sum() + o[-1, :, 3].sum() + o[:, 0, 3].sum() + o[:, -1, 3].sum())
+                          for o in outs_body))
+        if outline:
+            outs = [add_outline(o, OUTLINE_RGB) for o in outs]
+        src_area = int(sum(int(f[0].sum()) for f in frames))
+        out_area = int(sum(int((o[..., 3] > 0).sum()) for o in outs_body))
+        area_ratio = out_area / (src_area * s * s) if src_area else 0.0
+        states_frames = []
+        idx = 0
+        for state, count in row["states"]:
+            states_frames.append((state, outs[idx: idx + count]))
+            idx += count
+        if idx != len(outs):
+            raise ValueError(f"{row['role']}: кадров {len(outs)} ≠ сумме состояний {idx}")
+        os.makedirs(tgt, exist_ok=True)
+        save_body(os.path.join(tgt, f"{row['role']}.png"), states_frames, cell)
+        ti = cut["interior"][y0:y1]
+        tb = cut["rgb"][y0:y1]
+        tr = cut["rgb2"][y0:y1]
+        dark_before = int(sum(int((f[0] & ti & (tb.max(axis=2) <= T_BG)).sum()) for f in frames))
+        dark_after = int(sum(int((f[0] & ti & (tr.max(axis=2) <= T_BG)).sum()) for f in frames))
+        interior_same = bool(np.array_equal(tr[ti], tb[ti]))
+        stats["roles"][row["role"]] = {
+            "cell": cell, "scale": round(s, 4), "bbox_src": [int(v) for v in bbox], "frames": len(outs),
+            "states": row["states"], "mode": tag, "fails": plan["fails"], "valley": vinfo,
+            "attach": plan["attach"] if not plan["fails"] else None, "clip_px": clip_px,
+            "dark_interior_before": dark_before, "dark_interior_after": dark_after,
+            "interior_rgb_unchanged": interior_same, "area_ratio": round(float(area_ratio), 3),
+            "area_ok": bool(area_ratio >= AREA_MIN), "invariant_ok": bool(dark_before == dark_after and interior_same),
+            "outline": bool(outline), "fit_margin": int(m_fit), "band": [int(y0), int(y1)],
+        }
+    return stats
+
+
 def main(argv):
     if len(argv) < 4:
         print(__doc__)
@@ -346,16 +453,28 @@ def main(argv):
     pygame.display.set_mode((1, 1))
     allowed = sorted(AC.allowed_colors())
     allowed_arr = np.array(allowed, dtype=np.int32)
+    cut_mode = argv[argv.index("--cut") + 1] if "--cut" in argv else "content"
     sheets = sorted({os.path.basename(r["src"]) for r in parse_rows()}) if sheet_arg == "all" else [sheet_arg]
+    probe_dir = os.path.abspath(out_dir.rstrip("/\\") + "_probe")
     all_stats = []
     for sh in sheets:
-        st = process_sheet(sh, out_dir, allowed_arr, allowed, outline=outline)
+        if cut_mode == "grid":
+            st = process_sheet(sh, out_dir, allowed_arr, allowed, outline=outline)
+            print(f"{sh} [{st['mode']}, grid]: ролей {len(st['roles'])}; кромка исправлена {st['decontaminated_px']}")
+        else:
+            rows_all = [r for r in parse_rows() if os.path.basename(r["src"]) == sh]
+            sp = os.path.join(SPRITES_DIR, rows_all[0]["src"])
+            if not os.path.exists(sp):
+                sp = os.path.join(SPRITES_DIR, os.path.basename(rows_all[0]["src"]))
+            st = process_sheet_content(sh, out_dir, probe_dir, allowed_arr, allowed, rows_all, sp, outline=outline)
+            print(f"{sh} [{st['mode']}, content]: край листа {st['sheet_edge_touch']}; полосы {st['bands']}")
         all_stats.append(st)
-        print(f"{sh} [{st['mode']}]: ролей {len(st['roles'])}; кромка исправлена {st['decontaminated_px']}; "
-              f"halo {st['halo_before'][0]}/{st['halo_before'][1]} → {st['halo_after'][0]}/{st['halo_after'][1]}")
         for r, v in st["roles"].items():
-            print(f"  {r}: масштаб {v['scale']}, площадь {v['area_ratio']} ({'OK' if v['area_ok'] else 'FAIL'}), "
-                  f"инвариант {'OK' if v['invariant_ok'] else 'FAIL'}")
+            fl = "; ".join(v["fails"]) if v.get("fails") else "-"
+            print(f"  {r}: режим {v.get('mode', 'grid')}, кадров {v['frames']}, масштаб {v['scale']}, "
+                  f"площадь {v['area_ratio']} ({'OK' if v['area_ok'] else 'FAIL'}), "
+                  f"инвариант {'OK' if v['invariant_ok'] else 'FAIL'}, обрез краем клетки {v.get('clip_px', '-')}, "
+                  f"fails: {fl}" + (f", valley {v['valley']}" if v.get("valley") else ""))
     with open(os.path.join(rep_dir, "cutout_stats.json"), "w", encoding="utf-8") as fh:
         json.dump(all_stats, fh, ensure_ascii=False, indent=1)
     return 0
