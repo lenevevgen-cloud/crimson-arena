@@ -130,21 +130,70 @@ def test_engine_shadow_covers_external_types() -> None:
 
 
 def test_boss_shadow_table_matches_frames() -> None:
-    """Ход 24: таблица BOSS_SHADOW — то же, что пересчёт по кадрам (tools/ai_art3/boss_shadow_fit.py); 5 ролей боссов игры."""
+    """Ход 25: таблица BOSS_SHADOW — то же, что пересчёт по кадрам (tools/ai_art3/boss_shadow_fit.py); 5 ролей боссов."""
     sys.path.insert(0, os.path.join(ROOT, "tools", "ai_art3"))
     import boss_shadow_fit as BSF  # noqa: E402
 
-    fit = {}
+    assert set(BSF.boss_roles()) == set(E3.BOSS_SHADOW) and len(E3.BOSS_SHADOW) == 5
     for role, (p1, p2) in BSF.boss_roles().items():
-        fit[role] = BSF.fit_role(role, E3._four(p1), E3._four(p2))
-    assert set(fit) == set(E3.BOSS_SHADOW) and len(fit) == 5, sorted(fit)
-    for role, r in fit.items():
+        f1, f2 = E3._four(p1), E3._four(p2)
+        r = BSF.fit_role(role, f1, f2, BSF.third_width(f1 + f2))
         t = E3.BOSS_SHADOW[role]
-        assert t["w"] == r["w"], (role, t["w"], r["w"])
-        assert r["w"] <= r["support_span_p1"], role  # ширина тени не шире опорной площади стойки
+        assert t["w_p1"] == r["w_p1"] and t["w_p2"] == r["w_p2"], (role, t["w_p1"], r["w_p1"], t["w_p2"], r["w_p2"])
+        assert r["w_p1"] >= r["w_floor"] and r["w_p1"] >= BSF.W_MIN, role   # правило 3: не уже 70% нижней трети и 40 px
+        assert r["w_p2"] >= r["w_floor"] and r["w_p2"] >= BSF.W_MIN, role
         for ph in ("p1", "p2"):
             for side in ("right", "left"):
-                assert [tuple(v) for v in t[f"{ph}_{side}"]] == [tuple(v) for v in r[ph][side]], (role, ph, side)
+                assert [tuple(v) for v in t[f"{ph}_{side}"]] == [tuple(v) for v in r[f"{ph}_{side}"]], (role, ph, side)
+
+
+def test_boss_shadow_contact_overlap_every_frame() -> None:
+    """Ход 25, правило 1: верх эллипса перекрывает подошву кадра на 3–6 px (зазора нет), каждый кадр, обе стороны."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "ai_art3"))
+    import boss_shadow_fit as BSF  # noqa: E402
+
+    for role, (p1, p2) in BSF.boss_roles().items():
+        t = E3.BOSS_SHADOW[role]
+        for ph, frames in (("p1", E3._four(p1)), ("p2", E3._four(p2))):
+            for side in ("right", "left"):
+                for i, f in enumerate(frames):
+                    img = pygame.transform.flip(f, True, False) if side == "left" else f
+                    yb = BSF.frame_facts(img)["yb"]
+                    dy = t[f"{ph}_{side}"][i][1]
+                    top = dy + BSF.CANVAS // 2 - BSF.SHADOW_H // 2
+                    overlap = yb + 1 - top
+                    assert BSF.OVERLAP_LO <= overlap <= BSF.OVERLAP_HI, (role, ph, side, i, overlap)
+
+
+def test_boss_shadow_draw_adds_no_second_offset() -> None:
+    """Ход 25, правило 2: в Monster.draw нижняя строка тела и верх эллипса — в одной системе координат (без двойного смещения)."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "ai_art3"))
+    import boss_shadow_fit as BSF  # noqa: E402
+    import pygame as pg  # noqa: E402
+
+    d = A.generate_all_assets()["monsters"]
+    real = MO._draw_shadow
+    rec = []
+    MO._draw_shadow = lambda surf, cx, cy, w, h: rec.append((cx, cy, w, h))
+    try:
+        for role, lvl in (("e3_bonebreaker", 6), ("e3_reaper", 10)):
+            for ph in (1, 2):
+                m = MO.Monster("boss", 0.0, 0.0, hp_scale=1.0, speed_scale=1.0, boss_profile=MO.BOSS_PROFILES[lvl])
+                m.phase = ph
+                m.facing = "right"
+                m.anim_timer = 0.0
+                surf = pg.Surface((200, 200))
+                rec.clear()
+                m.draw(surf, -100, -100, d)  # монстр в (100, 100)
+                cx, cy, w, h = rec[-1]
+                frame = m.sprite_frame(d)
+                rect = frame.get_rect(center=(100, 100))
+                bb = max(y for _, y in BSF.body_pixels(frame))
+                foot = rect.top + bb
+                top = cy - h // 2  # _draw_shadow: верх эллипса = cy − h//2
+                assert BSF.OVERLAP_LO <= foot + 1 - top <= BSF.OVERLAP_HI, (role, ph, foot, top)
+    finally:
+        MO._draw_shadow = real
 
 
 def test_boss_shadow_left_mirrors_right() -> None:
