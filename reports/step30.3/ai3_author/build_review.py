@@ -1,11 +1,11 @@
-"""ход 17: кадры 4× до/после ПО СОДЕРЖИМОМУ для zombie, shield (строгий режим) и bonebreaker (проба).
+"""ход 17: кадры 4× до/после ПО СОДЕРЖИМОМУ для zombie и shield (строгий режим).
 
 Запуск (из корня репо): PYTHONUTF8=1 SDL_VIDEODRIVER=dummy python reports/step30.3/ai3_author/build_review.py
 
 Выход (review/):
-  <роль>_before_4x.png  — исходные кадры листа автора, каждый кадр = окно кадра (строгий: bbox+запас; проба: колонки среза), ×4
-  <роль>_after_4x.png   — выход нарезки (supply_content/ или supply_content_probe/), ×4
-  bonebreaker_darkcontour_4x.png — кандидат тёмной кромки P00 1 px только для bonebreaker (решение автора)
+  <роль>_before_4x.png  — исходные кадры листа автора, каждый кадр = окно кадра (bbox+запас), ×4
+  <роль>_after_4x.png   — выход нарезки (supply_content/), ×4
+  (тёмная кромка P00 — только bonebreaker, по роли в spec.OUTLINE_OVERRIDE_E3; здесь не строится)
   review_metrics.json   — число кадров, доля светлых пикселей тела до/после (кромка исключена), обрезки краем клетки
 """
 import json
@@ -27,7 +27,6 @@ pygame.init()
 pygame.display.set_mode((1, 1))
 SRC_DIR = os.path.join(ROOT, "reports", "step30.3", "enemy3_author")
 OUT_STRICT = os.path.join(HERE, "supply_content")
-OUT_PROBE = os.path.join(HERE, "supply_content_probe")
 REV = os.path.join(HERE, "review")
 P00 = (0x14, 0x10, 0x18)   # ui2/data/palette.json P00 #141018
 TILE = 4
@@ -109,17 +108,11 @@ def build_role(role, sheet, y0, y1, mode, metrics):
     by0, by1 = bands[idx]
     n = row["count"]
     alpha_b = a[by0:by1]
-    if mode == "content":
-        plan = CC.plan_band(alpha_b, n)
-        windows = [f["window"] for f in plan["frames"]]
-        out_dir = OUT_STRICT
-    else:
-        owner, _ = CC.valley_owner(alpha_b, n)
-        windows = []
-        for i in range(n):
-            ys, xs = np.nonzero(owner == i + 1)
-            windows.append([int(ys.min()), int(xs.min()), int(ys.max()) + 1, int(xs.max()) + 1])
-        out_dir = OUT_PROBE
+    plan = CC.plan_band(alpha_b, n)
+    if plan["fails"]:
+        raise SystemExit(f"{role}: строгий режим FAIL — кадры не строятся: {plan['fails']}")
+    windows = [f["window"] for f in plan["frames"]]
+    out_dir = OUT_STRICT
     src_band = sheet_band_rgba(sheet, by0, by1)
     before = []
     for w in windows:
@@ -171,31 +164,12 @@ def bright_share(items, skip_outline=False):
     return round(bright / tot, 4) if tot else 0.0
 
 
-def darkcontour(frames, cell):
-    """Кандидат: та же кромка, но тон P00 1 px вместо P07 (только для bonebreaker)."""
-    out = []
-    for f in frames:
-        arr = np.zeros((cell, cell, 4), np.uint8)
-        rgb, a = C_surface_to_arrays(f)
-        arr[..., :3] = rgb
-        arr[..., 3] = a
-        body = arr.copy()
-        body[np.all(rgb == np.array(SP.CONTOUR_RGB, np.uint8), axis=2) & (a > 0), :3] = P00
-        s = pygame.Surface((cell, cell), pygame.SRCALPHA)
-        pygame.surfarray.pixels3d(s)[:] = body[..., :3].transpose(1, 0, 2)
-        pygame.surfarray.pixels_alpha(s)[:] = body[..., 3].T
-        out.append(pygame.transform.scale(s, (cell * TILE, cell * TILE)))
-    return row_strip(out)
-
-
 def main():
     os.makedirs(REV, exist_ok=True)
     metrics = {}
-    # zombie/shield — строгий режим; bonebreaker — проба (см. REPORT_h17.md)
-    z_frames, cz = build_role("e3_zombie", "sheet-01.png", 0, 0, "content", metrics)
-    s_frames, cs = build_role("e3_shield", "sheet-01.png", 0, 0, "content", metrics)
-    b_frames, cb = build_role("e3_bonebreaker", "sheet-08.png", 0, 0, "probe", metrics)
-    pygame.image.save(darkcontour(b_frames, cb), os.path.join(REV, "bonebreaker_darkcontour_4x.png"))
+    # ход 17 (решение автора): zombie и shield — строгий режим; остальные — после ручной правки листов
+    build_role("e3_zombie", "sheet-01.png", 0, 0, "content", metrics)
+    build_role("e3_shield", "sheet-01.png", 0, 0, "content", metrics)
     with open(os.path.join(REV, "review_metrics.json"), "w", encoding="utf-8") as fh:
         json.dump(metrics, fh, ensure_ascii=False, indent=1)
     print({k: (v["frames_src"], v["frames_out"], v["mode"]) for k, v in metrics.items()})

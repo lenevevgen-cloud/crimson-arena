@@ -488,14 +488,15 @@
    },
    "e3_collector": {
     "cell": 52,
-    "scale": 0.163,
-    "bbox_src": [
-     -32,
-     0,
-     238,
-     231
+    "mode": "fail",
+    "frames": 0,
+    "fails": [
+     "кластеров 8 < кадров 9"
     ],
-    "frames": 9,
+    "band": [
+     423,
+     654
+    ],
     "states": [
      [
       "idle",
@@ -509,38 +510,6 @@
       "attack",
       3
      ]
-    ],
-    "mode": "valley_probe",
-    "fails": [
-     "кластеров 8 < кадров 9"
-    ],
-    "valley": {
-     "cuts": [
-      231,
-      456,
-      721,
-      943,
-      1177,
-      1408,
-      1680,
-      1922
-     ],
-     "cut_comps": 1,
-     "cut_px": 29716
-    },
-    "attach": null,
-    "clip_px": 0,
-    "dark_interior_before": 27693,
-    "dark_interior_after": 27693,
-    "interior_rgb_unchanged": true,
-    "area_ratio": 0.999,
-    "area_ok": true,
-    "invariant_ok": true,
-    "outline": true,
-    "fit_margin": 4,
-    "band": [
-     423,
-     654
     ]
    }
   }
@@ -707,14 +676,15 @@
    },
    "e3_reaper": {
     "cell": 128,
-    "scale": 0.3333,
-    "bbox_src": [
-     -39,
-     0,
-     321,
-     348
+    "mode": "fail",
+    "frames": 0,
+    "fails": [
+     "кластеров 6 < кадров 7"
     ],
-    "frames": 7,
+    "band": [
+     323,
+     671
+    ],
     "states": [
      [
       "idle",
@@ -732,36 +702,6 @@
       "attackB",
       1
      ]
-    ],
-    "mode": "valley_probe",
-    "fails": [
-     "кластеров 6 < кадров 7"
-    ],
-    "valley": {
-     "cuts": [
-      245,
-      528,
-      888,
-      1165,
-      1439,
-      1717
-     ],
-     "cut_comps": 5,
-     "cut_px": 115094
-    },
-    "attach": null,
-    "clip_px": 0,
-    "dark_interior_before": 12667,
-    "dark_interior_after": 12667,
-    "interior_rgb_unchanged": true,
-    "area_ratio": 0.999,
-    "area_ok": true,
-    "invariant_ok": true,
-    "outline": true,
-    "fit_margin": 4,
-    "band": [
-     323,
-     671
     ]
    }
   }
@@ -784,14 +724,16 @@
   "roles": {
    "e3_bonebreaker": {
     "cell": 128,
-    "scale": 0.3499,
-    "bbox_src": [
-     -40,
-     0,
-     249,
-     343
+    "mode": "fail",
+    "frames": 0,
+    "fails": [
+     "кластеров 7 < кадров 8",
+     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
     ],
-    "frames": 8,
+    "band": [
+     26,
+     369
+    ],
     "states": [
      [
       "idle",
@@ -809,38 +751,6 @@
       "attackB",
       2
      ]
-    ],
-    "mode": "valley_probe",
-    "fails": [
-     "кластеров 7 < кадров 8",
-     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
-    ],
-    "valley": {
-     "cuts": [
-      249,
-      495,
-      710,
-      973,
-      1199,
-      1447,
-      1703
-     ],
-     "cut_comps": 4,
-     "cut_px": 86286
-    },
-    "attach": null,
-    "clip_px": 0,
-    "dark_interior_before": 15234,
-    "dark_interior_after": 15234,
-    "interior_rgb_unchanged": true,
-    "area_ratio": 1.002,
-    "area_ok": true,
-    "invariant_ok": true,
-    "outline": true,
-    "fit_margin": 4,
-    "band": [
-     26,
-     369
     ]
    },
    "e3_broodmother": {
@@ -909,14 +819,16 @@
   "roles": {
    "e3_demolisher": {
     "cell": 128,
-    "scale": 0.3846,
-    "bbox_src": [
-     -40,
-     0,
-     246,
-     312
+    "mode": "fail",
+    "frames": 0,
+    "fails": [
+     "кластеров 6 < кадров 8",
+     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
     ],
-    "frames": 8,
+    "band": [
+     56,
+     368
+    ],
     "states": [
      [
       "idle",
@@ -934,50 +846,20 @@
       "attackB",
       2
      ]
-    ],
-    "mode": "valley_probe",
-    "fails": [
-     "кластеров 6 < кадров 8",
-     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
-    ],
-    "valley": {
-     "cuts": [
-      246,
-      458,
-      710,
-      968,
-      1227,
-      1475,
-      1695
-     ],
-     "cut_comps": 4,
-     "cut_px": 93325
-    },
-    "attach": null,
-    "clip_px": 0,
-    "dark_interior_before": 6260,
-    "dark_interior_after": 6260,
-    "interior_rgb_unchanged": true,
-    "area_ratio": 1.0,
-    "area_ok": true,
-    "invariant_ok": true,
-    "outline": true,
-    "fit_margin": 4,
-    "band": [
-     56,
-     368
     ]
    },
    "e3_colossus": {
     "cell": 128,
-    "scale": 0.3288,
-    "bbox_src": [
-     -38,
-     0,
-     246,
-     365
+    "mode": "fail",
+    "frames": 0,
+    "fails": [
+     "кластеров 6 < кадров 8",
+     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
     ],
-    "frames": 8,
+    "band": [
+     384,
+     749
+    ],
     "states": [
      [
       "idle",
@@ -995,38 +877,6 @@
       "attackB",
       2
      ]
-    ],
-    "mode": "valley_probe",
-    "fails": [
-     "кластеров 6 < кадров 8",
-     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
-    ],
-    "valley": {
-     "cuts": [
-      228,
-      493,
-      728,
-      952,
-      1201,
-      1461,
-      1698
-     ],
-     "cut_comps": 5,
-     "cut_px": 164322
-    },
-    "attach": null,
-    "clip_px": 0,
-    "dark_interior_before": 8668,
-    "dark_interior_after": 8668,
-    "interior_rgb_unchanged": true,
-    "area_ratio": 1.0,
-    "area_ok": true,
-    "invariant_ok": true,
-    "outline": true,
-    "fit_margin": 4,
-    "band": [
-     384,
-     749
     ]
    }
   }
