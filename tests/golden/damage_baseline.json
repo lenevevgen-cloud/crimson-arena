@@ -155,9 +155,9 @@
  },
  "ttk.boss10": {
   "dead": true,
-  "player_hp_lost": 1084.0,
-  "shots": 117,
-  "ttk_frames": 697
+  "player_hp_lost": 1120.0,
+  "shots": 114,
+  "ttk_frames": 679
  },
  "ttk.boss2": {
   "dead": true,
@@ -185,27 +185,27 @@
  },
  "ttk.boss6": {
   "dead": true,
-  "player_hp_lost": 1124.0,
-  "shots": 105,
-  "ttk_frames": 625
+  "player_hp_lost": 488.0,
+  "shots": 71,
+  "ttk_frames": 421
  },
  "ttk.boss7": {
   "dead": true,
-  "player_hp_lost": 880.0,
-  "shots": 109,
-  "ttk_frames": 649
+  "player_hp_lost": 620.0,
+  "shots": 80,
+  "ttk_frames": 475
  },
  "ttk.boss8": {
   "dead": true,
-  "player_hp_lost": 1120.0,
-  "shots": 114,
-  "ttk_frames": 679
+  "player_hp_lost": 772.0,
+  "shots": 84,
+  "ttk_frames": 499
  },
  "ttk.boss9": {
   "dead": true,
-  "player_hp_lost": 1168.0,
-  "shots": 109,
-  "ttk_frames": 653
+  "player_hp_lost": 796.0,
+  "shots": 96,
+  "ttk_frames": 571
  },
  "ttk.buffer": {
   "dead": true,

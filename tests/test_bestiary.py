@@ -255,7 +255,7 @@ def test_new_card_draw_and_icons() -> None:
 
 
 def test_progress_v12_migration_and_fields() -> None:
-    assert PROGRESS_VERSION == 14  # W1.1: полный экран по умолчанию (версия 14)
+    assert PROGRESS_VERSION == 15  # ход 25: сброс убийств boss:N (версия 15); W1.1 — полный экран (версия 14)
     p = os.path.join(WORK, "v11.json")
     with open(p, "w", encoding="utf-8") as f:
         json.dump({"version": 11, "best_score": 77, "codex_monsters": ["tank"], "presented": ["burrower"]}, f)

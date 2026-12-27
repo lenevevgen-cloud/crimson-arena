@@ -475,13 +475,19 @@ BOSS_PROFILES: Dict[int, BossProfile] = {
         summon_pool_1=("sprinter", "bomber", "spitter"), summon_pool_2=("sprinter", "bomber", "spitter"),
     ),
 }
-# Роль ИИ3 для профиля уровня (ход 24): уровни 6–10 — роли поставки (таблица ai3_monsters.BOSS_E3_BY_LEVEL);
-# уровни 1–5 — без босса, роли нет. Роли ai2 из игры выведены (ai2_bosses.BOSS_ROLE_BY_LEVEL — запись, не используется).
-# Профиль (имя, HP, скорость, призывы) остаётся за номером уровня — вопрос автору: переезд с боссом (см. отчёт хода 24).
-# dataclasses.replace — профиль frozen; значения боя не меняются, добавляется только role.
+# Ход 25 (решение автора): профиль уровня = имя и характеристики роли, которая стоит на этом уровне.
+# Ключи boss:1…10 — номера уровней (структура не меняется). Характеристики берутся из прежних профилей ролей:
+#   bonebreaker ← Костолом (1), broodmother ← Плевунья-матка (2), demolisher ← Подрывник-прототип (3),
+#   colossus ← Колосс (4), reaper ← Пустотный жнец (8). Уровни без роли ИИ3 — прежний профиль без роли (уровни 1–5, без босса).
 from dataclasses import replace as _dc_replace  # noqa: E402
 from ai3_monsters import role_for_level as _e3_role_for_level  # noqa: E402  (ИИ3: 5 ролей боссов поставки)
-BOSS_PROFILES = {n: _dc_replace(p, role=_e3_role_for_level(n) or "") for n, p in BOSS_PROFILES.items()}
+_ROLE_SOURCE_LEVEL = {"e3_bonebreaker": 1, "e3_broodmother": 2, "e3_demolisher": 3, "e3_colossus": 4, "e3_reaper": 8}
+_BOSS_PROFILES_OLD = dict(BOSS_PROFILES)
+BOSS_PROFILES = {}
+for _n in range(1, 11):
+    _role = _e3_role_for_level(_n) or ""
+    _src = _BOSS_PROFILES_OLD[_ROLE_SOURCE_LEVEL[_role]] if _role else _BOSS_PROFILES_OLD[_n]
+    BOSS_PROFILES[_n] = _dc_replace(_src, role=_role)
 
 
 # --- Дроп монет и оружия ---

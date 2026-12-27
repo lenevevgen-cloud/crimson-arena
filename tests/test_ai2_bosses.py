@@ -31,7 +31,7 @@ def test_profiles_carry_role_and_combat_values_unchanged() -> None:
     for n, p in MO.BOSS_PROFILES.items():
         assert p.role == (E3.role_for_level(n) or ""), n
     # значения боя не менялись: replace() не трогает поля кроме role
-    assert MO.BOSS_PROFILES[1].hp == 1700.0 and MO.BOSS_PROFILES[10].name == "Владыка тронного зала"
+    assert MO.BOSS_PROFILES[1].hp == 1700.0 and MO.BOSS_PROFILES[10].name == "Пустотный жнец"  # ход 25: L10 — роль reaper
 
 
 def test_sprite_keys_and_sizes() -> None:

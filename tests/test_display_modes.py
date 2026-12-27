@@ -117,7 +117,7 @@ def test_save_default_is_fullscreen_and_persist() -> None:
 
 def test_migration_to_v14_sets_fullscreen_once() -> None:
     """Файл версии ≤13 переводится на полный экран (однократно: по умолчанию раньше было окно); версия — текущая."""
-    assert PROGRESS_VERSION == 14
+    assert PROGRESS_VERSION == 15
     old = {"version": 13, "settings": {"music_volume": 0.5, "sound_volume": 0.5, "display_mode": 0}}
     sm = _save(f"v13_{time.time_ns()}.json", old)
     assert sm.display_mode == D.MODE_FULLSCREEN
