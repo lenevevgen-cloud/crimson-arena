@@ -23,7 +23,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import pygame
 
-from assets import elite_aura_surface
+from assets import MONSTER_SIZES, _draw_shadow, elite_aura_surface
 from weapons import WEAPON_DROP_POOL, Bullet
 import monsters_new as MN  # новые виды шага 30 (Рыхлитель, Резонатор, Веспа, Сборщик)
 
@@ -479,7 +479,8 @@ BOSS_PROFILES: Dict[int, BossProfile] = {
 # dataclasses.replace — профиль frozen; значения боя не меняются, добавляется только role.
 from dataclasses import replace as _dc_replace  # noqa: E402
 from ai2_bosses import BOSS_ROLE_BY_LEVEL as _BOSS_ROLE_BY_LEVEL  # noqa: E402
-BOSS_PROFILES = {n: _dc_replace(p, role=_BOSS_ROLE_BY_LEVEL.get(n, "")) for n, p in BOSS_PROFILES.items()}
+from ai3_monsters import role_for_level as _e3_role_for_level  # noqa: E402  (ИИ3, ход 18e: 5 ролей боссов поставки)
+BOSS_PROFILES = {n: _dc_replace(p, role=_e3_role_for_level(n) or _BOSS_ROLE_BY_LEVEL.get(n, "")) for n, p in BOSS_PROFILES.items()}
 
 
 # --- Дроп монет и оружия ---
@@ -595,6 +596,14 @@ class Pickup:
 
 # Вспышка монстра при уроне: ~3 кадра при 60 FPS. Замирает вместе с миром (hit-stop).
 from juice import FLY_Z_DEFAULT, HIT_FLASH_CAP_S, HIT_FLASH_S, shadow_sprite  # флэш 0.075 с (шаг 29 A); высота и тень (шаг 30 Z)
+
+
+# ИИ3 (ход 18e): типы, у которых кадры — внешние спрайты (ai2/ai3), без запечённой тени; тень на земле рисует движок.
+# Процедурные типы (тень запечена в assets._draw_monster) сюда не входят; сейчас таких типов в игре нет.
+ENGINE_SHADOW_TYPES = frozenset({
+    "zombie", "sprinter", "tank", "spitter", "bomber", "boss", "shield", "toxic", "buffer",
+    "burrower", "collector", "wasp", "resonator",
+})
 
 
 class Monster:
@@ -1207,6 +1216,11 @@ class Monster:
             shadow = shadow_sprite(max(4, int(self.radius * 1.1)))
             surf.blit(shadow, (sx - shadow.get_width() // 2, sy - shadow.get_height() // 2))
             sy -= int(self.z)
+        elif self.mtype in ENGINE_SHADOW_TYPES and not (self.mtype == "burrower" and self.burrowed):
+            # ИИ3 (ход 18e, решение автора «тень всех ролей рисует движок»): спрайты ai2/ai3 без запечённой тени;
+            # та же геометрия, что у процедурной тени _draw_monster (ширина 0.95·size, высота 0.32·size, у низа тела)
+            size = MONSTER_SIZES.get(self.mtype, 48)
+            _draw_shadow(surf, sx, sy + size // 2 - 4, int(size * 0.95), int(size * 0.32))
 
         # Аура элиты — цвет аффикса, пульсирует; поверхность берётся из кэша
         if self.elite:

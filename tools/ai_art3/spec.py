@@ -88,6 +88,18 @@ E3_STATES: Dict[str, List[Tuple[str, int]]] = {
 }
 E3_BOSSES = {"e3_bonebreaker", "e3_broodmother", "e3_demolisher", "e3_colossus", "e3_reaper"}
 E3_TELEGRAPH_STATE = "telegraph"
+# Ход 18 (решение автора, по прецеденту хода 17): видимая доля телеграфа ниже порога 0.80 принята как отклонение
+# (accepted_deviation). Порог НЕ меняется. Роль — PASS, отклонение пишется в отчёт со значением. Значение — по замеру
+# хода 18 (check_h18d); если замер станет ниже записанного (допуск 0.005) — FAIL. Точечная правка кадра — только по
+# финальному игровому тесту, сейчас не делается.
+E3_ACCEPTED_DEVIATIONS: Dict[str, float] = {
+    "e3_bonebreaker": 0.16,
+    "e3_broodmother": 0.19,
+    "e3_demolisher": 0.05,
+    "e3_colossus": 0.35,
+    "e3_reaper": 0.37,
+}
+E3_ACCEPTED_TOLERANCE = 0.005
 E3_WALK_STATES = ("walk",)
 
 

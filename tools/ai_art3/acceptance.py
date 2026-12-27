@@ -371,7 +371,13 @@ def check_role(role: str, sheet_path: str, report_dir: str, floors, allowed) -> 
             vis = min(visible_share_zone(f, idle0) for f in frames)
             st["visible"] = round(vis, 2)
             st["visible_full_frame"] = round(min(visible_share_body(f, idle0) for f in frames), 2)
-            if vis < SP.MIN_TELEGRAPH_VISIBLE:
+            acc = SP.E3_ACCEPTED_DEVIATIONS.get(role)
+            if vis < SP.MIN_TELEGRAPH_VISIBLE and acc is not None and vis >= acc - SP.E3_ACCEPTED_TOLERANCE:
+                # accepted_deviation (ход 18): порог не меняется, отклонение — в отчёте со значением
+                res.setdefault("accepted", []).append(
+                    f"{state}: видимая доля телеграфа {st['visible']} < {SP.MIN_TELEGRAPH_VISIBLE} — "
+                    f"accepted_deviation (решение автора, ход 18; записано {acc})")
+            elif vis < SP.MIN_TELEGRAPH_VISIBLE:
                 res["fails"].append(f"{state}: видимая доля телеграфа (в области телеграфа +2 px) {st['visible']} < {SP.MIN_TELEGRAPH_VISIBLE}")
         if st["semi"]:  # предупреждение, не провал: полупрозрачные крылья/мембраны — по DESIGN.md
             res.setdefault("warnings", []).append(f"{state}: полупрозрачных пикселей: {st['semi']} (проверить по DESIGN)")

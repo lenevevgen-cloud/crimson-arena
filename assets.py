@@ -630,6 +630,8 @@ def _generate_monster_sprites() -> Dict[str, Dict[str, List[pygame.Surface]]]:
     override_boss_sprites(result)
     from ai2_w12b import override_w12b_sprites  # W1.2b: bomber, resonator, холмик burrower (ок автора)
     override_w12b_sprites(result)
+    from ai3_monsters import override_ai3_sprites  # ИИ3 (ход 18e): роли e3_* — последними, перекрывают ai2 (кроме холмика)
+    override_ai3_sprites(result, MONSTER_SIZES)
     return result
 
 
