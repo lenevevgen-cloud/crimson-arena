@@ -1,0 +1,242 @@
+{
+ "e3_collector": {
+  "sheet": "sheet-05.png",
+  "frames": [
+   {
+    "frame": 1,
+    "shadow_px": 1956,
+    "blobs": 1,
+    "dark_bottom_px": 972
+   },
+   {
+    "frame": 2,
+    "shadow_px": 1581,
+    "blobs": 1,
+    "dark_bottom_px": 822
+   },
+   {
+    "frame": 3,
+    "shadow_px": 1536,
+    "blobs": 1,
+    "dark_bottom_px": 922
+   },
+   {
+    "frame": 4,
+    "shadow_px": 2233,
+    "blobs": 1,
+    "dark_bottom_px": 757
+   },
+   {
+    "frame": 5,
+    "shadow_px": 1510,
+    "blobs": 1,
+    "dark_bottom_px": 694
+   },
+   {
+    "frame": 6,
+    "shadow_px": 2186,
+    "blobs": 1,
+    "dark_bottom_px": 888
+   },
+   {
+    "frame": 7,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 1369
+   },
+   {
+    "frame": 8,
+    "shadow_px": 2904,
+    "blobs": 1,
+    "dark_bottom_px": 1037
+   },
+   {
+    "frame": 9,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   }
+  ],
+  "total": 13906
+ },
+ "e3_burrower": {
+  "sheet": "sheet-05.png",
+  "frames": [
+   {
+    "frame": 1,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 67
+   },
+   {
+    "frame": 2,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 8
+   },
+   {
+    "frame": 3,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 24
+   },
+   {
+    "frame": 4,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 23
+   },
+   {
+    "frame": 5,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 33
+   },
+   {
+    "frame": 6,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 31
+   },
+   {
+    "frame": 7,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "frame": 8,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 11
+   },
+   {
+    "frame": 9,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 23
+   }
+  ],
+  "total": 0
+ },
+ "e3_tank": {
+  "sheet": "sheet-03.png",
+  "frames": [
+   {
+    "frame": 1,
+    "shadow_px": 9351,
+    "blobs": 1,
+    "dark_bottom_px": 309
+   },
+   {
+    "frame": 2,
+    "shadow_px": 8429,
+    "blobs": 1,
+    "dark_bottom_px": 159
+   },
+   {
+    "frame": 3,
+    "shadow_px": 7381,
+    "blobs": 1,
+    "dark_bottom_px": 152
+   },
+   {
+    "frame": 4,
+    "shadow_px": 6587,
+    "blobs": 1,
+    "dark_bottom_px": 104
+   },
+   {
+    "frame": 5,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 75
+   },
+   {
+    "frame": 6,
+    "shadow_px": 6680,
+    "blobs": 1,
+    "dark_bottom_px": 151
+   },
+   {
+    "frame": 7,
+    "shadow_px": 4505,
+    "blobs": 1,
+    "dark_bottom_px": 176
+   },
+   {
+    "frame": 8,
+    "shadow_px": 5861,
+    "blobs": 1,
+    "dark_bottom_px": 125
+   },
+   {
+    "frame": 9,
+    "shadow_px": 9042,
+    "blobs": 1,
+    "dark_bottom_px": 208
+   }
+  ],
+  "total": 57836
+ },
+ "e3_buffer": {
+  "sheet": "sheet-03.png",
+  "frames": [
+   {
+    "frame": 1,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 70
+   },
+   {
+    "frame": 2,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 126
+   },
+   {
+    "frame": 3,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 49
+   },
+   {
+    "frame": 4,
+    "shadow_px": 3999,
+    "blobs": 1,
+    "dark_bottom_px": 113
+   },
+   {
+    "frame": 5,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 16
+   },
+   {
+    "frame": 6,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 52
+   },
+   {
+    "frame": 7,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 62
+   },
+   {
+    "frame": 8,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 69
+   },
+   {
+    "frame": 9,
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 26
+   }
+  ],
+  "total": 3999
+ }
+}

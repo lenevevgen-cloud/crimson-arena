@@ -1,0 +1,267 @@
+{
+ "e3_bonebreaker": {
+  "frames": [
+   {
+    "file": "frame_01.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 36
+   },
+   {
+    "file": "frame_02.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 46
+   },
+   {
+    "file": "frame_03.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_04.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_05.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_06.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 4
+   },
+   {
+    "file": "frame_07.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_08.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   }
+  ],
+  "total": 0
+ },
+ "e3_collector": {
+  "frames": [
+   {
+    "file": "frame_01.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 84
+   },
+   {
+    "file": "frame_02.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 47
+   },
+   {
+    "file": "frame_03.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_04.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 7
+   },
+   {
+    "file": "frame_05.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 40
+   },
+   {
+    "file": "frame_06.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_07.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 1
+   },
+   {
+    "file": "frame_08.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 20
+   },
+   {
+    "file": "frame_09.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 2
+   }
+  ],
+  "total": 0
+ },
+ "e3_colossus": {
+  "frames": [
+   {
+    "file": "frame_01.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 91
+   },
+   {
+    "file": "frame_02.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 94
+   },
+   {
+    "file": "frame_03.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 28
+   },
+   {
+    "file": "frame_04.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 20
+   },
+   {
+    "file": "frame_05.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 22
+   },
+   {
+    "file": "frame_06.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_07.png",
+    "shadow_px": 4469,
+    "blobs": 1,
+    "dark_bottom_px": 80
+   },
+   {
+    "file": "frame_08.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 3
+   }
+  ],
+  "total": 4469
+ },
+ "e3_demolisher": {
+  "frames": [
+   {
+    "file": "frame_01.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 29
+   },
+   {
+    "file": "frame_02.png",
+    "shadow_px": 3332,
+    "blobs": 1,
+    "dark_bottom_px": 75
+   },
+   {
+    "file": "frame_03.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 29
+   },
+   {
+    "file": "frame_04.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 22
+   },
+   {
+    "file": "frame_05.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 17
+   },
+   {
+    "file": "frame_06.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 15
+   },
+   {
+    "file": "frame_07.png",
+    "shadow_px": 2239,
+    "blobs": 1,
+    "dark_bottom_px": 172
+   },
+   {
+    "file": "frame_08.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 92
+   }
+  ],
+  "total": 5571
+ },
+ "e3_reaper": {
+  "frames": [
+   {
+    "file": "frame_01.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_02.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_03.png",
+    "shadow_px": 13121,
+    "blobs": 1,
+    "dark_bottom_px": 446
+   },
+   {
+    "file": "frame_04.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 149
+   },
+   {
+    "file": "frame_05.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_06.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   },
+   {
+    "file": "frame_07.png",
+    "shadow_px": 0,
+    "blobs": 0,
+    "dark_bottom_px": 0
+   }
+  ],
+  "total": 13121
+ }
+}
