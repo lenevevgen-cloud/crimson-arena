@@ -188,7 +188,7 @@ def test_boss_shadow_draw_adds_no_second_offset() -> None:
                 cx, cy, w, h = rec[-1]
                 frame = m.sprite_frame(d)
                 rect = frame.get_rect(center=(100, 100))
-                foot = rect.top + BSF.support_yb(frame)
+                foot = rect.top + BSF.foot_of(role, "p2" if ph == 2 else "p1", frame)   # ход 26b: корпус для broodmother/bonebreaker фаза II
                 top = cy - h // 2  # _draw_shadow: верх эллипса = cy − h//2
                 frac = BSF.below_fraction(top, foot)
                 assert BSF.BELOW_LO - 1e-9 <= frac <= BSF.BELOW_HI + 1e-9, (role, ph, foot, top, frac)
