@@ -1,0 +1,288 @@
+{
+ "sheet": "sheet-05.png",
+ "role": "e3_collector",
+ "band_y": [
+  423,
+  654
+ ],
+ "sheet_width": 2172,
+ "frames_n": 9,
+ "fails": [
+  "кадр 6: в окне есть чужой компонент",
+  "кадр 7: в окне есть чужой компонент",
+  "bbox соседних кадров перекрываются по X (после приписки)"
+ ],
+ "cuts": [
+  {
+   "boundary": 7,
+   "kind": "forced",
+   "col_sheet": 1682,
+   "loss": 13,
+   "contact": 13,
+   "comps": [
+    {
+     "k": 9,
+     "px": 29716,
+     "pieces": [
+      28217,
+      1486
+     ],
+     "transfer": 1486
+    }
+   ]
+  }
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "file": "frame_01.png",
+   "region_band": [
+    5,
+    28,
+    231,
+    234
+   ],
+   "sheet_rows": [
+    428,
+    654
+   ],
+   "sheet_cols": [
+    28,
+    234
+   ],
+   "own_px": 28885,
+   "foreign": [],
+   "strip_px": 0
+  },
+  {
+   "index": 1,
+   "file": "frame_02.png",
+   "region_band": [
+    0,
+    261,
+    231,
+    459
+   ],
+   "sheet_rows": [
+    423,
+    654
+   ],
+   "sheet_cols": [
+    261,
+    459
+   ],
+   "own_px": 25666,
+   "foreign": [],
+   "strip_px": 0
+  },
+  {
+   "index": 2,
+   "file": "frame_03.png",
+   "region_band": [
+    24,
+    488,
+    231,
+    724
+   ],
+   "sheet_rows": [
+    447,
+    654
+   ],
+   "sheet_cols": [
+    488,
+    724
+   ],
+   "own_px": 26502,
+   "foreign": [],
+   "strip_px": 0
+  },
+  {
+   "index": 3,
+   "file": "frame_04.png",
+   "region_band": [
+    11,
+    740,
+    231,
+    946
+   ],
+   "sheet_rows": [
+    434,
+    654
+   ],
+   "sheet_cols": [
+    740,
+    946
+   ],
+   "own_px": 26109,
+   "foreign": [],
+   "strip_px": 0
+  },
+  {
+   "index": 4,
+   "file": "frame_05.png",
+   "region_band": [
+    21,
+    971,
+    231,
+    1180
+   ],
+   "sheet_rows": [
+    444,
+    654
+   ],
+   "sheet_cols": [
+    971,
+    1180
+   ],
+   "own_px": 24323,
+   "foreign": [],
+   "strip_px": 0
+  },
+  {
+   "index": 5,
+   "file": "frame_06.png",
+   "region_band": [
+    18,
+    1195,
+    231,
+    1394
+   ],
+   "sheet_rows": [
+    441,
+    654
+   ],
+   "sheet_cols": [
+    1195,
+    1394
+   ],
+   "own_px": 23744,
+   "foreign": [],
+   "strip_px": 0
+  },
+  {
+   "index": 6,
+   "file": "frame_07.png",
+   "region_band": [
+    26,
+    1413,
+    231,
+    1745
+   ],
+   "sheet_rows": [
+    449,
+    654
+   ],
+   "sheet_cols": [
+    1413,
+    1745
+   ],
+   "own_px": 27858,
+   "foreign": [
+    {
+     "owner": 8,
+     "px": 855,
+     "bbox_file": [
+      310,
+      144,
+      332,
+      199
+     ]
+    },
+    {
+     "owner": 8,
+     "px": 493,
+     "bbox_file": [
+      321,
+      62,
+      332,
+      127
+     ]
+    },
+    {
+     "owner": 0,
+     "px": 13,
+     "bbox_file": [
+      269,
+      45,
+      270,
+      58
+     ]
+    }
+   ],
+   "strip_px": 13
+  },
+  {
+   "index": 7,
+   "file": "frame_08.png",
+   "region_band": [
+    10,
+    1720,
+    231,
+    1925
+   ],
+   "sheet_rows": [
+    433,
+    654
+   ],
+   "sheet_cols": [
+    1720,
+    1925
+   ],
+   "own_px": 27903,
+   "foreign": [
+    {
+     "owner": 7,
+     "px": 171,
+     "bbox_file": [
+      0,
+      33,
+      22,
+      46
+     ]
+    },
+    {
+     "owner": 7,
+     "px": 139,
+     "bbox_file": [
+      0,
+      53,
+      19,
+      65
+     ]
+    },
+    {
+     "owner": 7,
+     "px": 71,
+     "bbox_file": [
+      0,
+      19,
+      12,
+      26
+     ]
+    }
+   ],
+   "strip_px": 0
+  },
+  {
+   "index": 8,
+   "file": "frame_09.png",
+   "region_band": [
+    22,
+    1937,
+    231,
+    2145
+   ],
+   "sheet_rows": [
+    445,
+    654
+   ],
+   "sheet_cols": [
+    1937,
+    2145
+   ],
+   "own_px": 27219,
+   "foreign": [],
+   "strip_px": 0
+  }
+ ]
+}
