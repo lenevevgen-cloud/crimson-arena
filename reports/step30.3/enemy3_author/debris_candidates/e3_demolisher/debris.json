@@ -1,0 +1,697 @@
+{
+ "role": "e3_demolisher",
+ "rule": "8-связные компоненты ≤28 px после очистки остатков α≤40",
+ "status": "кандидат на спрайт-лист эффектов разрушения; НЕ часть кадров; нарезка не выполнена",
+ "count": 43,
+ "px_total": 655,
+ "items": [
+  {
+   "id": 1,
+   "file": "debris_001.png",
+   "frame_index": 1,
+   "px": 26,
+   "sheet_xyxy": [
+    133,
+    87,
+    139,
+    94
+   ],
+   "size": [
+    7,
+    8
+   ]
+  },
+  {
+   "id": 2,
+   "file": "debris_002.png",
+   "frame_index": 1,
+   "px": 14,
+   "sheet_xyxy": [
+    137,
+    79,
+    140,
+    82
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 3,
+   "file": "debris_003.png",
+   "frame_index": 1,
+   "px": 12,
+   "sheet_xyxy": [
+    151,
+    90,
+    153,
+    93
+   ],
+   "size": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": 4,
+   "file": "debris_004.png",
+   "frame_index": 2,
+   "px": 18,
+   "sheet_xyxy": [
+    354,
+    93,
+    357,
+    98
+   ],
+   "size": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": 5,
+   "file": "debris_005.png",
+   "frame_index": 2,
+   "px": 11,
+   "sheet_xyxy": [
+    359,
+    84,
+    361,
+    87
+   ],
+   "size": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "file": "debris_006.png",
+   "frame_index": 2,
+   "px": 13,
+   "sheet_xyxy": [
+    374,
+    96,
+    377,
+    99
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 7,
+   "file": "debris_007.png",
+   "frame_index": 3,
+   "px": 28,
+   "sheet_xyxy": [
+    605,
+    107,
+    610,
+    112
+   ],
+   "size": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": 8,
+   "file": "debris_008.png",
+   "frame_index": 3,
+   "px": 12,
+   "sheet_xyxy": [
+    620,
+    110,
+    622,
+    113
+   ],
+   "size": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": 9,
+   "file": "debris_009.png",
+   "frame_index": 3,
+   "px": 20,
+   "sheet_xyxy": [
+    638,
+    114,
+    642,
+    118
+   ],
+   "size": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": 10,
+   "file": "debris_010.png",
+   "frame_index": 3,
+   "px": 14,
+   "sheet_xyxy": [
+    679,
+    160,
+    682,
+    163
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 11,
+   "file": "debris_011.png",
+   "frame_index": 4,
+   "px": 20,
+   "sheet_xyxy": [
+    882,
+    134,
+    885,
+    140
+   ],
+   "size": [
+    4,
+    7
+   ]
+  },
+  {
+   "id": 12,
+   "file": "debris_012.png",
+   "frame_index": 4,
+   "px": 18,
+   "sheet_xyxy": [
+    887,
+    110,
+    891,
+    114
+   ],
+   "size": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": 13,
+   "file": "debris_013.png",
+   "frame_index": 4,
+   "px": 13,
+   "sheet_xyxy": [
+    891,
+    126,
+    894,
+    129
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 14,
+   "file": "debris_014.png",
+   "frame_index": 4,
+   "px": 26,
+   "sheet_xyxy": [
+    900,
+    141,
+    905,
+    146
+   ],
+   "size": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": 15,
+   "file": "debris_015.png",
+   "frame_index": 4,
+   "px": 22,
+   "sheet_xyxy": [
+    923,
+    144,
+    929,
+    148
+   ],
+   "size": [
+    7,
+    5
+   ]
+  },
+  {
+   "id": 16,
+   "file": "debris_016.png",
+   "frame_index": 5,
+   "px": 9,
+   "sheet_xyxy": [
+    1002,
+    300,
+    1005,
+    302
+   ],
+   "size": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": 17,
+   "file": "debris_017.png",
+   "frame_index": 5,
+   "px": 12,
+   "sheet_xyxy": [
+    1123,
+    57,
+    1126,
+    60
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 18,
+   "file": "debris_018.png",
+   "frame_index": 5,
+   "px": 13,
+   "sheet_xyxy": [
+    1131,
+    84,
+    1134,
+    87
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 19,
+   "file": "debris_019.png",
+   "frame_index": 5,
+   "px": 7,
+   "sheet_xyxy": [
+    1132,
+    57,
+    1134,
+    59
+   ],
+   "size": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": 20,
+   "file": "debris_020.png",
+   "frame_index": 5,
+   "px": 12,
+   "sheet_xyxy": [
+    1137,
+    305,
+    1140,
+    308
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 21,
+   "file": "debris_021.png",
+   "frame_index": 5,
+   "px": 28,
+   "sheet_xyxy": [
+    1143,
+    57,
+    1148,
+    62
+   ],
+   "size": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": 22,
+   "file": "debris_022.png",
+   "frame_index": 6,
+   "px": 10,
+   "sheet_xyxy": [
+    1184,
+    320,
+    1187,
+    322
+   ],
+   "size": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": 23,
+   "file": "debris_023.png",
+   "frame_index": 6,
+   "px": 3,
+   "sheet_xyxy": [
+    1250,
+    362,
+    1251,
+    363
+   ],
+   "size": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": 24,
+   "file": "debris_024.png",
+   "frame_index": 6,
+   "px": 25,
+   "sheet_xyxy": [
+    1320,
+    361,
+    1327,
+    365
+   ],
+   "size": [
+    8,
+    5
+   ]
+  },
+  {
+   "id": 25,
+   "file": "debris_025.png",
+   "frame_index": 6,
+   "px": 18,
+   "sheet_xyxy": [
+    1322,
+    167,
+    1325,
+    171
+   ],
+   "size": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": 26,
+   "file": "debris_026.png",
+   "frame_index": 6,
+   "px": 22,
+   "sheet_xyxy": [
+    1352,
+    149,
+    1356,
+    153
+   ],
+   "size": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": 27,
+   "file": "debris_027.png",
+   "frame_index": 6,
+   "px": 18,
+   "sheet_xyxy": [
+    1372,
+    157,
+    1375,
+    162
+   ],
+   "size": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": 28,
+   "file": "debris_028.png",
+   "frame_index": 6,
+   "px": 17,
+   "sheet_xyxy": [
+    1386,
+    361,
+    1390,
+    364
+   ],
+   "size": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": 29,
+   "file": "debris_029.png",
+   "frame_index": 6,
+   "px": 9,
+   "sheet_xyxy": [
+    1421,
+    364,
+    1424,
+    366
+   ],
+   "size": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": 30,
+   "file": "debris_030.png",
+   "frame_index": 6,
+   "px": 15,
+   "sheet_xyxy": [
+    1450,
+    252,
+    1453,
+    256
+   ],
+   "size": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": 31,
+   "file": "debris_031.png",
+   "frame_index": 6,
+   "px": 25,
+   "sheet_xyxy": [
+    1463,
+    282,
+    1467,
+    288
+   ],
+   "size": [
+    5,
+    7
+   ]
+  },
+  {
+   "id": 32,
+   "file": "debris_032.png",
+   "frame_index": 6,
+   "px": 18,
+   "sheet_xyxy": [
+    1468,
+    273,
+    1472,
+    277
+   ],
+   "size": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": 33,
+   "file": "debris_033.png",
+   "frame_index": 6,
+   "px": 7,
+   "sheet_xyxy": [
+    1481,
+    315,
+    1483,
+    317
+   ],
+   "size": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": 34,
+   "file": "debris_034.png",
+   "frame_index": 7,
+   "px": 4,
+   "sheet_xyxy": [
+    1568,
+    120,
+    1569,
+    121
+   ],
+   "size": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": 35,
+   "file": "debris_035.png",
+   "frame_index": 7,
+   "px": 10,
+   "sheet_xyxy": [
+    1616,
+    90,
+    1619,
+    92
+   ],
+   "size": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": 36,
+   "file": "debris_036.png",
+   "frame_index": 7,
+   "px": 7,
+   "sheet_xyxy": [
+    1626,
+    93,
+    1628,
+    95
+   ],
+   "size": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": 37,
+   "file": "debris_037.png",
+   "frame_index": 7,
+   "px": 27,
+   "sheet_xyxy": [
+    1631,
+    112,
+    1635,
+    117
+   ],
+   "size": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": 38,
+   "file": "debris_038.png",
+   "frame_index": 7,
+   "px": 12,
+   "sheet_xyxy": [
+    1644,
+    90,
+    1646,
+    93
+   ],
+   "size": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": 39,
+   "file": "debris_039.png",
+   "frame_index": 8,
+   "px": 19,
+   "sheet_xyxy": [
+    1764,
+    121,
+    1768,
+    125
+   ],
+   "size": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": 40,
+   "file": "debris_040.png",
+   "frame_index": 8,
+   "px": 14,
+   "sheet_xyxy": [
+    1766,
+    111,
+    1769,
+    115
+   ],
+   "size": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": 41,
+   "file": "debris_041.png",
+   "frame_index": 8,
+   "px": 2,
+   "sheet_xyxy": [
+    1781,
+    120,
+    1781,
+    121
+   ],
+   "size": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": 42,
+   "file": "debris_042.png",
+   "frame_index": 8,
+   "px": 9,
+   "sheet_xyxy": [
+    1787,
+    121,
+    1790,
+    123
+   ],
+   "size": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": 43,
+   "file": "debris_043.png",
+   "frame_index": 8,
+   "px": 16,
+   "sheet_xyxy": [
+    1879,
+    150,
+    1882,
+    154
+   ],
+   "size": [
+    4,
+    5
+   ]
+  }
+ ]
+}

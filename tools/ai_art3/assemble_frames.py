@@ -158,9 +158,10 @@ def label8(mask):
     return lab, comps
 
 
-def clean_band(alpha_a, edges):
+def clean_band(alpha_a, edges, rgb_a=None):
     """Очистка виртуальной полосы: остатки стирания (α ≤ RESIDUE_MAX_ALPHA) → 0; обломки ≤ DEBRIS_MAX_PX px → 0.
-    Меняет только α (вычитание), RGB не трогает. Возвращает статистику."""
+    Меняет только α (вычитание), RGB не трогает. Обломки сохраняются как кандидаты (вырезка RGBA + bbox), не в кадры.
+    Возвращает статистику."""
     res = (alpha_a > 0) & (alpha_a <= RESIDUE_MAX_ALPHA)
     res_by_frame = [int(res[:, edges[k]:edges[k + 1]].sum()) for k in range(len(edges) - 1)]
     alpha_a[res] = 0
@@ -168,11 +169,45 @@ def clean_band(alpha_a, edges):
     deb = []
     for k, (px, x0, y0, x1, y1) in enumerate(comps, 1):
         if px <= DEBRIS_MAX_PX:
-            alpha_a[lab == k] = 0            # компонента 8-связна целиком: вся уходит
-            frame = int(np.searchsorted(edges, x0, side="right") - 1)
-            deb.append(dict(px=px, frame_slot=frame + 1, x=[x0, x1], y=[y0, y1]))
+            m = lab == k
+            crop_a = np.where(m, alpha_a, 0).astype(np.uint8)[y0:y1 + 1, x0:x1 + 1].copy()
+            crop_rgb = (rgb_a[y0:y1 + 1, x0:x1 + 1].copy() if rgb_a is not None
+                        else np.zeros(crop_a.shape + (3,), np.uint8))
+            alpha_a[m] = 0                  # компонента 8-связна целиком: вся уходит
+            slot = int(np.searchsorted(edges, x0, side="right") - 1)
+            deb.append(dict(px=px, slot=slot, vx=[x0, x1], vy=[y0, y1], crop_a=crop_a, crop_rgb=crop_rgb))
     return dict(residue_px=int(res.sum()), residue_by_frame=res_by_frame, debris=deb,
                 debris_px=int(sum(d["px"] for d in deb)))
+
+
+def export_debris(role_dir, role, debris, order, edges, band_y0):
+    """Реестр кандидатов обломков (НЕ часть кадров): вырезки RGBA + координаты на листе (ход 18 финал).
+    Координаты листа: x = placement.x кадра + смещение внутри кадра; y = band_y0 + строка полосы."""
+    out = os.path.join(os.path.dirname(os.path.dirname(role_dir)), "debris_candidates", role)
+    os.makedirs(out, exist_ok=True)
+    for f in os.listdir(out):
+        if f.startswith("debris_") and f.endswith(".png"):
+            os.remove(os.path.join(out, f))
+    items = []
+    for n, d in enumerate(sorted(debris, key=lambda d: (d["slot"], d["vx"][0], d["vy"][0])), 1):
+        fr = order[d["slot"]]
+        file_c0 = d["vx"][0] - edges[d["slot"]]
+        sheet_x0 = fr["x"] + file_c0
+        sheet_y0 = band_y0 + d["vy"][0]
+        sheet_x1 = sheet_x0 + (d["vx"][1] - d["vx"][0])
+        sheet_y1 = sheet_y0 + (d["vy"][1] - d["vy"][0])
+        name = f"debris_{n:03d}.png"
+        save_rgba_file = os.path.join(out, name)
+        FE.save_rgba(save_rgba_file, d["crop_rgb"], d["crop_a"])
+        items.append(dict(id=n, file=name, frame_index=int(fr["index"]), px=int(d["px"]),
+                          sheet_xyxy=[int(sheet_x0), int(sheet_y0), int(sheet_x1), int(sheet_y1)],
+                          size=[int(d["crop_a"].shape[1]), int(d["crop_a"].shape[0])]))
+    with open(os.path.join(out, "debris.json"), "w", encoding="utf-8") as f:
+        json.dump(dict(role=role, rule=f"8-связные компоненты ≤{DEBRIS_MAX_PX} px после очистки остатков α≤{RESIDUE_MAX_ALPHA}",
+                       status="кандидат на спрайт-лист эффектов разрушения; НЕ часть кадров; нарезка не выполнена",
+                       count=len(items), px_total=int(sum(i["px"] for i in items)), items=items),
+                  f, ensure_ascii=False, indent=1)
+    return len(items)
 
 
 def clean_4x_alpha(rgb, alpha):
@@ -293,9 +328,11 @@ def assemble_role(role_dir, check_only=False):
     edges.append(Wa)
     out_dir = os.path.join(role_dir, "assembled")
     os.makedirs(out_dir, exist_ok=True)
-    cl = clean_band(alpha_a, edges)
+    cl = clean_band(alpha_a, edges, rgb_a)
+    n_deb = export_debris(role_dir, role, cl["debris"], order, edges, y0)
     report["clean"] = dict(residue_px=cl["residue_px"], residue_by_frame=cl["residue_by_frame"],
-                           debris_comps=len(cl["debris"]), debris_px=cl["debris_px"], debris=cl["debris"])
+                           debris_comps=len(cl["debris"]), debris_px=cl["debris_px"],
+                           debris=[dict(px=d["px"], frame_slot=d["slot"] + 1) for d in cl["debris"]])
     report["verify"] = verify_subset(order, rgb_a, alpha_a, edges)
     if not report["verify"]["ok"]:
         report["errors"].append("нарушено правило «полоса ⊆ файлы автора»: " + str(report["verify"]))

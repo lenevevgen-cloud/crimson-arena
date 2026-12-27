@@ -1,0 +1,153 @@
+{
+ "role": "e3_reaper",
+ "rule": "8-связные компоненты ≤28 px после очистки остатков α≤40",
+ "status": "кандидат на спрайт-лист эффектов разрушения; НЕ часть кадров; нарезка не выполнена",
+ "count": 9,
+ "px_total": 146,
+ "items": [
+  {
+   "id": 1,
+   "file": "debris_001.png",
+   "frame_index": 1,
+   "px": 10,
+   "sheet_xyxy": [
+    68,
+    555,
+    71,
+    558
+   ],
+   "size": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": 2,
+   "file": "debris_002.png",
+   "frame_index": 1,
+   "px": 15,
+   "sheet_xyxy": [
+    234,
+    595,
+    238,
+    598
+   ],
+   "size": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": 3,
+   "file": "debris_003.png",
+   "frame_index": 5,
+   "px": 18,
+   "sheet_xyxy": [
+    1185,
+    621,
+    1189,
+    625
+   ],
+   "size": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": 4,
+   "file": "debris_004.png",
+   "frame_index": 5,
+   "px": 20,
+   "sheet_xyxy": [
+    1190,
+    540,
+    1196,
+    543
+   ],
+   "size": [
+    7,
+    4
+   ]
+  },
+  {
+   "id": 5,
+   "file": "debris_005.png",
+   "frame_index": 6,
+   "px": 21,
+   "sheet_xyxy": [
+    1271,
+    604,
+    1277,
+    607
+   ],
+   "size": [
+    7,
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "file": "debris_006.png",
+   "frame_index": 7,
+   "px": 22,
+   "sheet_xyxy": [
+    1501,
+    486,
+    1504,
+    492
+   ],
+   "size": [
+    4,
+    7
+   ]
+  },
+  {
+   "id": 7,
+   "file": "debris_007.png",
+   "frame_index": 7,
+   "px": 22,
+   "sheet_xyxy": [
+    1606,
+    627,
+    1610,
+    633
+   ],
+   "size": [
+    5,
+    7
+   ]
+  },
+  {
+   "id": 8,
+   "file": "debris_008.png",
+   "frame_index": 7,
+   "px": 9,
+   "sheet_xyxy": [
+    1720,
+    448,
+    1725,
+    449
+   ],
+   "size": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": 9,
+   "file": "debris_009.png",
+   "frame_index": 7,
+   "px": 9,
+   "sheet_xyxy": [
+    1728,
+    500,
+    1730,
+    503
+   ],
+   "size": [
+    3,
+    4
+   ]
+  }
+ ]
+}
