@@ -20,14 +20,61 @@ def _sprites():
     return A.generate_all_assets()["monsters"]
 
 
-def test_supply_files_present_and_match_author_copy() -> None:
-    """Файлы игры — побайтно та же поставка, что приняла приёмка (supply_h18d)."""
-    import hashlib
+def test_supply_is_author_copy_minus_outline_and_shadow() -> None:
+    """Игровая поставка = авторская (supply_h18d) минус снятые пиксели: цвет и форма не меняются, только альфа → 0."""
+    src_dir = os.path.join(ROOT, "reports", "step30.3", "ai3_author", "supply_h18d")
     for role in E3.E3_ROWS:
-        a = os.path.join(ROOT, "ai3_supply", f"{role}.png")
-        b = os.path.join(ROOT, "reports", "step30.3", "ai3_author", "supply_h18d", f"{role}.png")
-        assert os.path.exists(a), role
-        assert hashlib.sha256(open(a, "rb").read()).hexdigest() == hashlib.sha256(open(b, "rb").read()).hexdigest(), role
+        a = pygame.image.load(os.path.join(src_dir, f"{role}.png"))
+        b = pygame.image.load(os.path.join(ROOT, "ai3_supply", f"{role}.png"))
+        assert a.get_size() == b.get_size(), role
+        w, h = a.get_size()
+        for y in range(h):
+            for x in range(w):
+                pa, pb = a.get_at((x, y)), b.get_at((x, y))
+                if pa == pb:
+                    continue
+                assert pb.a == 0 and pa.a > 0, (role, x, y)  # единственное допустимое изменение — снятие в альфа 0
+
+
+def test_no_white_contour_left_on_cell_edges() -> None:
+    """Обводка P07 снята полностью: ни один непрозрачный пиксель P07 не касается прозрачности или края ячейки."""
+    for role in E3.E3_ROWS:
+        img = pygame.image.load(os.path.join(ROOT, "ai3_supply", f"{role}.png"))
+        cell = E3.BOSS_CELL if role in E3.BOSS_ROLES else 52
+        w, h = img.get_size()
+        for oy in range(0, h, cell):
+            for ox in range(0, w, cell):
+                for y in range(cell):
+                    for x in range(cell):
+                        p = img.get_at((ox + x, oy + y))
+                        if p.a == 0 or (p.r, p.g, p.b) != (242, 246, 255):
+                            continue
+                        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                            nx, ny = x + dx, y + dy
+                            if not (0 <= nx < cell and 0 <= ny < cell):
+                                raise AssertionError((role, x, y))
+                            if img.get_at((ox + nx, oy + ny)).a == 0:
+                                raise AssertionError((role, x, y))
+
+
+def test_sprinter_slot_uses_serpentine_frames() -> None:
+    """Решение хода 19: тип sprinter — кадры serpentine; подмена ai2 для sprinter не существовала."""
+    assert E3.REGULAR_ROLE["sprinter"] == "e3_serpentine"
+    d = _sprites()
+    assert len(d["sprinter"]["right"]) == 4
+
+
+def test_shadow_anchor_is_bottom_centre_of_role_bbox() -> None:
+    """Точка тени — нижняя-центральная точка bbox объединения кадров роли (без дрожания при анимации)."""
+    frames = E3.load_body("e3_zombie")["walk"]
+    canvases = [E3._place(f, 80, E3.NORMAL_OFFSET_Y) for f in frames]
+    rect = None
+    for f in canvases:
+        r = f.get_bounding_rect()
+        rect = r if rect is None else rect.union(r)
+    dx, dy = E3.shadow_anchor(canvases)
+    assert dx == int(round((rect.left + rect.right) / 2.0 - 40)), (dx, rect)  # центр bbox относительно центра холста 80
+    assert dy == rect.bottom - 40 - E3.SHADOW_LIFT, (dy, rect)                # низ bbox относительно центра холста
 
 
 def test_regular_types_use_e3_walk_frames() -> None:

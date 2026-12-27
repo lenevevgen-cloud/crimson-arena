@@ -8,7 +8,8 @@
   zombie, shield, spitter, toxic, tank, buffer, bomber, sprinter, burrower, collector, wasp, resonator → те же типы.
   Боссы: bonebreaker → уровень 1 (Костолом), broodmother → 2 (Плевунья-матка), demolisher → 3 (Подрывник-прототип),
   colossus → 4 (Колосс), reaper → 8 (Пустотный жнец). Уровни 5, 6, 7, 9, 10 остаются на ролях ai2 (ai2_bosses).
-  serpentine («Змея») — типа в игре нет; кадры есть в поставке, в игру не подключена (решение автора нужно).
+  serpentine («Змея») → тип sprinter (решение хода 19: кадры змеи — на зигзаг-движение спринтера, подмена ai2 для
+  sprinter не существовала). Следствие: e3_sprinter (авторский спринтер) пока без слота — решение автора нужно.
 
 Состояния, которые читает monsters_new (MN), сопоставлены с ближайшими строками листа:
   burrower: leap → leap, vuln → idle. Холмик (burrower_mound) — ai2_w12b, не заменяется (состояния в поставке нет).
@@ -18,7 +19,9 @@
 Боссы: фаза I — idle (два кадра, в цикле 4); фаза II — attackA/attackB (поза ярости); телеграф в кадры не берём —
 телеграф рисует игра (monsters.Monster._draw_telegraph). Решение фазы II — к ок автора.
 
-Тень: спрайты поставки без тени. Её рисует движок (monsters.Monster.draw, ENGINE_SHADOW_TYPES).
+Тень: спрайты поставки без запечённой тени (аудит хода 20: у wasp и sprinter тени вырезаны пайплайном
+tools/ai_art3/supply_clean.py). Тень рисует движок (monsters.Monster.draw, ENGINE_SHADOW_TYPES) по нижней-центральной
+точке bbox кадра роли: см. shadow_anchor().
 """
 import os
 import sys
@@ -39,7 +42,7 @@ REGULAR_ROLE: Dict[str, str] = {
     "tank": "e3_tank",
     "buffer": "e3_buffer",
     "bomber": "e3_bomber",
-    "sprinter": "e3_sprinter",
+    "sprinter": "e3_serpentine",  # ход 19 (решение автора): кадры змеи — на зигзаг-тип sprinter; e3_sprinter без слота
     "burrower": "e3_burrower",
     "collector": "e3_collector",
     "wasp": "e3_wasp",
@@ -67,6 +70,10 @@ BOSS_ROLES = tuple(sorted(set(BOSS_E3_BY_LEVEL.values())))
 BOSS_PHASE1_STATES = ("idle",)
 BOSS_PHASE2_STATES = ("attackA", "attackB")
 
+SHADOW_LIFT = 2                 # центр тени на 2 px выше линии ступней (нижняя точка bbox)
+# покадровые смещения тени по ролям (dx, dy) — только если опора роли не по центру; сейчас пусто
+SHADOW_NUDGE: Dict[str, tuple] = {}
+
 _BODY_CACHE: Dict[str, Dict[str, List[pygame.Surface]]] = {}
 _CACHE: Dict[str, dict] = {}
 
@@ -75,6 +82,22 @@ def _supply_dir() -> str:
     """Папка поставки: рядом с кодом; в сборке PyInstaller — в _MEIPASS (как menu_art в assets)."""
     base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base, "ai3_supply")
+
+
+def shadow_anchor(frames: List[pygame.Surface]):
+    """(dx, dy) центра тени относительно центра кадра: нижняя-центральная точка bbox объединения кадров роли.
+
+    Объединение кадров (а не одного кадра) — тень не дрожит при анимации. Пиксели кадров не меняются."""
+    if not frames:
+        return None
+    rect = None
+    for f in frames:
+        r = f.get_bounding_rect()
+        rect = r if rect is None else rect.union(r)
+    w, h = frames[0].get_size()
+    dx = (rect.left + rect.right) / 2.0 - w / 2.0
+    dy = rect.bottom - h / 2.0 - SHADOW_LIFT
+    return int(round(dx)), int(round(dy))
 
 
 def role_for_level(level: int) -> Optional[str]:

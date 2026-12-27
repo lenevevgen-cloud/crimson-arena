@@ -606,6 +606,43 @@ ENGINE_SHADOW_TYPES = frozenset({
 })
 
 
+_SHADOW_OFFSET_CACHE: Dict[tuple, tuple] = {}
+
+
+def _shadow_frames(m, sprites) -> list:
+    """Кадры роли для точки тени: направление «вправо» (зеркало не влияет на центр тени по выбранной точке)."""
+    if m.mtype == "boss" and m.profile is not None and m.profile.role:
+        out = []
+        for key in (f"boss_{m.profile.role}", f"boss_{m.profile.role}_p2"):
+            entry = sprites.get(key)
+            if isinstance(entry, dict):
+                out.extend(entry.get("right", []))
+        return out
+    entry = sprites.get(m.mtype)
+    if isinstance(entry, dict):
+        return list(entry.get("right", []))
+    out = []  # состояния MN (burrower, collector, wasp, resonator): без холмика и зеркал
+    for key, val in sprites.items():
+        if str(key).startswith(m.mtype + "_") and not str(key).endswith("_l") and "mound" not in str(key) \
+                and isinstance(val, list):
+            out.extend(val)
+    return out
+
+
+def _engine_shadow_offset(m, sprites, size: int):
+    """(dx, dy) тени от центра спрайта: кэш по типу и роли босса; нет кадров — прежнее смещение (size//2 - 4)."""
+    role = m.profile.role if (m.mtype == "boss" and m.profile is not None) else ""
+    key = (m.mtype, role)
+    if key not in _SHADOW_OFFSET_CACHE:
+        from ai3_monsters import SHADOW_NUDGE, shadow_anchor  # ИИ3, ход 20: точка тени по bbox кадра роли
+        anchor = shadow_anchor(_shadow_frames(m, sprites))
+        if anchor is None:
+            anchor = (0, size // 2 - 4)
+        nx, ny = SHADOW_NUDGE.get(role or m.mtype, (0, 0))
+        _SHADOW_OFFSET_CACHE[key] = (anchor[0] + nx, anchor[1] + ny)
+    return _SHADOW_OFFSET_CACHE[key]
+
+
 class Monster:
     """Экземпляр монстра на арене."""
 
@@ -1217,10 +1254,11 @@ class Monster:
             surf.blit(shadow, (sx - shadow.get_width() // 2, sy - shadow.get_height() // 2))
             sy -= int(self.z)
         elif self.mtype in ENGINE_SHADOW_TYPES and not (self.mtype == "burrower" and self.burrowed):
-            # ИИ3 (ход 18e, решение автора «тень всех ролей рисует движок»): спрайты ai2/ai3 без запечённой тени;
-            # та же геометрия, что у процедурной тени _draw_monster (ширина 0.95·size, высота 0.32·size, у низа тела)
+            # ИИ3 (ход 18e, решение автора «тень всех ролей рисует движок»; ход 20: положение — по нижней-центральной
+            # точке bbox кадра роли, а не по фиксированному смещению). Ширина 0.95·size, высота 0.32·size — как было.
             size = MONSTER_SIZES.get(self.mtype, 48)
-            _draw_shadow(surf, sx, sy + size // 2 - 4, int(size * 0.95), int(size * 0.32))
+            dx, dy = _engine_shadow_offset(self, monster_sprites, size)
+            _draw_shadow(surf, sx + dx, sy + dy, int(size * 0.95), int(size * 0.32))
 
         # Аура элиты — цвет аффикса, пульсирует; поверхность берётся из кэша
         if self.elite:

@@ -94,9 +94,9 @@ E3_TELEGRAPH_STATE = "telegraph"
 # финальному игровому тесту, сейчас не делается.
 E3_ACCEPTED_DEVIATIONS: Dict[str, float] = {
     "e3_bonebreaker": 0.16,
-    "e3_broodmother": 0.19,
+    "e3_broodmother": 0.20,  # ход 20: было 0.19; сдвиг от снятия обводки (контур входил в область телеграфа)
     "e3_demolisher": 0.05,
-    "e3_colossus": 0.35,
+    "e3_colossus": 0.34,  # ход 20: было 0.35; тот же сдвиг от снятия обводки
     "e3_reaper": 0.37,
 }
 E3_ACCEPTED_TOLERANCE = 0.005
