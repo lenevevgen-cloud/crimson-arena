@@ -1,0 +1,39 @@
+{
+ "role": "e3_bonebreaker",
+ "sheet": "sheet-08.png",
+ "band_y": [
+  26,
+  370
+ ],
+ "erased": [
+  {
+   "frame": 8,
+   "owner": 7,
+   "px": 1,
+   "sheet_x": [
+    1701,
+    1702
+   ],
+   "sheet_y": [
+    227,
+    228
+   ],
+   "rule": "contact",
+   "contact": [
+    3,
+    0
+   ],
+   "reason": "контакт по силуэту: кадр 07 3 против 0"
+  }
+ ],
+ "unresolved": [],
+ "notes": [],
+ "file_changes": [
+  {
+   "file": "frame_08.png",
+   "erased_px": 1,
+   "opaque_before": 23996,
+   "opaque_after": 23995
+  }
+ ]
+}

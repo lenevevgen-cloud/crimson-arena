@@ -1,0 +1,39 @@
+{
+ "role": "e3_demolisher",
+ "sheet": "sheet-09.png",
+ "band_y": [
+  56,
+  368
+ ],
+ "erased": [
+  {
+   "frame": 6,
+   "owner": 5,
+   "px": 6,
+   "sheet_x": [
+    1171,
+    1172
+   ],
+   "sheet_y": [
+    228,
+    234
+   ],
+   "rule": "contact",
+   "contact": [
+    8,
+    0
+   ],
+   "reason": "контакт по силуэту: кадр 05 8 против 0"
+  }
+ ],
+ "unresolved": [],
+ "notes": [],
+ "file_changes": [
+  {
+   "file": "frame_06.png",
+   "erased_px": 6,
+   "opaque_before": 41288,
+   "opaque_after": 41282
+  }
+ ]
+}

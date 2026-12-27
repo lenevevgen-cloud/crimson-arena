@@ -1,0 +1,64 @@
+{
+ "role": "e3_reaper",
+ "sheet": "sheet-07.png",
+ "band_y": [
+  323,
+  681
+ ],
+ "erased": [
+  {
+   "frame": 4,
+   "owner": 3,
+   "px": 10,
+   "sheet_x": [
+    706,
+    708
+   ],
+   "sheet_y": [
+    463,
+    470
+   ],
+   "rule": "contact",
+   "contact": [
+    8,
+    0
+   ],
+   "reason": "контакт по силуэту: кадр 03 8 против 0"
+  },
+  {
+   "frame": 3,
+   "owner": 4,
+   "px": 30,
+   "sheet_x": [
+    725,
+    728
+   ],
+   "sheet_y": [
+    472,
+    486
+   ],
+   "rule": "contact",
+   "contact": [
+    0,
+    16
+   ],
+   "reason": "контакт по силуэту: кадр 04 16 против 0"
+  }
+ ],
+ "unresolved": [],
+ "notes": [],
+ "file_changes": [
+  {
+   "file": "frame_03.png",
+   "erased_px": 30,
+   "opaque_before": 44294,
+   "opaque_after": 44264
+  },
+  {
+   "file": "frame_04.png",
+   "erased_px": 10,
+   "opaque_before": 50304,
+   "opaque_after": 50294
+  }
+ ]
+}
