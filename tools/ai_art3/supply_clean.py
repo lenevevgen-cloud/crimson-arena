@@ -13,9 +13,14 @@
    Тень, соединённая с телом (например, sprinter в ходьбе), этим правилом НЕ снимается — только отчёт.
 3. Пиксели тела не перекрашиваются и не сдвигаются. Цвет любого оставшегося пикселя = цвету автора.
 
+Ход 21 (решение автора): уточнённое правило «плоская тёмная полоса» (шаг 4): тёмно-синие пиксели (яркость < 50,
+синий ≥ красный), 4-связная компонента ≥ 20 px, высота ≤ 5 px, верх не выше низа тела на 6 px. Тень, соединённая с ногами,
+ловится именно так (отдельная компонента — по тёмным пикселям, а не по всем непрозрачным). Режется ТОЛЬКО для кадров из
+FLAT_BAND_APPROVED (одобренные автором). Остальные найденные кандидаты пишутся в лог как «на ок», не режутся.
+
 Запуск из корня репозитория:
   /tmp/venv_arena/bin/python tools/ai_art3/supply_clean.py
-Лог: reports/step30.3/ai3_author/clean_h20/clean_log.json
+Лог: reports/step30.3/ai3_author/clean_h21/clean_log.json (ход 20 — clean_h20/)
 """
 import json
 import os
@@ -30,7 +35,7 @@ import pygame  # noqa: E402
 
 SRC = os.path.join(ROOT, "reports", "step30.3", "ai3_author", "supply_h18d")
 DST = os.path.join(ROOT, "ai3_supply")
-LOG = os.path.join(ROOT, "reports", "step30.3", "ai3_author", "clean_h20", "clean_log.json")
+LOG = os.path.join(ROOT, "reports", "step30.3", "ai3_author", "clean_h21", "clean_log.json")  # ход 20: clean_h20/clean_log.json
 P07 = (242, 246, 255)
 BOSS_CELL = 128
 REG_CELL = 52
@@ -40,6 +45,8 @@ SHADOW_MAX_LUM = 50
 SHADOW_MAX_H = 5           # высота плоской тени, px
 SHADOW_DARK_SHARE = 0.8    # доля чёрно-синих пикселей в компоненте
 SHADOW_BELOW_BODY = 6  # компонента не выше низа тела более чем на 6 px
+# ход 21: кадры (роль, ряд, колонка), в которых уточнённое правило «плоская полоса» режется (решение автора)
+FLAT_BAND_APPROVED = {("e3_sprinter", 1, 0)}  # sprinter walk0: плоская тень под ногами, соединённая с ногами
 
 
 def _cell(role: str) -> int:
@@ -138,26 +145,72 @@ def _strip_shadow(cell_surf: pygame.Surface, cell: int):
     return n_px, boxes
 
 
+def _flat_dark_bands(cell_surf: pygame.Surface, cell: int):
+    """Шаг 4 (ход 21): кандидаты «плоская тёмная полоса» — тёмные пиксели, 4-связная компонента ≥ 20 px,
+    высота ≤ 5 px, верх не выше низа тела на 6 px. Возвращает список (n_px, bbox, точки). Ничего не меняет."""
+    def dark(p):
+        return p.a > 0 and _lum(p) < SHADOW_MAX_LUM and p.b >= p.r
+    opaque = [(x, y) for y in range(cell) for x in range(cell) if cell_surf.get_at((x, y)).a > 0]
+    if not opaque:
+        return []
+    body_bottom = max(y for _, y in opaque)
+    seen = set()
+    found = []
+    for y0 in range(cell):
+        for x0 in range(cell):
+            if (x0, y0) in seen or not dark(cell_surf.get_at((x0, y0))):
+                continue
+            stack = [(x0, y0)]
+            seen.add((x0, y0))
+            pts = []
+            while stack:
+                x, y = stack.pop()
+                pts.append((x, y))
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < cell and 0 <= ny < cell and (nx, ny) not in seen and dark(cell_surf.get_at((nx, ny))):
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            ys = [y for _, y in pts]
+            xs = [x for x, _ in pts]
+            if len(pts) >= SHADOW_MIN_PX and max(ys) - min(ys) + 1 <= SHADOW_MAX_H and min(ys) >= body_bottom - SHADOW_BELOW_BODY:
+                found.append((len(pts), [min(xs), min(ys), max(xs), max(ys)], pts))
+    return found
+
+
 def clean_role(role: str):
     """Чистка одной роли: возвращает (поверхность листа, статистика). Лист автора не меняется."""
     out = pygame.image.load(os.path.join(SRC, f"{role}.png")).copy()
     cell = _cell(role)
     W, H = out.get_size()
-    stats = {"role": role, "cell": cell, "outline_px": 0, "shadow_px": 0, "shadow_items": [], "frames": []}
+    stats = {"role": role, "cell": cell, "outline_px": 0, "shadow_px": 0, "shadow_items": [], "frames": [],
+             "flat_band_items": [], "flat_band_candidates": []}
     for r in range(H // cell):
         for c in range(W // cell):
             rect = pygame.Rect(c * cell, r * cell, cell, cell)
             work = out.subsurface(rect).copy()
             o = _strip_outline(work, cell)  # список (x, y, проход)
             n_sh, boxes = _strip_shadow(work, cell)
-            if o or n_sh:
+            bands = _flat_dark_bands(work, cell)
+            approved = (role, r, c) in FLAT_BAND_APPROVED
+            n_band = 0
+            for n_px, bb, pts in bands:
+                if approved:
+                    for x, y in pts:
+                        work.set_at((x, y), (0, 0, 0, 0))
+                    n_band += n_px
+                    stats["flat_band_items"].append({"frame_rc": [r, c], "px": n_px, "bbox_x0_y0_x1_y1": bb, "cut": True})
+                else:
+                    stats["flat_band_candidates"].append({"frame_rc": [r, c], "px": n_px, "bbox_x0_y0_x1_y1": bb, "cut": False})
+            if o or n_sh or n_band:
                 out.fill((0, 0, 0, 0), rect)
                 out.blit(work, rect.topleft)
             stats["outline_px"] += len(o)
             stats["shadow_px"] += n_sh
+            stats["flat_band_px"] = stats.get("flat_band_px", 0) + n_band
             for bb in boxes:
                 stats["shadow_items"].append({"frame_rc": [r, c], "bbox_x0_y0_x1_y1": bb})
-            stats["frames"].append({"row": r, "col": c, "outline": len(o), "shadow": n_sh,
+            stats["frames"].append({"row": r, "col": c, "outline": len(o), "shadow": n_sh, "flat_band": n_band,
                                     "outline_passes": max([p for _, _, p in o], default=0)})
     return out, stats
 

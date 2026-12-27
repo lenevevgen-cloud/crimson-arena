@@ -79,6 +79,23 @@ def test_phase_two_uses_other_pose_and_no_hue() -> None:
         assert pygame.image.tobytes(f2, "RGBA") in {pygame.image.tobytes(x, "RGBA") for x in d[f"boss_{role}_p2"]["right"]}, n
 
 
+def test_strip_outline_roles_have_no_edge_p07() -> None:
+    """Ход 21 (решение автора): у striker, swarm, final — P07 у края (касается прозрачности/холста) снят полностью."""
+    d = _sprites()
+    for role in sorted(B.STRIP_OUTLINE_ROLES):
+        for key in (f"boss_{role}", f"boss_{role}_p2"):
+            for img in d[key]["right"]:
+                for y in range(B.NATIVE):
+                    for x in range(B.NATIVE):
+                        p = img.get_at((x, y))
+                        if p.a == 0 or (p.r, p.g, p.b) != (242, 246, 255):
+                            continue
+                        edge = any(not (0 <= x + dx < B.NATIVE and 0 <= y + dy < B.NATIVE)
+                                   or img.get_at((x + dx, y + dy)).a == 0
+                                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                        assert not edge, (role, key, x, y)
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     ok = 0
