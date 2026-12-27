@@ -47,6 +47,8 @@ SHADOW_DARK_SHARE = 0.8    # доля чёрно-синих пикселей в 
 SHADOW_BELOW_BODY = 6  # компонента не выше низа тела более чем на 6 px
 # ход 21: кадры (роль, ряд, колонка), в которых уточнённое правило «плоская полоса» режется (решение автора)
 FLAT_BAND_APPROVED = {("e3_sprinter", 1, 0)}  # sprinter walk0: плоская тень под ногами, соединённая с ногами
+# ход 26 (остатки хода 21): bomber walk0 — предикат проходит (72 px), вырезан α=0 в ai3_supply (h26_remnants/cut_log.json); лог хода 21 не меняется
+FLAT_BAND_APPROVED.add(("e3_bomber", 1, 0))
 
 
 def _cell(role: str) -> int:
