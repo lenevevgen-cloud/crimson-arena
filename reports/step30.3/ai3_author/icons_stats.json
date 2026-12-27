@@ -1,0 +1,134 @@
+{
+ "components": 18,
+ "assigned": {
+  "zombie": 1,
+  "shield": 1,
+  "spitter": 1,
+  "toxic": 1,
+  "tank": 1,
+  "buffer": 1,
+  "bomber": 1,
+  "sprinter": 1,
+  "burrower": 1,
+  "collector": 1,
+  "wasp": 1,
+  "resonator": 1,
+  "serpentine": 1,
+  "bonebreaker": 1,
+  "broodmother": 1,
+  "demolisher": 1,
+  "colossus": 1,
+  "reaper": 1
+ },
+ "dropped_small": 0,
+ "bbox": {
+  "zombie": [
+   14,
+   56,
+   246,
+   299
+  ],
+  "shield": [
+   260,
+   51,
+   499,
+   297
+  ],
+  "spitter": [
+   521,
+   56,
+   749,
+   296
+  ],
+  "toxic": [
+   770,
+   53,
+   1015,
+   299
+  ],
+  "tank": [
+   1025,
+   51,
+   1276,
+   300
+  ],
+  "buffer": [
+   1298,
+   56,
+   1522,
+   295
+  ],
+  "bomber": [
+   22,
+   336,
+   218,
+   602
+  ],
+  "sprinter": [
+   252,
+   350,
+   507,
+   606
+  ],
+  "burrower": [
+   515,
+   367,
+   756,
+   611
+  ],
+  "collector": [
+   775,
+   350,
+   1011,
+   599
+  ],
+  "wasp": [
+   1033,
+   336,
+   1251,
+   619
+  ],
+  "resonator": [
+   1300,
+   345,
+   1519,
+   616
+  ],
+  "serpentine": [
+   20,
+   643,
+   220,
+   930
+  ],
+  "bonebreaker": [
+   242,
+   637,
+   495,
+   931
+  ],
+  "broodmother": [
+   509,
+   649,
+   753,
+   938
+  ],
+  "demolisher": [
+   770,
+   640,
+   1008,
+   935
+  ],
+  "colossus": [
+   1028,
+   643,
+   1280,
+   938
+  ],
+  "reaper": [
+   1301,
+   639,
+   1517,
+   945
+  ]
+ }
+}

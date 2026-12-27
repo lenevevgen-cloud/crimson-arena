@@ -1,0 +1,51 @@
+{
+ "zombie": {
+  "frames_src": 9,
+  "frames_out": 9,
+  "bright_share_src": 0.0061,
+  "bright_share_out_body": 0.0079
+ },
+ "shield": {
+  "frames_src": 9,
+  "frames_out": 9,
+  "bright_share_src": 0.0043,
+  "bright_share_out_body": 0.0055
+ },
+ "bonebreaker": {
+  "frames_src": 8,
+  "frames_out": 8,
+  "bright_share_src": 0.0092,
+  "bright_share_out_body": 0.0135,
+  "darkcontour_note": "кандидат тёмной кромки P00 1 px только для bonebreaker (решение автора)"
+ },
+ "icons": {
+  "mode": "rgba",
+  "alpha_partial_share": 0.0493,
+  "cell": [
+   256,
+   341
+  ],
+  "order": [
+   "zombie",
+   "shield",
+   "spitter",
+   "toxic",
+   "tank",
+   "buffer",
+   "bomber",
+   "sprinter",
+   "burrower",
+   "collector",
+   "wasp",
+   "resonator",
+   "serpentine",
+   "bonebreaker",
+   "broodmother",
+   "demolisher",
+   "colossus",
+   "reaper"
+  ],
+  "cut_enclosed_px": 8811,
+  "decontaminated_px": 12551
+ }
+}
