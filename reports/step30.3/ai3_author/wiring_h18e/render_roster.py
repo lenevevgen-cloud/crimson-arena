@@ -78,7 +78,8 @@ def main() -> int:
     if mode not in ("before", "after"):
         print("usage: render_roster.py before|after")
         return 2
-    pygame.image.save(roster(mode == "before"), os.path.join(OUT, f"roster_{mode}.png"))
+    name = sys.argv[2] if len(sys.argv) > 2 else f"roster_{mode}.png"  # ход 20: имя файла параметром
+    pygame.image.save(roster(mode == "before"), os.path.join(OUT, name))
     print("saved", mode)
     return 0
 
