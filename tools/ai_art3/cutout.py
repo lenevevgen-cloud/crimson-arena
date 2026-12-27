@@ -369,8 +369,12 @@ def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None,
 
 
 def process_sheet_content(sheet_name, out_dir, allowed_arr, allowed_list, rows_all, sheet_path, outline=False):
-    """ход 17: нарезка ПО СОДЕРЖИМОМУ (решение автора). Кадры = кластеры по перекрытию X (content_cut.plan_band).
-    Роль без FAIL пишется в out_dir; роль с FAIL не пишется (вертикальные срезы отклонены автором)."""
+    """ход 17: нарезка ПО СОДЕРЖИМОМУ. Конвейер полосы (bridge_cut.plan_band_pipeline):
+    раздвиг чистых стыков (без потерь) → отсечка мостов по правилу (потеря ≤300, перенос ≤300; иначе мост не режется)
+    → приписка фрагментов владельцу и мелких обломков ≤28 px к ближайшему кадру → кадры.
+    Роль с FAIL не пишется (строгий режим). Все массивы — в виртуальных координатах (с зазорами раздвига)."""
+    import bridge_cut as BC
+    import shift_cut as SH
     rgb, alpha, mode = load_sheet(sheet_path)
     cut = cut_sheet(rgb, rows_all, alpha)
     a = cut["alpha"]
@@ -379,27 +383,40 @@ def process_sheet_content(sheet_name, out_dir, allowed_arr, allowed_list, rows_a
     rows_sorted = sorted(rows_all, key=lambda r: r["y"])
     if len(bands) != len(rows_sorted):
         raise ValueError(f"{sheet_name}: полос содержимого {len(bands)} ≠ ролей {len(rows_sorted)}")
-    stats = {"sheet": sheet_name, "mode": mode, "cut": "content", "sheet_edge_touch": edge_touch,
+    stats = {"sheet": sheet_name, "mode": mode, "cut": "content+shift+bridge", "sheet_edge_touch": edge_touch,
              "bands": [list(b) for b in bands], "roles": {}}
+    W = a.shape[1]
     for (y0, y1), row in zip(bands, rows_sorted):
         n = row["count"]
         cell = SP.cell_for(row["role"])
-        alpha_b = a[y0:y1]
-        plan = CC.plan_band(alpha_b, n)
-        if plan["fails"]:
-            # строгий режим: роль с FAIL не пишется (проба со срезами отклонена автором, ход 17)
-            stats["roles"][row["role"]] = {"cell": cell, "mode": "fail", "frames": 0, "fails": plan["fails"],
-                                           "band": [int(y0), int(y1)], "states": row["states"]}
+        edges = frame_edges(W, n)                       # номинальные границы, исходные координаты
+        pl = BC.plan_band_pipeline(a[y0:y1], cut["rgb2"][y0:y1], n, edges)
+        summary = dict(gaps=[int(g) for g in pl["gaps"]],
+                       cuts=[dict(boundary=c["boundary"], col=c["col"], loss=c["loss"], contact=c["contact"],
+                                  comps=c["comps"]) for c in pl["cuts"]],
+                       bridges=[dict(boundary=b["boundary"], nominal=b["nominal"], window=b["window"],
+                                     reason=b["reason"], best=b["best"]) for b in pl["bridges"]],
+                       debris=pl["debris"], fragments=[{k: v for k, v in f.items()} for f in pl["fragments"]])
+        if pl["fails"]:
+            # строгий режим: роль с FAIL не пишется
+            stats["roles"][row["role"]] = {"cell": cell, "mode": "fail", "frames": 0, "fails": pl["fails"],
+                                           "band": [int(y0), int(y1)], "states": row["states"], **summary}
             continue
-        owner, vinfo = plan["owner"], None
-        tgt = out_dir
+        vm = pl["vmap"]
+        Wv = pl["alpha_v"].shape[1]
+        gaps = pl["gaps"]
+        alpha_v = pl["alpha_v"]
+        owner = pl["owner"]
+        rgb2_v = pl["rgb_v"]
+        ti_v, _ = BC.insert_gaps(cut["interior"][y0:y1], gaps, SH.SHIFT_GAP)
+        tb_v, _ = BC.insert_gaps(cut["rgb"][y0:y1], gaps, SH.SHIFT_GAP)
+        tr_v, _ = BC.insert_gaps(cut["rgb2"][y0:y1], gaps, SH.SHIFT_GAP)
         tag = "content"
-        frames = [(owner == i + 1, cut["rgb2"][y0:y1]) for i in range(n)]
-        origins = frame_edges(a.shape[1], n)[:n]          # номинальные ячейки — только для раскладки внутри клетки
+        frames = [(owner == i + 1, rgb2_v) for i in range(n)]
+        origins = [int(vm[min(int(e), W - 1)]) if e < W else Wv for e in edges[:n]]
         m_fit = MARGIN + (OUTLINE_PX if outline else 0)
         outs, s, bbox = downscale_shifted(frames, origins, cell, allowed_arr, allowed_list, margin=m_fit)
         outs_body = outs
-        # контроль: ни один пиксель кадра не на краю клетки (обрезка клеткой)
         clip_px = int(sum(int(o[0, :, 3].sum() + o[-1, :, 3].sum() + o[:, 0, 3].sum() + o[:, -1, 3].sum())
                           for o in outs_body))
         if outline:
@@ -415,22 +432,19 @@ def process_sheet_content(sheet_name, out_dir, allowed_arr, allowed_list, rows_a
             idx += count
         if idx != len(outs):
             raise ValueError(f"{row['role']}: кадров {len(outs)} ≠ сумме состояний {idx}")
-        os.makedirs(tgt, exist_ok=True)
-        save_body(os.path.join(tgt, f"{row['role']}.png"), states_frames, cell)
-        ti = cut["interior"][y0:y1]
-        tb = cut["rgb"][y0:y1]
-        tr = cut["rgb2"][y0:y1]
-        dark_before = int(sum(int((f[0] & ti & (tb.max(axis=2) <= T_BG)).sum()) for f in frames))
-        dark_after = int(sum(int((f[0] & ti & (tr.max(axis=2) <= T_BG)).sum()) for f in frames))
-        interior_same = bool(np.array_equal(tr[ti], tb[ti]))
+        os.makedirs(out_dir, exist_ok=True)
+        save_body(os.path.join(out_dir, f"{row['role']}.png"), states_frames, cell)
+        dark_before = int(sum(int((f[0] & ti_v & (tb_v.max(axis=2) <= T_BG)).sum()) for f in frames))
+        dark_after = int(sum(int((f[0] & ti_v & (tr_v.max(axis=2) <= T_BG)).sum()) for f in frames))
+        interior_same = bool(np.array_equal(tr_v[ti_v], tb_v[ti_v]))
         stats["roles"][row["role"]] = {
             "cell": cell, "scale": round(s, 4), "bbox_src": [int(v) for v in bbox], "frames": len(outs),
-            "states": row["states"], "mode": tag, "fails": plan["fails"], "valley": vinfo,
-            "attach": plan["attach"] if not plan["fails"] else None, "clip_px": clip_px,
-            "dark_interior_before": dark_before, "dark_interior_after": dark_after,
+            "states": row["states"], "mode": tag, "fails": [], "valley": None,
+            "attach": pl["debris"] + [dict(px=f["px"], to=f["owner"], gap=0) for f in pl["fragments"]],
+            "clip_px": clip_px, "dark_interior_before": dark_before, "dark_interior_after": dark_after,
             "interior_rgb_unchanged": interior_same, "area_ratio": round(float(area_ratio), 3),
             "area_ok": bool(area_ratio >= AREA_MIN), "invariant_ok": bool(dark_before == dark_after and interior_same),
-            "outline": bool(outline), "fit_margin": int(m_fit), "band": [int(y0), int(y1)],
+            "outline": bool(outline), "fit_margin": int(m_fit), "band": [int(y0), int(y1)], **summary,
         }
     return stats
 

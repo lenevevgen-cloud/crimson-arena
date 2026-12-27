@@ -105,6 +105,34 @@ def _cluster_info(members):
                 y0=min(m["y0"] for m in members), y1=max(m["y1"] for m in members))
 
 
+def grow_windows(owner, frames_c):
+    """Окна кадров: bbox + до PAD_PX по каждой стороне, но не в чужое содержимое (owner ≠ 0 и ≠ i+1)."""
+    H, W = owner.shape
+    frames_out = []
+    for i, f in enumerate(frames_c):
+        win = [f["y0"], f["x0"], f["y1"], f["x1"]]       # y0,x0,y1,x1 (y1/x1 исключительно)
+        for side in range(4):
+            for _ in range(PAD_PX):
+                y0, x0, y1, x1 = win
+                ny0, nx0, ny1, nx1 = y0, x0, y1, x1
+                if side == 0 and y0 > 0:
+                    ny0 = y0 - 1; strip = owner[ny0, x0:x1]
+                elif side == 1 and x0 > 0:
+                    nx0 = x0 - 1; strip = owner[y0:y1, nx0]
+                elif side == 2 and y1 < H:
+                    ny1 = y1 + 1; strip = owner[y1, x0:x1]
+                elif side == 3 and x1 < W:
+                    nx1 = x1 + 1; strip = owner[y0:y1, x1]
+                else:
+                    break
+                if np.any((strip != 0) & (strip != i + 1)):
+                    break
+                win = [ny0, nx0, ny1, nx1]
+        frames_out.append(dict(index=i, ids=f.get("ids", []), px=f.get("px", 0),
+                               bbox=[f["y0"], f["x0"], f["y1"], f["x1"]], window=win))
+    return frames_out
+
+
 def plan_band(alpha_band, n_frames):
     """Кадры одной полосы роли. alpha_band — булева маска полосы (H×W). Возвращает dict с кадрами и диагностикой."""
     lab, comps = label_components(alpha_band)
@@ -152,28 +180,7 @@ def plan_band(alpha_band, n_frames):
     owner = np.zeros((H, W), np.int32)            # 0 — нет содержимого; i+1 — кадр i
     for i, f in enumerate(frames_c):
         owner[np.isin(lab, f["ids"])] = i + 1
-    frames_out = []
-    for i, f in enumerate(frames_c):
-        win = [f["y0"], f["x0"], f["y1"], f["x1"]]       # y0,x0,y1,x1 (y1/x1 исключительно)
-        for side in range(4):
-            for _ in range(PAD_PX):
-                y0, x0, y1, x1 = win
-                ny0, nx0, ny1, nx1 = y0, x0, y1, x1
-                if side == 0 and y0 > 0:
-                    ny0 = y0 - 1; strip = owner[ny0, x0:x1]
-                elif side == 1 and x0 > 0:
-                    nx0 = x0 - 1; strip = owner[y0:y1, nx0]
-                elif side == 2 and y1 < H:
-                    ny1 = y1 + 1; strip = owner[y1, x0:x1]
-                elif side == 3 and x1 < W:
-                    nx1 = x1 + 1; strip = owner[y0:y1, x1]
-                else:
-                    break
-                if np.any((strip != 0) & (strip != i + 1)):
-                    break
-                win = [ny0, nx0, ny1, nx1]
-        frames_out.append(dict(index=i, ids=f["ids"], px=f["px"],
-                               bbox=[f["y0"], f["x0"], f["y1"], f["x1"]], window=win))
+    frames_out = grow_windows(owner, frames_c)
     # автотест (полоса): в окне каждого кадра нет содержимого другого кадра
     for i, fo in enumerate(frames_out):
         wy0, wx0, wy1, wx1 = fo["window"]
