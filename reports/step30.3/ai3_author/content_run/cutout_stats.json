@@ -1,0 +1,1034 @@
+[
+ {
+  "sheet": "sheet-01.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    52,
+    306
+   ],
+   [
+    408,
+    668
+   ]
+  ],
+  "roles": {
+   "e3_zombie": {
+    "cell": 52,
+    "scale": 0.166,
+    "bbox_src": [
+     -44,
+     0,
+     221,
+     254
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [
+     {
+      "px": 191,
+      "to": 7,
+      "gap": 12
+     }
+    ],
+    "clip_px": 0,
+    "dark_interior_before": 5445,
+    "dark_interior_after": 5445,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.003,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     52,
+     306
+    ]
+   },
+   "e3_shield": {
+    "cell": 52,
+    "scale": 0.1692,
+    "bbox_src": [
+     -25,
+     0,
+     229,
+     260
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 24792,
+    "dark_interior_after": 24792,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.997,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     408,
+     668
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-02.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    65,
+    295
+   ],
+   [
+    403,
+    637
+   ]
+  ],
+  "roles": {
+   "e3_spitter": {
+    "cell": 52,
+    "scale": 0.1375,
+    "bbox_src": [
+     -62,
+     0,
+     258,
+     230
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 15997,
+    "dark_interior_after": 15997,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.001,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     65,
+     295
+    ]
+   },
+   "e3_toxic": {
+    "cell": 52,
+    "scale": 0.1566,
+    "bbox_src": [
+     -49,
+     0,
+     232,
+     234
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 12960,
+    "dark_interior_after": 12960,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.999,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     403,
+     637
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-03.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    38,
+    327
+   ],
+   [
+    399,
+    649
+   ]
+  ],
+  "roles": {
+   "e3_tank": {
+    "cell": 52,
+    "scale": 0.1522,
+    "bbox_src": [
+     -11,
+     0,
+     244,
+     289
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 21994,
+    "dark_interior_after": 21994,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.999,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     38,
+     327
+    ]
+   },
+   "e3_buffer": {
+    "cell": 52,
+    "scale": 0.1477,
+    "bbox_src": [
+     -36,
+     0,
+     262,
+     250
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 38952,
+    "dark_interior_after": 38952,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.997,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     399,
+     649
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-04.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    99,
+    346
+   ],
+   [
+    453,
+    667
+   ]
+  ],
+  "roles": {
+   "e3_bomber": {
+    "cell": 52,
+    "scale": 0.1781,
+    "bbox_src": [
+     -23,
+     0,
+     204,
+     247
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 7419,
+    "dark_interior_after": 7419,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.997,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     99,
+     346
+    ]
+   },
+   "e3_sprinter": {
+    "cell": 52,
+    "scale": 0.176,
+    "bbox_src": [
+     -8,
+     0,
+     242,
+     214
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 17122,
+    "dark_interior_after": 17122,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.0,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     453,
+     667
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-05.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    58,
+    323
+   ],
+   [
+    423,
+    654
+   ]
+  ],
+  "roles": {
+   "e3_burrower": {
+    "cell": 52,
+    "scale": 0.166,
+    "bbox_src": [
+     -13,
+     0,
+     250,
+     265
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "emerge",
+      2
+     ],
+     [
+      "leap",
+      2
+     ],
+     [
+      "idle",
+      2
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [
+     {
+      "px": 67,
+      "to": 0,
+      "gap": 0
+     },
+     {
+      "px": 26,
+      "to": 2,
+      "gap": 3
+     }
+    ],
+    "clip_px": 0,
+    "dark_interior_before": 12788,
+    "dark_interior_after": 12788,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.011,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     58,
+     323
+    ]
+   },
+   "e3_collector": {
+    "cell": 52,
+    "scale": 0.163,
+    "bbox_src": [
+     -32,
+     0,
+     238,
+     231
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "valley_probe",
+    "fails": [
+     "кластеров 8 < кадров 9"
+    ],
+    "valley": {
+     "cuts": [
+      231,
+      456,
+      721,
+      943,
+      1177,
+      1408,
+      1680,
+      1922
+     ],
+     "cut_comps": 1,
+     "cut_px": 29716
+    },
+    "attach": null,
+    "clip_px": 0,
+    "dark_interior_before": 27693,
+    "dark_interior_after": 27693,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.999,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     423,
+     654
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-06.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    70,
+    324
+   ],
+   [
+    416,
+    645
+   ]
+  ],
+  "roles": {
+   "e3_wasp": {
+    "cell": 52,
+    "scale": 0.1712,
+    "bbox_src": [
+     1,
+     0,
+     258,
+     254
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 2163,
+    "dark_interior_after": 2163,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.014,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     70,
+     324
+    ]
+   },
+   "e3_resonator": {
+    "cell": 52,
+    "scale": 0.1888,
+    "bbox_src": [
+     2,
+     0,
+     235,
+     229
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "walk",
+      4
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 15748,
+    "dark_interior_after": 15748,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.0,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     416,
+     645
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-07.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    75,
+    239
+   ],
+   [
+    323,
+    671
+   ]
+  ],
+  "roles": {
+   "e3_serpentine": {
+    "cell": 52,
+    "scale": 0.1753,
+    "bbox_src": [
+     -29,
+     0,
+     222,
+     164
+    ],
+    "frames": 9,
+    "states": [
+     [
+      "walk",
+      4
+     ],
+     [
+      "idle",
+      2
+     ],
+     [
+      "attack",
+      3
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 2302,
+    "dark_interior_after": 2302,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.995,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     75,
+     239
+    ]
+   },
+   "e3_reaper": {
+    "cell": 128,
+    "scale": 0.3333,
+    "bbox_src": [
+     -39,
+     0,
+     321,
+     348
+    ],
+    "frames": 7,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      1
+     ]
+    ],
+    "mode": "valley_probe",
+    "fails": [
+     "кластеров 6 < кадров 7"
+    ],
+    "valley": {
+     "cuts": [
+      245,
+      528,
+      888,
+      1165,
+      1439,
+      1717
+     ],
+     "cut_comps": 5,
+     "cut_px": 115094
+    },
+    "attach": null,
+    "clip_px": 0,
+    "dark_interior_before": 12667,
+    "dark_interior_after": 12667,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 0.999,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     323,
+     671
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-08.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    26,
+    369
+   ],
+   [
+    383,
+    752
+   ]
+  ],
+  "roles": {
+   "e3_bonebreaker": {
+    "cell": 128,
+    "scale": 0.3499,
+    "bbox_src": [
+     -40,
+     0,
+     249,
+     343
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "mode": "valley_probe",
+    "fails": [
+     "кластеров 7 < кадров 8",
+     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
+    ],
+    "valley": {
+     "cuts": [
+      249,
+      495,
+      710,
+      973,
+      1199,
+      1447,
+      1703
+     ],
+     "cut_comps": 4,
+     "cut_px": 86286
+    },
+    "attach": null,
+    "clip_px": 0,
+    "dark_interior_before": 15234,
+    "dark_interior_after": 15234,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.002,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     26,
+     369
+    ]
+   },
+   "e3_broodmother": {
+    "cell": 128,
+    "scale": 0.3252,
+    "bbox_src": [
+     -45,
+     0,
+     248,
+     369
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "mode": "content",
+    "fails": [],
+    "valley": null,
+    "attach": [],
+    "clip_px": 0,
+    "dark_interior_before": 8303,
+    "dark_interior_after": 8303,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.0,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     383,
+     752
+    ]
+   }
+  }
+ },
+ {
+  "sheet": "sheet-09.png",
+  "mode": "rgba",
+  "cut": "content",
+  "sheet_edge_touch": false,
+  "bands": [
+   [
+    56,
+    368
+   ],
+   [
+    384,
+    749
+   ]
+  ],
+  "roles": {
+   "e3_demolisher": {
+    "cell": 128,
+    "scale": 0.3846,
+    "bbox_src": [
+     -40,
+     0,
+     246,
+     312
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "mode": "valley_probe",
+    "fails": [
+     "кластеров 6 < кадров 8",
+     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
+    ],
+    "valley": {
+     "cuts": [
+      246,
+      458,
+      710,
+      968,
+      1227,
+      1475,
+      1695
+     ],
+     "cut_comps": 4,
+     "cut_px": 93325
+    },
+    "attach": null,
+    "clip_px": 0,
+    "dark_interior_before": 6260,
+    "dark_interior_after": 6260,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.0,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     56,
+     368
+    ]
+   },
+   "e3_colossus": {
+    "cell": 128,
+    "scale": 0.3288,
+    "bbox_src": [
+     -38,
+     0,
+     246,
+     365
+    ],
+    "frames": 8,
+    "states": [
+     [
+      "idle",
+      2
+     ],
+     [
+      "telegraph",
+      2
+     ],
+     [
+      "attackA",
+      2
+     ],
+     [
+      "attackB",
+      2
+     ]
+    ],
+    "mode": "valley_probe",
+    "fails": [
+     "кластеров 6 < кадров 8",
+     "кадр мельче 25% медианы — возможно, обломок принят за кадр"
+    ],
+    "valley": {
+     "cuts": [
+      228,
+      493,
+      728,
+      952,
+      1201,
+      1461,
+      1698
+     ],
+     "cut_comps": 5,
+     "cut_px": 164322
+    },
+    "attach": null,
+    "clip_px": 0,
+    "dark_interior_before": 8668,
+    "dark_interior_after": 8668,
+    "interior_rgb_unchanged": true,
+    "area_ratio": 1.0,
+    "area_ok": true,
+    "invariant_ok": true,
+    "outline": true,
+    "fit_margin": 4,
+    "band": [
+     384,
+     749
+    ]
+   }
+  }
+ }
+]

@@ -1,0 +1,20 @@
+/tmp/venv_arena/lib/python3.11/site-packages/pygame/sysfont.py:228: UserWarning: 'fc-list' is missing, system fonts cannot be loaded on your platform
+  warnings.warn(
+e3_zombie: PASS
+e3_shield: PASS
+e3_spitter: PASS
+e3_toxic: PASS
+e3_tank: PASS
+e3_buffer: PASS
+e3_bomber: PASS
+e3_sprinter: PASS
+e3_burrower: PASS
+e3_collector: PASS
+e3_wasp: PASS
+e3_resonator: PASS
+e3_serpentine: PASS
+e3_bonebreaker: FAIL
+e3_broodmother: FAIL
+e3_demolisher: FAIL
+e3_colossus: FAIL
+e3_reaper: FAIL
