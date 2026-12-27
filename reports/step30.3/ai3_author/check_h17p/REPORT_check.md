@@ -14,12 +14,12 @@
 | e3_toxic | idle | 2 |  | 1.0 | lab | 5 | 0 | PASS |
 | e3_toxic | walk | 4 | 4 | 1.0 | lab | 4 | 0 | PASS |
 | e3_toxic | attack | 3 |  | 1.04 | lab | 3 | 0 | PASS |
-| e3_tank | idle | 2 |  | 1.1 | wasteland | 6 | 0 | PASS |
-| e3_tank | walk | 4 | 4 | 1.05 | lab | 7 | 0 | PASS |
+| e3_tank | idle | 2 |  | 1.05 | wasteland | 6 | 0 | PASS |
+| e3_tank | walk | 4 | 4 | 1.02 | wasteland | 7 | 0 | PASS |
 | e3_tank | attack | 3 |  | 1.08 | wasteland | 3 | 0 | PASS |
-| e3_buffer | idle | 2 |  | 1.04 | lab | 7 | 0 | PASS |
-| e3_buffer | walk | 4 | 4 | 1.01 | lab | 3 | 0 | PASS |
-| e3_buffer | attack | 3 |  | 1.04 | lab | 3 | 0 | PASS |
+| e3_buffer | idle | 2 |  | 1.1 | lab | 7 | 0 | PASS |
+| e3_buffer | walk | 4 | 4 | 1.08 | lab | 4 | 0 | PASS |
+| e3_buffer | attack | 3 |  | 1.26 | lab | 3 | 0 | PASS |
 | e3_bomber | idle | 2 |  | 1.01 | lab | 3 | 0 | PASS |
 | e3_bomber | walk | 4 | 4 | 1.02 | lab | 3 | 0 | PASS |
 | e3_bomber | attack | 3 |  | 1.01 | lab | 3 | 0 | PASS |

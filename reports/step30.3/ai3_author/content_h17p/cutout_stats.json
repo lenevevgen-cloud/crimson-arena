@@ -361,22 +361,22 @@
   "bands": [
    [
     38,
-    328
+    327
    ],
    [
     399,
-    649
+    646
    ]
   ],
   "roles": {
    "e3_tank": {
     "cell": 52,
-    "scale": 0.1517,
+    "scale": 0.1522,
     "bbox_src": [
      -11,
      0,
      245,
-     290
+     289
     ],
     "frames": 9,
     "states": [
@@ -396,16 +396,10 @@
     "mode": "content",
     "fails": [],
     "valley": null,
-    "attach": [
-     {
-      "px": 13,
-      "to": 2,
-      "gap": 0
-     }
-    ],
+    "attach": [],
     "clip_px": 0,
-    "dark_interior_before": 19806,
-    "dark_interior_after": 19806,
+    "dark_interior_before": 23572,
+    "dark_interior_after": 23572,
     "interior_rgb_unchanged": true,
     "area_ratio": 0.999,
     "area_ok": true,
@@ -414,7 +408,7 @@
     "fit_margin": 4,
     "band": [
      38,
-     328
+     327
     ],
     "gaps": [
      245,
@@ -428,13 +422,7 @@
     ],
     "cuts": [],
     "bridges": [],
-    "debris": [
-     {
-      "px": 13,
-      "to": 2,
-      "gap": 0
-     }
-    ],
+    "debris": [],
     "fragments": []
    },
    "e3_buffer": {
@@ -444,7 +432,7 @@
      -36,
      0,
      262,
-     250
+     247
     ],
     "frames": 9,
     "states": [
@@ -466,43 +454,38 @@
     "valley": null,
     "attach": [
      {
-      "px": 4,
-      "to": 1,
-      "gap": 0
-     },
-     {
-      "px": 10,
+      "px": 12,
       "to": 5,
       "gap": 0
      },
      {
-      "px": 1,
-      "to": 7,
-      "gap": 0
-     },
-     {
-      "px": 10,
-      "to": 7,
-      "gap": 0
-     },
-     {
       "px": 6,
-      "to": 6,
+      "to": 0,
+      "gap": 0
+     },
+     {
+      "px": 1,
+      "to": 4,
+      "gap": 0
+     },
+     {
+      "px": 13,
+      "to": 4,
       "gap": 0
      }
     ],
     "clip_px": 0,
-    "dark_interior_before": 31276,
-    "dark_interior_after": 31276,
+    "dark_interior_before": 17211,
+    "dark_interior_after": 17211,
     "interior_rgb_unchanged": true,
-    "area_ratio": 0.997,
+    "area_ratio": 0.994,
     "area_ok": true,
     "invariant_ok": true,
     "outline": true,
     "fit_margin": 4,
     "band": [
      399,
-     649
+     646
     ],
     "gaps": [
      241,
@@ -518,28 +501,23 @@
     "bridges": [],
     "debris": [
      {
-      "px": 4,
-      "to": 1,
-      "gap": 0
-     },
-     {
-      "px": 10,
+      "px": 12,
       "to": 5,
       "gap": 0
      },
      {
-      "px": 1,
-      "to": 7,
-      "gap": 0
-     },
-     {
-      "px": 10,
-      "to": 7,
-      "gap": 0
-     },
-     {
       "px": 6,
-      "to": 6,
+      "to": 0,
+      "gap": 0
+     },
+     {
+      "px": 1,
+      "to": 4,
+      "gap": 0
+     },
+     {
+      "px": 13,
+      "to": 4,
       "gap": 0
      }
     ],
