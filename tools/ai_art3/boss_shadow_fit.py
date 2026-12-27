@@ -35,6 +35,10 @@ SHADOW_H = int(BOSS_SIZE * 0.32)     # как в monsters.Monster.draw: int(size
 BAND = 8                              # нижние строки тела — опорная полоса
 GAP = 2                               # зазор по x, при котором опорные столбцы сливаются
 DEBRIS_MAX = 28
+# ход 26 (решение автора): для broodmother фазы II подошва, центр и ширина считаются по силуэту ОСНОВНОГО корпуса
+# (наибольшая связная масса кадра); detached паучки, приплод и мелкие отростки в подошву не входят.
+MAIN_BODY_RULE = {("e3_broodmother", "p2")}
+BODY_ERODE = 2                       # радиус эрозии для отделения корпуса от отростков и приплода (px)
 SEAT = round(SHADOW_H / 3.0)           # линия подошвы: верхняя треть эллипса (≈12 px от верха при h=35)
 BELOW_LO, BELOW_HI = 0.60, 2.0 / 3.0  # допуск метрики «доля эллипса ниже подошвы» (правило 1)
 F_MIN = math.ceil(SHADOW_H * (1.0 - BELOW_HI))   # ≥ 12 px от верха до подошвы
@@ -92,11 +96,60 @@ def contact_runs(pts):
     return yb, runs
 
 
+def core_components(S, r):
+    """Компоненты эрозии маски S квадратом радиуса r (4-связность), по убыванию размера."""
+    E = {p for p in S if all((p[0] + dx, p[1] + dy) in S for dx in range(-r, r + 1) for dy in range(-r, r + 1))}
+    seen, comps = set(), []
+    for p in E:
+        if p in seen:
+            continue
+        seen.add(p)
+        stack, comp = [p], []
+        while stack:
+            x, y = stack.pop()
+            comp.append((x, y))
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                q = (x + dx, y + dy)
+                if q in E and q not in seen:
+                    seen.add(q)
+                    stack.append(q)
+        comps.append(comp)
+    comps.sort(key=len, reverse=True)
+    return comps
+
+
+def body_mask(S, r=BODY_ERODE):
+    """Основной корпус: ядро (наибольшая компонента эрозии r) с расширением на r px внутри S.
+    Без геодезического восстановления — приплод, связанный тонкой нитью, в корпус не попадает."""
+    comps = core_components(S, r)
+    if not comps:
+        return set()
+    core = set(comps[0])
+    return {(x, y) for (x, y) in S if any((x + dx, y + dy) in core for dx in range(-r, r + 1) for dy in range(-r, r + 1))}
+
+
+def main_body_facts(surf):
+    """Подошва, центр и размах по основному корпусу; центр и размах — по его нижней трети (как third_width)."""
+    S = {(x, y) for y in range(surf.get_height()) for x in range(surf.get_width()) if surf.get_at((x, y)).a > 0}
+    B = body_mask(S)
+    top, foot = min(y for _, y in B), max(y for _, y in B)
+    third_top = foot - (foot - top + 1) / 3.0
+    xs = [x for x, y in B if y >= third_top]
+    return {"yb": foot, "cx": (min(xs) + max(xs)) / 2.0, "span": max(xs) - min(xs) + 1}
+
+
 def support_yb(surf):
     """Подошва кадра: нижняя строка любого непрозрачного пикселя (тело, обломки, отростки — правило 3)."""
     w, h = surf.get_size()
     ys = [y for y in range(h) for x in range(w) if surf.get_at((x, y)).a > 0]
     return max(ys)
+
+
+def foot_of(role, phase, surf):
+    """Подошва кадра для метрики посадки: по корпусу для (роль, фаза) из MAIN_BODY_RULE, иначе — все пиксели (правило 3)."""
+    if (role, phase) in MAIN_BODY_RULE:
+        return main_body_facts(surf)["yb"]
+    return support_yb(surf)
 
 
 def frame_facts(surf):
@@ -143,8 +196,13 @@ def fit_role(role, frames_p1, frames_p2, third_w, seat=SEAT):
     k_floor = math.ceil(W_FLOOR_FRAC * third_w)
     res = {"third_w": third_w, "w_floor": k_floor, "w_min": W_MIN, "seat": seat}
     for phase, frames in (("p1", frames_p1), ("p2", frames_p2)):
-        facts = [frame_facts(f) for f in frames]
-        ybs = [ff["yb_all"] for ff in facts]   # подошва кадра, включая обломки (правило 3)
+        body_rule = (role, phase) in MAIN_BODY_RULE
+        if body_rule:
+            facts = [main_body_facts(f) for f in frames]
+            ybs = [ff["yb"] for ff in facts]   # подошва основного корпуса (ход 26, решение автора)
+        else:
+            facts = [frame_facts(f) for f in frames]
+            ybs = [ff["yb_all"] for ff in facts]   # подошва кадра, включая обломки (правило 3)
         spans = [ff["span"] for ff in facts]
         w = max(int(round(statistics.median(spans))), k_floor, W_MIN)
         tops = [round(t) for t in smoothed_tops(ybs, seat)]   # целые строки
@@ -153,11 +211,12 @@ def fit_role(role, frames_p1, frames_p2, third_w, seat=SEAT):
         res[f"{phase}_yb_frames"] = ybs
         res[f"{phase}_below_frames"] = [round(below_fraction(t, y), 3) for t, y in zip(tops, ybs)]
         res[f"{phase}_top_frames"] = tops
+        res[f"{phase}_body_rule"] = body_rule
         for side in ("right", "left"):
             rows = []
             for i, f in enumerate(frames):
                 img = pygame.transform.flip(f, True, False) if side == "left" else f
-                ff = frame_facts(img)
+                ff = main_body_facts(img) if body_rule else frame_facts(img)
                 dx = int(round(ff["cx"])) - CANVAS // 2
                 dy = tops[i] + SHADOW_H // 2 - CANVAS // 2
                 rows.append((dx, dy))

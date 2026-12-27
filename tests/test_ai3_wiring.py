@@ -158,7 +158,7 @@ def test_boss_shadow_seat_below_fraction_every_frame() -> None:
             for side in ("right", "left"):
                 for i, f in enumerate(frames):
                     img = pygame.transform.flip(f, True, False) if side == "left" else f
-                    foot = BSF.support_yb(img)
+                    foot = BSF.foot_of(role, ph, img)   # ход 26 (решение автора): broodmother фаза II — по корпусу
                     dy = t[f"{ph}_{side}"][i][1]
                     top = dy + BSF.CANVAS // 2 - BSF.SHADOW_H // 2
                     frac = BSF.below_fraction(top, foot)
