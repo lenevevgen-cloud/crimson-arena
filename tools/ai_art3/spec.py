@@ -54,6 +54,8 @@ E3_BODY_CONTRAST_WAIVED = True
 E3_WAIVER_NOTE = "контраст тел к полу принят с отклонением решением автора (ход 16)"
   # WCAG к полу (STANDARD_masks.md, приёмка спрайтов)
 CONTOUR_RGB = (0xF2, 0xF6, 0xFF)  # P07 — контур 1 px (STD-CONTOUR)
+# ход 17 (решение автора): тёмная кромка P00 #141018 только для bonebreaker, остальные роли — белый P07
+OUTLINE_OVERRIDE_E3 = {"e3_bonebreaker": (0x14, 0x10, 0x18)}
 # Палитра и арт (правила репо): ядро ui2 P00–P11, M01–M14, но orange (P08), cyan (P09) и UI-золото (P10) — не в арте.
 # Смеси с исключёнными кодами тоже запрещены. M07 (#ddbd73, tone gold-ish) — вопрос автору, пока разрешён.
 ART_EXCLUDED = ("P08", "P09", "P10")

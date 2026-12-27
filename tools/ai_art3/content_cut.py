@@ -191,34 +191,3 @@ def frame_masks(plan, shape):
         out.append(plan["owner"] == i + 1)
     return out
 
-
-def valley_owner(alpha_band, n, search=40):
-    """ПРОБА (не строгий режим): n−1 вертикальных срезов в минимумах суммы альфы по столбцам около
-    номинальных границ round(i·W/n) (±search px). Возвращает owner (int32, 0 — нет содержимого, i+1 — кадр i)
-    и статистику разрезанных компонентов (компонент, пиксели которого попали в разные кадры)."""
-    H, W = alpha_band.shape
-    colsum = alpha_band.sum(axis=0)
-    cuts = []
-    for i in range(1, n):
-        b = int(round(i * W / n))
-        lo, hi = max(1, b - search), min(W - 1, b + search)
-        c = lo + int(np.argmin(colsum[lo:hi]))
-        if cuts and c <= cuts[-1]:
-            c = cuts[-1] + 1
-        cuts.append(c)
-    bounds = [0] + cuts + [W]
-    owner = np.zeros((H, W), np.int32)
-    for i in range(n):
-        x0, x1 = bounds[i], bounds[i + 1]
-        owner[:, x0:x1] = (i + 1) * alpha_band[:, x0:x1]
-    lab, comps = label_components(alpha_band)
-    cut_comps = 0
-    cut_px = 0
-    for c in comps:
-        sel = lab == c["id"]
-        owners = np.unique(owner[sel])
-        owners = owners[owners > 0]
-        if len(owners) > 1:
-            cut_comps += 1
-            cut_px += int(c["px"])
-    return owner, dict(cuts=cuts, cut_comps=cut_comps, cut_px=cut_px)

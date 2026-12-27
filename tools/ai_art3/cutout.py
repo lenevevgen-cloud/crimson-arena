@@ -368,11 +368,9 @@ def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None,
     return stats
 
 
-def process_sheet_content(sheet_name, out_dir, probe_dir, allowed_arr, allowed_list, rows_all, sheet_path,
-                          outline=False):
-    """ход 17: нарезка ПО СОДЕРЖИМОМУ (решение автора). Строгий режим: кадры = кластеры по перекрытию X
-    (content_cut.plan_band); роль без FAIL пишется в out_dir. Роль с FAIL — проба (вертикальные срезы
-    в минимумах альфы, content_cut.valley_owner) в probe_dir, с числом разрезанных компонентов."""
+def process_sheet_content(sheet_name, out_dir, allowed_arr, allowed_list, rows_all, sheet_path, outline=False):
+    """ход 17: нарезка ПО СОДЕРЖИМОМУ (решение автора). Кадры = кластеры по перекрытию X (content_cut.plan_band).
+    Роль без FAIL пишется в out_dir; роль с FAIL не пишется (вертикальные срезы отклонены автором)."""
     rgb, alpha, mode = load_sheet(sheet_path)
     cut = cut_sheet(rgb, rows_all, alpha)
     a = cut["alpha"]
@@ -389,13 +387,13 @@ def process_sheet_content(sheet_name, out_dir, probe_dir, allowed_arr, allowed_l
         alpha_b = a[y0:y1]
         plan = CC.plan_band(alpha_b, n)
         if plan["fails"]:
-            owner, vinfo = CC.valley_owner(alpha_b, n)
-            tgt = probe_dir
-            tag = "valley_probe"
-        else:
-            owner, vinfo = plan["owner"], None
-            tgt = out_dir
-            tag = "content"
+            # строгий режим: роль с FAIL не пишется (проба со срезами отклонена автором, ход 17)
+            stats["roles"][row["role"]] = {"cell": cell, "mode": "fail", "frames": 0, "fails": plan["fails"],
+                                           "band": [int(y0), int(y1)], "states": row["states"]}
+            continue
+        owner, vinfo = plan["owner"], None
+        tgt = out_dir
+        tag = "content"
         frames = [(owner == i + 1, cut["rgb2"][y0:y1]) for i in range(n)]
         origins = frame_edges(a.shape[1], n)[:n]          # номинальные ячейки — только для раскладки внутри клетки
         m_fit = MARGIN + (OUTLINE_PX if outline else 0)
@@ -405,7 +403,8 @@ def process_sheet_content(sheet_name, out_dir, probe_dir, allowed_arr, allowed_l
         clip_px = int(sum(int(o[0, :, 3].sum() + o[-1, :, 3].sum() + o[:, 0, 3].sum() + o[:, -1, 3].sum())
                           for o in outs_body))
         if outline:
-            outs = [add_outline(o, OUTLINE_RGB) for o in outs]
+            tone = SP.OUTLINE_OVERRIDE_E3.get(row["role"], OUTLINE_RGB)   # ход 17: тёмная P00 только для bonebreaker
+            outs = [add_outline(o, tone) for o in outs]
         src_area = int(sum(int(f[0].sum()) for f in frames))
         out_area = int(sum(int((o[..., 3] > 0).sum()) for o in outs_body))
         area_ratio = out_area / (src_area * s * s) if src_area else 0.0
@@ -455,7 +454,6 @@ def main(argv):
     allowed_arr = np.array(allowed, dtype=np.int32)
     cut_mode = argv[argv.index("--cut") + 1] if "--cut" in argv else "content"
     sheets = sorted({os.path.basename(r["src"]) for r in parse_rows()}) if sheet_arg == "all" else [sheet_arg]
-    probe_dir = os.path.abspath(out_dir.rstrip("/\\") + "_probe")
     all_stats = []
     for sh in sheets:
         if cut_mode == "grid":
@@ -466,15 +464,18 @@ def main(argv):
             sp = os.path.join(SPRITES_DIR, rows_all[0]["src"])
             if not os.path.exists(sp):
                 sp = os.path.join(SPRITES_DIR, os.path.basename(rows_all[0]["src"]))
-            st = process_sheet_content(sh, out_dir, probe_dir, allowed_arr, allowed, rows_all, sp, outline=outline)
+            st = process_sheet_content(sh, out_dir, allowed_arr, allowed, rows_all, sp, outline=outline)
             print(f"{sh} [{st['mode']}, content]: край листа {st['sheet_edge_touch']}; полосы {st['bands']}")
         all_stats.append(st)
         for r, v in st["roles"].items():
             fl = "; ".join(v["fails"]) if v.get("fails") else "-"
-            print(f"  {r}: режим {v.get('mode', 'grid')}, кадров {v['frames']}, масштаб {v['scale']}, "
+            if v.get("mode") == "fail":
+                print(f"  {r}: НЕ ВЫПУСКАЕТСЯ (FAIL строгого режима): {'; '.join(v['fails'])}")
+                continue
+            print(f"  {r}: режим {v.get('mode', 'grid')}, кадров {v['frames']}, масштаб {v.get('scale')}, "
                   f"площадь {v['area_ratio']} ({'OK' if v['area_ok'] else 'FAIL'}), "
                   f"инвариант {'OK' if v['invariant_ok'] else 'FAIL'}, обрез краем клетки {v.get('clip_px', '-')}, "
-                  f"fails: {fl}" + (f", valley {v['valley']}" if v.get("valley") else ""))
+                  f"fails: {fl}")
     with open(os.path.join(rep_dir, "cutout_stats.json"), "w", encoding="utf-8") as fh:
         json.dump(all_stats, fh, ensure_ascii=False, indent=1)
     return 0
