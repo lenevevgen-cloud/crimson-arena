@@ -35,6 +35,11 @@ import frames_export as FE  # noqa: E402
 
 GAP_PX = 10
 SAMPLES = 400
+# ЖЕЛЕЗНОЕ ПРАВИЛО (ход 18, продолжение 2): в собранной полосе нет ни одного пикселя, которого нет в файлах автора.
+# Сборка только вычитает: стёртое автором остаётся прозрачным; полупрозрачные остатки стирания (α ≤ RESIDUE_MAX_ALPHA)
+# доводятся до α=0; обломки (8-связные компоненты ≤ DEBRIS_MAX_PX px) в кадры не включаются вообще.
+RESIDUE_MAX_ALPHA = 40
+DEBRIS_MAX_PX = 28
 EDIT_TOL_PX = 10        # правило ход 18: авторские правки ≤ 10 px на кадр принимаются, правленые пиксели — как есть
 # Геометрия для размещения — листы в ревизии, по которой кадры выгружались (63dc49c). Правки листов автора
 # (тени на sheet-05, ход 18) для пяти ролей с мостами не используются: кадры автора — канал истины по теням.
@@ -123,6 +128,76 @@ def place_frame(f_rgb, f_alpha, b_rgb, b_alpha, tol=EDIT_TOL_PX):
     bys, bxs = np.nonzero(bad)
     edited = [[int(a), int(b)] for a, b in zip(bys, bxs)]
     return int(dy), int(dx), dict(opaque=int(op.sum()), edited=m, edited_px=edited[:40])
+
+
+def label8(mask):
+    """8-связные компоненты булевой маски: (lab int32, список (px, x0, y0, x1, y1))."""
+    H, W = mask.shape
+    lab = np.zeros((H, W), np.int32)
+    comps = []
+    n = 0
+    for y0, x0 in zip(*np.nonzero(mask)):
+        if lab[y0, x0]:
+            continue
+        n += 1
+        stack = [(int(y0), int(x0))]
+        lab[y0, x0] = n
+        pts = []
+        while stack:
+            y, x = stack.pop()
+            pts.append((y, x))
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < H and 0 <= xx < W and mask[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = n
+                        stack.append((yy, xx))
+        ys = [p[0] for p in pts]
+        xs = [p[1] for p in pts]
+        comps.append((len(pts), min(xs), min(ys), max(xs), max(ys)))
+    return lab, comps
+
+
+def clean_band(alpha_a, edges):
+    """Очистка виртуальной полосы: остатки стирания (α ≤ RESIDUE_MAX_ALPHA) → 0; обломки ≤ DEBRIS_MAX_PX px → 0.
+    Меняет только α (вычитание), RGB не трогает. Возвращает статистику."""
+    res = (alpha_a > 0) & (alpha_a <= RESIDUE_MAX_ALPHA)
+    res_by_frame = [int(res[:, edges[k]:edges[k + 1]].sum()) for k in range(len(edges) - 1)]
+    alpha_a[res] = 0
+    lab, comps = label8(alpha_a > 0)
+    deb = []
+    for k, (px, x0, y0, x1, y1) in enumerate(comps, 1):
+        if px <= DEBRIS_MAX_PX:
+            alpha_a[lab == k] = 0            # компонента 8-связна целиком: вся уходит
+            frame = int(np.searchsorted(edges, x0, side="right") - 1)
+            deb.append(dict(px=px, frame_slot=frame + 1, x=[x0, x1], y=[y0, y1]))
+    return dict(residue_px=int(res.sum()), residue_by_frame=res_by_frame, debris=deb,
+                debris_px=int(sum(d["px"] for d in deb)))
+
+
+def clean_4x_alpha(rgb, alpha):
+    """Чистая 4×: реальная альфа, смешанная с нейтральным серым фоном смотра (без принудительной непрозрачности)."""
+    a = alpha.astype(np.float32)[..., None] / 255.0
+    img = np.rint(rgb.astype(np.float32) * a + FE.NEUTRAL.astype(np.float32) * (1 - a)).astype(np.uint8)
+    return np.repeat(np.repeat(img, FE.SCALE, axis=0), FE.SCALE, axis=1)
+
+
+def verify_subset(frames, rgb_a, alpha_a, edges):
+    """Проверка ЖЕЛЕЗНОГО ПРАВИЛА: каждый непрозрачный пиксель полосы есть в файле кадра (тот же RGB, α не больше);
+    пропуски файла объяснены остатками/обломками. Возвращает отчёт; bad>0 — нарушение."""
+    bad = 0
+    missing = 0
+    for k, fr in enumerate(frames):
+        h, w = fr["alpha"].shape
+        x0 = edges[k]
+        sub_a = alpha_a[fr["y"]:fr["y"] + h, x0:x0 + w]
+        sub_rgb = rgb_a[fr["y"]:fr["y"] + h, x0:x0 + w]
+        f_a = fr["alpha"]
+        extra = (sub_a > 0) & ~((f_a > 0) & (sub_a <= f_a))
+        bad += int(extra.sum())
+        bad += int(((sub_a > 0) & (sub_rgb != fr["rgb"]).any(-1)).sum())
+        missing += int(((f_a > 0) & (sub_a == 0)).sum())
+    return dict(extra_px=bad, file_px_not_in_band=missing, ok=(bad == 0))
 
 
 def conflict_groups(frames, cover, meta, y0):
@@ -218,6 +293,13 @@ def assemble_role(role_dir, check_only=False):
     edges.append(Wa)
     out_dir = os.path.join(role_dir, "assembled")
     os.makedirs(out_dir, exist_ok=True)
+    cl = clean_band(alpha_a, edges)
+    report["clean"] = dict(residue_px=cl["residue_px"], residue_by_frame=cl["residue_by_frame"],
+                           debris_comps=len(cl["debris"]), debris_px=cl["debris_px"], debris=cl["debris"])
+    report["verify"] = verify_subset(order, rgb_a, alpha_a, edges)
+    if not report["verify"]["ok"]:
+        report["errors"].append("нарушено правило «полоса ⊆ файлы автора»: " + str(report["verify"]))
+        return report, None
     FE.save_rgba(os.path.join(out_dir, "assembled_band.png"), rgb_a, alpha_a)
     pl = BC.plan_band_pipeline(alpha_a > 0, rgb_a, n, edges, force=False)
     report["check"] = dict(frames=len(pl["frames"]), cuts=len(pl["cuts"]), bridges=len(pl["bridges"]),
@@ -226,7 +308,7 @@ def assemble_role(role_dir, check_only=False):
         h, w = fr["alpha"].shape
         sub_rgb = rgb_a[fr["y"]:fr["y"] + h, edges[k]:edges[k] + w]
         sub_a = alpha_a[fr["y"]:fr["y"] + h, edges[k]:edges[k] + w]
-        FE.save_rgb(os.path.join(out_dir, f"frame_{fr['index']:02d}_4x_clean.png"), FE.clean_4x(sub_rgb, sub_a))
+        FE.save_rgb(os.path.join(out_dir, f"frame_{fr['index']:02d}_4x_clean.png"), clean_4x_alpha(sub_rgb, sub_a))
     with open(os.path.join(out_dir, "meta_assembled.json"), "w", encoding="utf-8") as f:
         json.dump(dict(role=role, frames_n=n, edges=edges, width=Wa, height=Hb, report=report),
                   f, ensure_ascii=False, indent=1)
@@ -259,6 +341,13 @@ def main(argv):
         if "band_not_in_frames_px" in rep:
             print(f"   полоса: непрозр. {rep['band_opaque_px']}, в кадрах {rep['covered_px']}, "
                   f"вне кадров (стёрто) {rep['band_not_in_frames_px']}")
+        if "clean" in rep:
+            cl = rep["clean"]
+            print(f"   очистка: остатки стирания α≤{RESIDUE_MAX_ALPHA} → 0: {cl['residue_px']} px "
+                  f"(по кадрам {cl['residue_by_frame']}); обломки ≤{DEBRIS_MAX_PX} px не включены: "
+                  f"{cl['debris_comps']} шт., {cl['debris_px']} px " + str([(d['frame_slot'], d['px']) for d in cl['debris']]))
+        if "verify" in rep:
+            print("   проверка «полоса ⊆ файлы автора»:", "OK" if rep["verify"]["ok"] else "НАРУШЕНО", rep["verify"])
         if "check" in rep:
             ck = rep["check"]
             print("   проверка конвейера:", ck["frames"], "кадров, срезов", ck["cuts"], "мостов", ck["bridges"],
