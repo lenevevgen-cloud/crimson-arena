@@ -355,7 +355,11 @@ def check_role(role: str, sheet_path: str, report_dir: str, floors, allowed) -> 
         st["min_contrast"] = round(worst[0], 2)
         st["worst_theme"] = worst[1]
         if st["min_contrast"] < SP.MIN_CONTRAST_TO_FLOOR:
-            res["fails"].append(f"{state}: контраст {st['min_contrast']} < {SP.MIN_CONTRAST_TO_FLOOR} ({worst[1]})")
+            msg = f"{state}: контраст {st['min_contrast']} < {SP.MIN_CONTRAST_TO_FLOOR} ({worst[1]})"
+            if role in SP.E3_STATES and SP.E3_BODY_CONTRAST_WAIVED and state not in SP.TELEGRAPH_STATES:
+                res.setdefault("waived", []).append(msg + " — " + SP.E3_WAIVER_NOTE)
+            else:
+                res["fails"].append(msg)
         if st["bad_colors"]:
             res["fails"].append(f"{state}: цвета вне арт-палитры: {len(st['bad_colors'])}")
         if st["black"]:

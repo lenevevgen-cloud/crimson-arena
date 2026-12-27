@@ -79,7 +79,9 @@ def flood(mask):
         reg = d
 
 
-ALPHA_CUT = 128  # RGBA-вход: α ≥ 128 — силуэт, иначе фон (бинаризация; доля полупрозрачных пишется в статистику)
+ALPHA_BG = 0     # RGBA-вход: фон = α == 0 (измерено по листам автора, ход 16: α 1–15 — 0.0000 на всех листах, шума нет)
+OUTLINE_RGB = SP.CONTOUR_RGB   # P07 #f2f6ff, кромка 1 px (ход 16, решение автора: v2 для всех ролей)
+OUTLINE_PX = 1
 
 
 def load_rgb(path):
@@ -124,7 +126,7 @@ def cut_sheet(rgb, rows_cfg, alpha=None):
         dark = rgb.max(axis=2) <= T_BG
         bg = flood(dark)                   # а) фон — связный с краями листа
     else:
-        bg = flood(alpha < ALPHA_CUT)      # а') RGBA: фон — связная прозрачная область от краёв
+        bg = flood(alpha <= ALPHA_BG)      # а') RGBA: фон — связная область α==0 от краёв; все α>0 — силуэт
     alpha = ~bg                            # силуэт = всё, что не фон (включая тёмные внутри — инвариант б)
     near_bg = np.zeros_like(bg)
     for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -148,7 +150,7 @@ def cut_sheet(rgb, rows_cfg, alpha=None):
         if lum[y, x] < np.median(nb_lum):
             rgb2[y, x] = np.median(nb_rgb, axis=0).astype(np.uint8)
             changed += 1
-    enclosed = int(((alpha_in < ALPHA_CUT) & ~bg).sum()) if alpha_in is not None else 0  # дыры: прозрачное, не связанное с краем
+    enclosed = int(((alpha_in <= ALPHA_BG) & ~bg).sum()) if alpha_in is not None else 0  # дыры: α==0, не связанное с краем
     return dict(alpha=alpha, bg=bg, boundary=boundary, interior=interior, rgb=rgb, rgb2=rgb2, changed=changed,
                 enclosed=enclosed)
 
@@ -200,11 +202,28 @@ def union_bbox(frames):
     return x0, y0, x1, y1
 
 
-def downscale_role(frames, cell, allowed_arr, allowed_list):
+def add_outline(surf_arr, tone=OUTLINE_RGB):
+    """Кромка OUTLINE_PX по силуэту (4-соседство) цветом tone, α=255. surf_arr — (h,w,4) uint8, меняется копией."""
+    out = surf_arr.copy()
+    occ = surf_arr[..., 3] > 0
+    h, w = occ.shape
+    pad = np.zeros((h + 2, w + 2), bool)
+    pad[1:-1, 1:-1] = occ
+    near = np.zeros((h, w), bool)
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        near |= pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+    ring = near & ~occ
+    out[ring, :3] = tone
+    out[ring, 3] = 255
+    return out
+
+
+def downscale_role(frames, cell, allowed_arr, allowed_list, margin=None):
     """д) nearest, единый масштаб на роль, якорь — центр объединённого bbox. Квантование в палитру."""
     bx0, by0, bx1, by1 = union_bbox(frames)
     bw, bh = bx1 - bx0, by1 - by0
-    s = min((cell - 2 * MARGIN) / bw, (cell - 2 * MARGIN) / bh)
+    m = MARGIN if margin is None else margin
+    s = min((cell - 2 * m) / bw, (cell - 2 * m) / bh)
     cx, cy = (bx0 + bx1) / 2.0, (by0 + by1) / 2.0
     u = np.arange(cell)
     xs = np.floor(cx + (u + 0.5 - cell / 2.0) / s).astype(int)
@@ -256,12 +275,14 @@ def save_body(path, states_frames, cell):
     pygame.image.save(surf, path)
 
 
-def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None, sheet_path=None):
+def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None, sheet_path=None, outline=False):
     if rows_all is None:
         rows_all = [r for r in parse_rows() if os.path.basename(r["src"]) == sheet_name]
         if not rows_all:
             raise ValueError(f"нет строк для {sheet_name} в enemies.ts")
         sheet_path = os.path.join(SPRITES_DIR, rows_all[0]["src"])
+        if not os.path.exists(sheet_path):   # листы автора лежат в корне каталога, а не в sprites/
+            sheet_path = os.path.join(SPRITES_DIR, os.path.basename(rows_all[0]["src"]))
     rgb, alpha, mode = load_sheet(sheet_path)
     cut = cut_sheet(rgb, rows_all, alpha)
     partial = 0.0 if alpha is None else float(((alpha > 0) & (alpha < 255)).mean())
@@ -283,9 +304,13 @@ def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None,
         interior_same = all(np.array_equal(f[1][f[4]], f[2][f[4]]) for f in frames_all)
         states_frames = []
         cell = SP.cell_for(row["role"])
-        outs, s, bbox = downscale_role([(f[0], f[1]) for f in frames_all], cell, allowed_arr, allowed_list)
+        m_fit = MARGIN + (OUTLINE_PX if outline else 0)   # с кромкой поле сохраняется: кромка 1 px входит в поле
+        outs, s, bbox = downscale_role([(f[0], f[1]) for f in frames_all], cell, allowed_arr, allowed_list, margin=m_fit)
+        outs_body = outs                       # площадь — по телу без кромки
+        if outline:
+            outs = [add_outline(o, OUTLINE_RGB) for o in outs]
         src_area = int(sum(int(f[0].sum()) for f in frames_all))
-        out_area = int(sum(int((o[..., 3] > 0).sum()) for o in outs))
+        out_area = int(sum(int((o[..., 3] > 0).sum()) for o in outs_body))
         area_ratio = out_area / (src_area * s * s) if src_area else 0.0
         idx = 0
         for state, count in row["states"]:
@@ -299,6 +324,7 @@ def process_sheet(sheet_name, out_dir, allowed_arr, allowed_list, rows_all=None,
             "states": row["states"], "dark_interior_before": dark_before, "dark_interior_after": dark_after,
             "interior_rgb_unchanged": bool(interior_same), "area_ratio": round(float(area_ratio), 3),
             "area_ok": bool(area_ratio >= AREA_MIN), "invariant_ok": bool(dark_before == dark_after and interior_same),
+            "outline": bool(outline), "fit_margin": int(m_fit),
         }
     return stats
 
@@ -307,7 +333,13 @@ def main(argv):
     if len(argv) < 4:
         print(__doc__)
         return 2
-    sheet_arg, out_dir, rep_dir = argv[1], argv[2], argv[3]
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    outline = "--outline" in argv
+    if "--src" in argv:
+        C_src = argv[argv.index("--src") + 1]
+        args = [a for a in args if a != C_src]
+        globals()["SPRITES_DIR"] = os.path.abspath(C_src)
+    sheet_arg, out_dir, rep_dir = args[0], args[1], args[2]
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(rep_dir, exist_ok=True)
     pygame.init()
@@ -317,7 +349,7 @@ def main(argv):
     sheets = sorted({os.path.basename(r["src"]) for r in parse_rows()}) if sheet_arg == "all" else [sheet_arg]
     all_stats = []
     for sh in sheets:
-        st = process_sheet(sh, out_dir, allowed_arr, allowed)
+        st = process_sheet(sh, out_dir, allowed_arr, allowed, outline=outline)
         all_stats.append(st)
         print(f"{sh} [{st['mode']}]: ролей {len(st['roles'])}; кромка исправлена {st['decontaminated_px']}; "
               f"halo {st['halo_before'][0]}/{st['halo_before'][1]} → {st['halo_after'][0]}/{st['halo_after'][1]}")
