@@ -19,7 +19,9 @@
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 
@@ -33,6 +35,11 @@ import frames_export as FE  # noqa: E402
 
 GAP_PX = 10
 SAMPLES = 400
+EDIT_TOL_PX = 10        # правило ход 18: авторские правки ≤ 10 px на кадр принимаются, правленые пиксели — как есть
+# Геометрия для размещения — листы в ревизии, по которой кадры выгружались (63dc49c). Правки листов автора
+# (тени на sheet-05, ход 18) для пяти ролей с мостами не используются: кадры автора — канал истины по теням.
+REF_REV = "63dc49c"
+REF_PATH = "reports/step30.3/enemy3_author/{sheet}"
 FRAME_RE = re.compile(r"^frame_(\d\d)\.png$")
 
 
@@ -47,59 +54,97 @@ def load_rgba(path):
 _SHEET_CACHE = {}
 
 
+def ref_sheet_path(sheet):
+    """Лист в ревизии REF_REV во временном файле (рабочая копия листа может быть изменена автором)."""
+    data = subprocess.run(["git", "show", f"{REF_REV}:{REF_PATH.format(sheet=sheet)}"],
+                          check=True, capture_output=True).stdout
+    fd, path = tempfile.mkstemp(suffix=".png")
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    return path
+
+
 def band_raw(sheet, role, y0, y1):
-    """Сырая полоса роли (RGB, α) — та же, что у frames_export.export_role."""
+    """Сырая полоса роли (RGB, α) — геометрия листа REF_REV, как у frames_export.export_role."""
     if sheet not in _SHEET_CACHE:
         rows_all = sorted([r for r in C.parse_rows() if os.path.basename(r["src"]) == sheet], key=lambda r: r["y"])
-        rgb_raw, alpha_raw, _ = C.load_sheet(os.path.join(FE.SRC, sheet))
+        p = ref_sheet_path(sheet)
+        try:
+            rgb_raw, alpha_raw, _ = C.load_sheet(p)
+        finally:
+            os.remove(p)
         _SHEET_CACHE[sheet] = (rgb_raw, alpha_raw)
     rgb_raw, alpha_raw = _SHEET_CACHE[sheet]
     return rgb_raw[y0:y1], alpha_raw[y0:y1]
 
 
-def place_frame(f_rgb, f_alpha, b_rgb, b_alpha):
+def place_frame(f_rgb, f_alpha, b_rgb, b_alpha, tol=EDIT_TOL_PX):
     """Поиск размещения кадра на полосе по непрозрачным пикселям.
-    Возвращает (y, x, stats) или (None, None, причина). Условие: RGB совпадает во всех непрозрачных пикселях файла,
-    α файла ≤ α полосы. Если совпадений несколько — берётся первое, но число совпадений выводится."""
+    Совпадением считается RGB и α файла ≤ α полосы. Допускается не больше tol расходящихся непрозрачных пикселей
+    (авторская правка малым числом пикселей, правило ход 18): такие пиксели сохраняются как есть и выводятся в отчёте.
+    Возвращает (y, x, stats) или (None, None, причина)."""
     Hb, Wb = b_alpha.shape
     h, w = f_alpha.shape
     if h > Hb or w > Wb:
         return None, None, f"кадр {w}×{h} больше полосы {Wb}×{Hb}"
-    ys, xs = np.nonzero(f_alpha > 0)
+    op = f_alpha > 0
+    ys, xs = np.nonzero(op)
     if ys.size == 0:
         return None, None, "пустой кадр"
-    b_rgb = np.pad(b_rgb, ((0, 0), (0, w), (0, 0)))           # срезы выборки не выходят за край полосы
-    b_alpha = np.pad(b_alpha, ((0, 0), (0, w)))
     rng = np.random.default_rng(0)
     pick = rng.choice(ys.size, size=min(SAMPLES, ys.size), replace=False)
     sy, sx = ys[pick], xs[pick]
     sample_rgb = f_rgb[sy, sx]
-    best = None
+    pad_rgb = np.pad(b_rgb, ((0, 0), (0, w), (0, 0)))         # выборка не выходит за край полосы
+    pad_a = np.pad(b_alpha, ((0, 0), (0, w)))
+    nd = Wb - w + 1
+    cands = []
     for dy in range(Hb - h + 1):
-        # все смещения dx сразу: сравнение выборки
-        ok = np.ones(Wb - w + 1, bool)
+        miss = np.zeros(nd, np.int32)
         for k in range(sy.size):
-            col = b_rgb[dy + sy[k], sx[k]:sx[k] + (Wb - w + 1)]
-            cand = (col == sample_rgb[k]).all(-1)
-            ok &= cand
-            if not ok.any():
-                break
-        for dx in np.nonzero(ok)[0]:
-            ref = b_rgb[dy:dy + h, dx:dx + w]
-            bal = b_alpha[dy:dy + h, dx:dx + w]
-            op = f_alpha > 0
-            rgb_ok = (ref[op] == f_rgb[op]).all(-1).all()
-            alpha_ok = bool(np.all(f_alpha[op] <= bal[op]))
-            if rgb_ok and alpha_ok:
-                n_op = int(op.sum())
-                cnt = int(((bal > 0) & (f_alpha > 0)).sum())
-                if best is None:
-                    best = (int(dy), int(dx), dict(opaque=n_op, overlap=cnt))
-                else:
-                    return None, None, f"неоднозначно: ≥2 размещения ({best[0]},{best[1]}) и ({dy},{dx})"
-    if best is None:
-        return None, None, "не найдено: непрозрачные пиксели кадра не совпадают с полосой"
-    return best[0], best[1], best[2]
+            col = pad_rgb[dy + sy[k], sx[k]:sx[k] + nd]
+            miss += ~(col == sample_rgb[k]).all(-1)
+        for dx in np.nonzero(miss <= tol)[0]:
+            cands.append((dy, int(dx)))
+    accepted = []
+    for dy, dx in cands:
+        ref = pad_rgb[dy:dy + h, dx:dx + w]
+        bal = pad_a[dy:dy + h, dx:dx + w]
+        bad = op & (((ref != f_rgb).any(-1)) | (f_alpha > bal))
+        m = int(bad.sum())
+        if m <= tol:
+            accepted.append((dy, dx, m, bad))
+    if not accepted:
+        # диагностика: лучшее совпадение
+        return None, None, f"не найдено размещение с ≤{tol} расхождениями непрозрачных пикселей"
+    if len(accepted) > 1:
+        return None, None, "неоднозначно: " + ", ".join(f"({a[0]},{a[1]}) расх. {a[2]}" for a in accepted[:4])
+    dy, dx, m, bad = accepted[0]
+    bys, bxs = np.nonzero(bad)
+    edited = [[int(a), int(b)] for a, b in zip(bys, bxs)]
+    return int(dy), int(dx), dict(opaque=int(op.sum()), edited=m, edited_px=edited[:40])
+
+
+def conflict_groups(frames, cover, meta, y0):
+    """Конфликты по парам кадров: число пикселей, диапазон x и y на листе (y — с учётом band_y)."""
+    owners = {}
+    for fr in frames:
+        h, w = fr["alpha"].shape
+        m = np.zeros(cover.shape, bool)
+        m[fr["y"]:fr["y"] + h, fr["x"]:fr["x"] + w] = fr["alpha"] > 0
+        owners[fr["index"]] = m
+    out = []
+    idxs = sorted(owners)
+    for i, a in enumerate(idxs):
+        for b in idxs[i + 1:]:
+            both = owners[a] & owners[b]
+            if not both.any():
+                continue
+            ys, xs = np.nonzero(both)
+            out.append(dict(frames=[a, b], px=int(both.sum()), sheet=meta["sheet"],
+                            x=[int(xs.min()), int(xs.max())], y_sheet=[int(ys.min()) + y0, int(ys.max()) + y0],
+                            sample=[[int(p) + y0, int(q)] for p, q in zip(ys[:10], xs[:10])]))
+    return out
 
 
 def assemble_role(role_dir, check_only=False):
@@ -145,9 +190,7 @@ def assemble_role(role_dir, check_only=False):
     conf = np.argwhere(cover > 1)
     report["conflicts"] = int(conf.shape[0])
     if conf.shape[0]:
-        ys, xs = conf[:, 0], conf[:, 1]
-        report["conflict_bbox_band"] = [int(ys.min()), int(xs.min()), int(ys.max()) + 1, int(xs.max()) + 1]
-        report["conflict_pixels_sample"] = [[int(a), int(b)] for a, b in conf[:20]]
+        report["conflict_groups"] = conflict_groups(frames, cover, meta, y0)
         return report, None
     # непокрытые непрозрачные пиксели полосы (стёрто автором / вне кадров)
     report["band_opaque_px"] = int((b_alpha > 0).sum())
@@ -203,15 +246,16 @@ def main(argv):
         print(f"{role}: контракт {rep['contract_frames']}, файлов {len(rep['files'])}, "
               f"конфликтов px: {rep['conflicts']}")
         for p in rep["placements"]:
+            ed = f", правленых px {p['edited']} (сохранены как есть)" if p["edited"] else ""
             print(f"   frame_{p['index']:02d} {p['file']} размещён (y={p['y']}, x={p['x']}, {p['w']}×{p['h']}), "
-                  f"непрозр. {p['opaque']}")
+                  f"непрозр. {p['opaque']}{ed}")
         for e in rep["excluded"]:
             print(f"   исключён {e['file']}: {e['reason']}")
         for e in rep["errors"]:
             print("   ОШИБКА:", e)
-        if rep["conflicts"]:
-            print("   bbox конфликтов (полоса):", rep.get("conflict_bbox_band"),
-                  "образец (y,x):", rep.get("conflict_pixels_sample"))
+        for g in rep.get("conflict_groups", []):
+            print(f"   КОНФЛИКТ кадры {g['frames']}: {g['px']} px; лист {g['sheet']} x {g['x'][0]}–{g['x'][1]}, "
+                  f"y {g['y_sheet'][0]}–{g['y_sheet'][1]}")
         if "band_not_in_frames_px" in rep:
             print(f"   полоса: непрозр. {rep['band_opaque_px']}, в кадрах {rep['covered_px']}, "
                   f"вне кадров (стёрто) {rep['band_not_in_frames_px']}")
