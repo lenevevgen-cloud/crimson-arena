@@ -38,6 +38,10 @@ DEBRIS_MAX = 28
 # ход 26 (решение автора): для broodmother фазы II подошва, центр и ширина считаются по силуэту ОСНОВНОГО корпуса
 # (наибольшая связная масса кадра); detached паучки, приплод и мелкие отростки в подошву не входят.
 MAIN_BODY_RULE = {("e3_broodmother", "p2"), ("e3_bonebreaker", "p2")}
+# ход 26 (решение автора, bonebreaker фаза II, горизонталь): центр тени — середина между опорой (центр нижней трети корпуса)
+# и альфа-центроидом толстого корпуса (оружие и плеть — вне x-диапазона ядра эрозии r=5); сглаживание по фазе.
+CX_MIX_RULE = {("e3_bonebreaker", "p2")}
+CX_CORE_ERODE = 5
 BODY_ERODE = 2                       # радиус эрозии для отделения корпуса от отростков и приплода (px)
 SEAT = round(SHADOW_H / 3.0)           # линия подошвы: верхняя треть эллипса (≈12 px от верха при h=35)
 BELOW_LO, BELOW_HI = 0.60, 2.0 / 3.0  # допуск метрики «доля эллипса ниже подошвы» (правило 1)
@@ -145,6 +149,28 @@ def support_yb(surf):
     return max(ys)
 
 
+def mass_cx(surf):
+    """Альфа-центроид толстого корпуса: пиксели основного корпуса в x-диапазоне ядра эрозии CX_CORE_ERODE (плеть и оружие вне)."""
+    S = {(x, y) for y in range(surf.get_height()) for x in range(surf.get_width()) if surf.get_at((x, y)).a > 0}
+    B = body_mask(S)
+    core = set(core_components(S, CX_CORE_ERODE)[0])
+    a0 = min(x for x, _ in core)
+    b0 = max(x for x, _ in core)
+    pts = [p for p in B if a0 <= p[0] <= b0]
+    wsum = sum(surf.get_at(p).a for p in pts)
+    return sum(surf.get_at(p).a * p[0] for p in pts) / wsum
+
+
+def mixed_cx_frames(frames, side):
+    """Центр тени по кадрам фазы: (опора + альфа-центроид)/2, затем скользящее среднее 3 по кругу (как dy)."""
+    raw = []
+    for f in frames:
+        img = pygame.transform.flip(f, True, False) if side == "left" else f
+        raw.append((main_body_facts(img)["cx"] + mass_cx(img)) / 2.0)
+    n = len(raw)
+    return [sum(raw[(i + k) % n] for k in (-1, 0, 1)) / 3.0 for i in range(n)]
+
+
 def foot_of(role, phase, surf):
     """Подошва кадра для метрики посадки: по корпусу для (роль, фаза) из MAIN_BODY_RULE, иначе — все пиксели (правило 3)."""
     if (role, phase) in MAIN_BODY_RULE:
@@ -214,10 +240,12 @@ def fit_role(role, frames_p1, frames_p2, third_w, seat=SEAT):
         res[f"{phase}_body_rule"] = body_rule
         for side in ("right", "left"):
             rows = []
+            mixed = mixed_cx_frames(frames, side) if (role, phase) in CX_MIX_RULE else None
             for i, f in enumerate(frames):
                 img = pygame.transform.flip(f, True, False) if side == "left" else f
                 ff = main_body_facts(img) if body_rule else frame_facts(img)
-                dx = int(round(ff["cx"])) - CANVAS // 2
+                cx = mixed[i] if mixed is not None else ff["cx"]
+                dx = int(round(cx)) - CANVAS // 2
                 dy = tops[i] + SHADOW_H // 2 - CANVAS // 2
                 rows.append((dx, dy))
             res[f"{phase}_{side}"] = rows
