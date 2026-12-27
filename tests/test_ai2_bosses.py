@@ -27,9 +27,9 @@ def test_table_covers_all_levels_and_roles() -> None:
 
 
 def test_profiles_carry_role_and_combat_values_unchanged() -> None:
-    import ai3_monsters as E3  # ИИ3 (ход 18e): уровни 1, 2, 3, 4, 8 — роли поставки; остальные — ai2
+    import ai3_monsters as E3  # ИИ3 (ход 24): уровни 6–10 — роли поставки; уровни 1–5 — без босса, роли нет
     for n, p in MO.BOSS_PROFILES.items():
-        assert p.role == (E3.role_for_level(n) or B.BOSS_ROLE_BY_LEVEL[n]), n
+        assert p.role == (E3.role_for_level(n) or ""), n
     # значения боя не менялись: replace() не трогает поля кроме role
     assert MO.BOSS_PROFILES[1].hp == 1700.0 and MO.BOSS_PROFILES[10].name == "Владыка тронного зала"
 
@@ -64,6 +64,8 @@ def test_frames_have_no_pure_black_and_clear_edge() -> None:
 def test_phase_two_uses_other_pose_and_no_hue() -> None:
     d = _sprites()
     for n, prof in MO.BOSS_PROFILES.items():
+        if not prof.role:  # ход 24: уровни 1–5 без босса — кадров нет
+            continue
         m = MO.Monster("boss", 0.0, 0.0, hp_scale=1.0, speed_scale=1.0, boss_profile=prof)
         m.facing = "right"
         m.phase = 1

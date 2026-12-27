@@ -84,7 +84,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 10}, 0.85),
             WaveDef({"zombie": 12, "sprinter": 4}, 0.70),
-            WaveDef({"zombie": 14, "sprinter": 8}, 0.60, has_boss=True),
+            WaveDef({"zombie": 14, "sprinter": 8}, 0.60),
         ],
     ),
     LevelDef(
@@ -106,7 +106,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 12, "sprinter": 6, "spitter": 3}, 0.65),
             WaveDef({"zombie": 14, "sprinter": 8, "spitter": 5, "tank": 2}, 0.55),
-            WaveDef({"zombie": 16, "sprinter": 10, "spitter": 6, "tank": 3}, 0.48, has_boss=True),
+            WaveDef({"zombie": 16, "sprinter": 10, "spitter": 6, "tank": 3}, 0.48),
         ],
     ),
     LevelDef(
@@ -131,7 +131,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 12, "sprinter": 9, "bomber": 4, "spitter": 4, "shield": 3}, 0.52),
             WaveDef({"zombie": 12, "sprinter": 11, "bomber": 6, "tank": 3, "spitter": 5, "shield": 3}, 0.44),
             WaveDef({"burrower": 1}, PRESENT_SPAWN_INTERVAL, present="burrower"),  # V(M1): соло, первое появление
-            WaveDef({"sprinter": 14, "bomber": 8, "tank": 4, "spitter": 7, "shield": 2}, 0.38, has_boss=True),
+            WaveDef({"sprinter": 14, "bomber": 8, "tank": 4, "spitter": 7, "shield": 2}, 0.38),
         ],
     ),
     LevelDef(
@@ -155,7 +155,7 @@ LEVELS: List[LevelDef] = [
         waves=[
             WaveDef({"zombie": 14, "sprinter": 14, "tank": 4, "spitter": 4, "bomber": 6, "toxic": 4}, 0.40),
             WaveDef({"zombie": 16, "sprinter": 16, "tank": 5, "spitter": 6, "bomber": 8, "toxic": 2, "shield": 2}, 0.34),
-            WaveDef({"sprinter": 18, "tank": 7, "spitter": 8, "bomber": 10, "toxic": 4}, 0.30, has_boss=True),
+            WaveDef({"sprinter": 18, "tank": 7, "spitter": 8, "bomber": 10, "toxic": 4}, 0.30),
         ],
     ),
     LevelDef(
@@ -176,7 +176,7 @@ LEVELS: List[LevelDef] = [
             WaveDef({"zombie": 12, "sprinter": 14, "tank": 4, "spitter": 6, "bomber": 4, "buffer": 4, "burrower": 2}, 0.38),
             WaveDef({"sprinter": 14, "tank": 5, "spitter": 6, "bomber": 6, "buffer": 3, "toxic": 3, "burrower": 2}, 0.34),
             WaveDef({"collector": 1}, PRESENT_SPAWN_INTERVAL, present="collector"),  # V(M4): соло, первое появление
-            WaveDef({"zombie": 8, "sprinter": 8, "spitter": 4}, 0.55, has_boss=True),
+            WaveDef({"zombie": 8, "sprinter": 8, "spitter": 4}, 0.55),
         ],
     ),
     LevelDef(

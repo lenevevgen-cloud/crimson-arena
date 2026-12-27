@@ -475,12 +475,13 @@ BOSS_PROFILES: Dict[int, BossProfile] = {
         summon_pool_1=("sprinter", "bomber", "spitter"), summon_pool_2=("sprinter", "bomber", "spitter"),
     ),
 }
-# Привязка ролей ai_art2 к профилям уровней (срез 3): таблица в ai2_bosses.BOSS_ROLE_BY_LEVEL.
+# Роль ИИ3 для профиля уровня (ход 24): уровни 6–10 — роли поставки (таблица ai3_monsters.BOSS_E3_BY_LEVEL);
+# уровни 1–5 — без босса, роли нет. Роли ai2 из игры выведены (ai2_bosses.BOSS_ROLE_BY_LEVEL — запись, не используется).
+# Профиль (имя, HP, скорость, призывы) остаётся за номером уровня — вопрос автору: переезд с боссом (см. отчёт хода 24).
 # dataclasses.replace — профиль frozen; значения боя не меняются, добавляется только role.
 from dataclasses import replace as _dc_replace  # noqa: E402
-from ai2_bosses import BOSS_ROLE_BY_LEVEL as _BOSS_ROLE_BY_LEVEL  # noqa: E402
-from ai3_monsters import role_for_level as _e3_role_for_level  # noqa: E402  (ИИ3, ход 18e: 5 ролей боссов поставки)
-BOSS_PROFILES = {n: _dc_replace(p, role=_e3_role_for_level(n) or _BOSS_ROLE_BY_LEVEL.get(n, "")) for n, p in BOSS_PROFILES.items()}
+from ai3_monsters import role_for_level as _e3_role_for_level  # noqa: E402  (ИИ3: 5 ролей боссов поставки)
+BOSS_PROFILES = {n: _dc_replace(p, role=_e3_role_for_level(n) or "") for n, p in BOSS_PROFILES.items()}
 
 
 # --- Дроп монет и оружия ---
@@ -609,18 +610,18 @@ ENGINE_SHADOW_TYPES = frozenset({
 _SHADOW_OFFSET_CACHE: Dict[tuple, tuple] = {}
 
 
-def _shadow_frames(m, sprites) -> list:
-    """Кадры роли для точки тени: направление «вправо» (зеркало не влияет на центр тени по выбранной точке)."""
+def _shadow_frames(m, sprites, side: str = "right") -> list:
+    """Кадры роли для точки тени. side — 'right' или 'left' (ход 24: взгляд влево — точка тени по зеркальным кадрам)."""
     if m.mtype == "boss" and m.profile is not None and m.profile.role:
         out = []
         for key in (f"boss_{m.profile.role}", f"boss_{m.profile.role}_p2"):
             entry = sprites.get(key)
             if isinstance(entry, dict):
-                out.extend(entry.get("right", []))
+                out.extend(entry.get(side, []))
         return out
     entry = sprites.get(m.mtype)
     if isinstance(entry, dict):
-        return list(entry.get("right", []))
+        return list(entry.get(side, []))
     out = []  # состояния MN (burrower, collector, wasp, resonator): без холмика и зеркал
     for key, val in sprites.items():
         if str(key).startswith(m.mtype + "_") and not str(key).endswith("_l") and "mound" not in str(key) \
@@ -647,10 +648,12 @@ def _boss_shadow_geometry(m, sprites):
 def _engine_shadow_offset(m, sprites, size: int):
     """(dx, dy) тени от центра спрайта: кэш по типу и роли босса; нет кадров — прежнее смещение (size//2 - 4)."""
     role = m.profile.role if (m.mtype == "boss" and m.profile is not None) else ""
-    key = (m.mtype, role)
+    # ход 24: взгляд влево — точка тени по левым (отзеркаленным) кадрам; зомби вправо — прежние (-3, 15)
+    side = "left" if getattr(m, "facing", "right") == "left" else "right"
+    key = (m.mtype, role, side)
     if key not in _SHADOW_OFFSET_CACHE:
         from ai3_monsters import SHADOW_NUDGE, shadow_anchor  # ИИ3, ход 20: точка тени по bbox кадра роли
-        anchor = shadow_anchor(_shadow_frames(m, sprites))
+        anchor = shadow_anchor(_shadow_frames(m, sprites, side))
         if anchor is None:
             anchor = (0, size // 2 - 4)
         nx, ny = SHADOW_NUDGE.get(role or m.mtype, (0, 0))

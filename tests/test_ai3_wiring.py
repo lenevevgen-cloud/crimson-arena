@@ -105,8 +105,10 @@ def test_boss_roles_and_phases() -> None:
         for key in (f"boss_{role}", f"boss_{role}_p2"):
             assert set(d[key]) == {"right", "left", "up", "down"}, key
             assert len(d[key]["right"]) == 4 and d[key]["right"][0].get_size() == (128, 128), key
-    # уровни вне поставки остаются на ролях ai2
-    assert MO.BOSS_PROFILES[5].role == "striker" and MO.BOSS_PROFILES[10].role == "final"
+    # ход 24: уровни 1–5 — без босса (роли нет); роли ai2 из игры выведены
+    assert all(MO.BOSS_PROFILES[n].role == "" for n in range(1, 6))
+    assert sorted(E3.BOSS_E3_BY_LEVEL) == [6, 7, 8, 9, 10]
+    assert len(set(E3.BOSS_E3_BY_LEVEL.values())) == 5  # повторов ролей нет
 
 
 def test_no_pixels_altered_in_frames() -> None:
@@ -128,19 +130,18 @@ def test_engine_shadow_covers_external_types() -> None:
 
 
 def test_boss_shadow_table_matches_frames() -> None:
-    """Ход 22: таблица BOSS_SHADOW — то же, что пересчёт по кадрам (tools/ai_art3/boss_shadow_fit.py); 8 ролей боссов."""
+    """Ход 24: таблица BOSS_SHADOW — то же, что пересчёт по кадрам (tools/ai_art3/boss_shadow_fit.py); 5 ролей боссов игры."""
     sys.path.insert(0, os.path.join(ROOT, "tools", "ai_art3"))
     import boss_shadow_fit as BSF  # noqa: E402
 
     fit = {}
     for role, (p1, p2) in BSF.boss_roles().items():
-        fit[role] = BSF.fit_role(E3._four(p1) if role in E3.BOSS_ROLES else BSF.AB.AM._four(p1),
-                                 E3._four(p2) if role in E3.BOSS_ROLES else BSF.AB.AM._four(p2))
-    assert set(fit) == set(E3.BOSS_SHADOW) and len(fit) == 8, sorted(fit)
+        fit[role] = BSF.fit_role(role, E3._four(p1), E3._four(p2))
+    assert set(fit) == set(E3.BOSS_SHADOW) and len(fit) == 5, sorted(fit)
     for role, r in fit.items():
         t = E3.BOSS_SHADOW[role]
         assert t["w"] == r["w"], (role, t["w"], r["w"])
-        assert r["w"] <= r["third_w"], role  # ширина тени не шире нижней трети bbox роли
+        assert r["w"] <= r["support_span_p1"], role  # ширина тени не шире опорной площади стойки
         for ph in ("p1", "p2"):
             for side in ("right", "left"):
                 assert [tuple(v) for v in t[f"{ph}_{side}"]] == [tuple(v) for v in r[ph][side]], (role, ph, side)
@@ -162,6 +163,11 @@ def test_regular_shadow_unchanged_zombie() -> None:
     assert anchor == (-3, 15), anchor
     m = MO.Monster("zombie", 0.0, 0.0, hp_scale=1.0, speed_scale=1.0)
     assert MO._boss_shadow_geometry(m, d) is None
+    # ход 24: взгляд влево — точка тени зеркальна (dx меняет знак, dy тот же)
+    m.facing = "left"
+    assert MO._engine_shadow_offset(m, d, MO.MONSTER_SIZES.get("zombie", 48)) == (3, 15)
+    m.facing = "right"
+    assert MO._engine_shadow_offset(m, d, MO.MONSTER_SIZES.get("zombie", 48)) == (-3, 15)
 
 
 def main() -> int:
