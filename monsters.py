@@ -629,6 +629,21 @@ def _shadow_frames(m, sprites) -> list:
     return out
 
 
+def _boss_shadow_geometry(m, sprites):
+    """(dx, dy, w) тени босса для текущего кадра или None (роль без таблицы — прежняя геометрия).
+    Индекс кадра — как у спрайта (monsters.Monster.sprite_frame): int(anim_timer) % число кадров направления."""
+    if m.profile is None or not m.profile.role:
+        return None
+    from ai3_monsters import boss_shadow
+    entry = sprites.get(f"boss_{m.profile.role}_p2" if m.phase == 2 else f"boss_{m.profile.role}")
+    if not isinstance(entry, dict):
+        return None
+    frames = entry.get("right") or []
+    if not frames:
+        return None
+    return boss_shadow(m.profile.role, m.phase, m.facing, int(m.anim_timer) % len(frames))
+
+
 def _engine_shadow_offset(m, sprites, size: int):
     """(dx, dy) тени от центра спрайта: кэш по типу и роли босса; нет кадров — прежнее смещение (size//2 - 4)."""
     role = m.profile.role if (m.mtype == "boss" and m.profile is not None) else ""
@@ -1257,8 +1272,14 @@ class Monster:
             # ИИ3 (ход 18e, решение автора «тень всех ролей рисует движок»; ход 20: положение — по нижней-центральной
             # точке bbox кадра роли, а не по фиксированному смещению). Ширина 0.95·size, высота 0.32·size — как было.
             size = MONSTER_SIZES.get(self.mtype, 48)
-            dx, dy = _engine_shadow_offset(self, monster_sprites, size)
-            _draw_shadow(surf, sx + dx, sy + dy, int(size * 0.95), int(size * 0.32))
+            geo = _boss_shadow_geometry(self, monster_sprites) if self.mtype == "boss" else None
+            if geo is not None:
+                # ход 22 (решение автора): тень босса — покадровый офсет и ширина на роль (ai3_monsters.BOSS_SHADOW)
+                dx, dy, w = geo
+                _draw_shadow(surf, sx + dx, sy + dy, w, int(size * 0.32))
+            else:
+                dx, dy = _engine_shadow_offset(self, monster_sprites, size)
+                _draw_shadow(surf, sx + dx, sy + dy, int(size * 0.95), int(size * 0.32))
 
         # Аура элиты — цвет аффикса, пульсирует; поверхность берётся из кэша
         if self.elite:

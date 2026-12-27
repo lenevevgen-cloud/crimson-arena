@@ -127,6 +127,43 @@ def test_engine_shadow_covers_external_types() -> None:
     assert "boss" in MO.ENGINE_SHADOW_TYPES
 
 
+def test_boss_shadow_table_matches_frames() -> None:
+    """Ход 22: таблица BOSS_SHADOW — то же, что пересчёт по кадрам (tools/ai_art3/boss_shadow_fit.py); 8 ролей боссов."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "ai_art3"))
+    import boss_shadow_fit as BSF  # noqa: E402
+
+    fit = {}
+    for role, (p1, p2) in BSF.boss_roles().items():
+        fit[role] = BSF.fit_role(E3._four(p1) if role in E3.BOSS_ROLES else BSF.AB.AM._four(p1),
+                                 E3._four(p2) if role in E3.BOSS_ROLES else BSF.AB.AM._four(p2))
+    assert set(fit) == set(E3.BOSS_SHADOW) and len(fit) == 8, sorted(fit)
+    for role, r in fit.items():
+        t = E3.BOSS_SHADOW[role]
+        assert t["w"] == r["w"], (role, t["w"], r["w"])
+        assert r["w"] <= r["third_w"], role  # ширина тени не шире нижней трети bbox роли
+        for ph in ("p1", "p2"):
+            for side in ("right", "left"):
+                assert [tuple(v) for v in t[f"{ph}_{side}"]] == [tuple(v) for v in r[ph][side]], (role, ph, side)
+
+
+def test_boss_shadow_left_mirrors_right() -> None:
+    """Зеркало кадра: dx для «влево» = −dx_вправо − 1 (±1 px округления по опоре)."""
+    for role, t in E3.BOSS_SHADOW.items():
+        for ph in ("p1", "p2"):
+            for (dr, _), (dl, _) in zip(t[f"{ph}_right"], t[f"{ph}_left"]):
+                assert abs(dl - (-dr - 1)) <= 1, (role, ph, dr, dl)
+
+
+def test_regular_shadow_unchanged_zombie() -> None:
+    """Инвариант хода 22: обычные роли — геометрия тени хода 20 (зомби: anchor (-3, 15), без таблицы боссов)."""
+    d = _sprites()
+    frames = E3.load_body("e3_zombie")
+    anchor = E3.shadow_anchor([E3._place(f, 80, E3.NORMAL_OFFSET_Y) for f in frames["walk"]])
+    assert anchor == (-3, 15), anchor
+    m = MO.Monster("zombie", 0.0, 0.0, hp_scale=1.0, speed_scale=1.0)
+    assert MO._boss_shadow_geometry(m, d) is None
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     ok = 0

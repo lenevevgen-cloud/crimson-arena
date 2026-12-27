@@ -42,7 +42,7 @@ REGULAR_ROLE: Dict[str, str] = {
     "tank": "e3_tank",
     "buffer": "e3_buffer",
     "bomber": "e3_bomber",
-    "sprinter": "e3_serpentine",  # ход 19 (решение автора): кадры змеи — на зигзаг-тип sprinter; e3_sprinter без слота
+    "sprinter": "e3_serpentine",  # ход 19 (решение автора): кадры змеи — на зигзаг-тип sprinter; e3_sprinter — РЕЗЕРВ, НЕ ПОДКЛЮЧЁН (ход 21, решение автора: слота нет, кадры в ai3_supply)
     "burrower": "e3_burrower",
     "collector": "e3_collector",
     "wasp": "e3_wasp",
@@ -73,6 +73,69 @@ BOSS_PHASE2_STATES = ("attackA", "attackB")
 SHADOW_LIFT = 2                 # центр тени на 2 px выше линии ступней (нижняя точка bbox)
 # покадровые смещения тени по ролям (dx, dy) — только если опора роли не по центру; сейчас пусто
 SHADOW_NUDGE: Dict[str, tuple] = {}
+# ход 22 (решение автора): тень боссов — покадровый офсет и ширина на роль (фаза I/II, вправо и влево).
+# Верхний край эллипса касается нижней точки ног кадра; ширина — от нижней трети bbox роли (k 0.7–1.0).
+# Пиксели кадров не меняются; обычные роли — прежняя геометрия (shadow_anchor).
+# BEGIN BOSS_SHADOW (ход 22: генерация — tools/ai_art3/boss_shadow_fit.py → fit.json; не править вручную)
+BOSS_SHADOW: Dict[str, dict] = {
+    'e3_bonebreaker': {
+        "w": 53,
+        "p1_right": [(-37, 69), (-37, 69), (-37, 69), (-37, 69)],
+        "p1_left": [(36, 69), (36, 69), (36, 69), (36, 69)],
+        "p2_right": [(-13, 78), (-16, 76), (-39, 67), (-21, 69)],
+        "p2_left": [(12, 78), (15, 76), (38, 67), (20, 69)],
+    },
+    'e3_broodmother': {
+        "w": 60,
+        "p1_right": [(-10, 54), (-10, 54), (-10, 54), (-10, 54)],
+        "p1_left": [(9, 54), (9, 54), (9, 54), (9, 54)],
+        "p2_right": [(19, 77), (15, 76), (-17, 57), (-29, 60)],
+        "p2_left": [(-20, 77), (-16, 76), (16, 57), (28, 60)],
+    },
+    'e3_colossus': {
+        "w": 54,
+        "p1_right": [(-31, 67), (-31, 68), (-31, 67), (-31, 68)],
+        "p1_left": [(30, 67), (30, 68), (30, 67), (30, 68)],
+        "p2_right": [(-12, 68), (2, 76), (-9, 60), (-2, 77)],
+        "p2_left": [(11, 68), (-3, 76), (8, 60), (1, 77)],
+    },
+    'e3_demolisher': {
+        "w": 48,
+        "p1_right": [(-33, 61), (-36, 61), (-33, 61), (-36, 61)],
+        "p1_left": [(32, 61), (34, 61), (32, 61), (34, 61)],
+        "p2_right": [(-24, 63), (-1, 73), (-19, 55), (-35, 61)],
+        "p2_left": [(23, 63), (0, 73), (18, 55), (34, 61)],
+    },
+    'e3_reaper': {
+        "w": 50,
+        "p1_right": [(7, 67), (-24, 68), (7, 67), (-24, 68)],
+        "p1_left": [(-8, 67), (23, 68), (-8, 67), (23, 68)],
+        "p2_right": [(4, 70), (-17, 63), (-11, 67), (4, 70)],
+        "p2_left": [(-5, 70), (16, 63), (10, 67), (-5, 70)],
+    },
+    'final': {
+        "w": 60,
+        "p1_right": [(0, 75), (-22, 76), (0, 75), (21, 77)],
+        "p1_left": [(-1, 75), (21, 76), (-1, 75), (-22, 77)],
+        "p2_right": [(0, 75), (0, 75), (0, 75), (0, 75)],
+        "p2_left": [(-1, 75), (-1, 75), (-1, 75), (-1, 75)],
+    },
+    'striker': {
+        "w": 69,
+        "p1_right": [(-2, 73), (-24, 75), (-2, 73), (23, 76)],
+        "p1_left": [(1, 73), (23, 75), (1, 73), (-24, 76)],
+        "p2_right": [(-2, 73), (-2, 73), (-2, 73), (-2, 73)],
+        "p2_left": [(1, 73), (1, 73), (1, 73), (1, 73)],
+    },
+    'swarm': {
+        "w": 64,
+        "p1_right": [(0, 69), (0, 70), (0, 69), (0, 70)],
+        "p1_left": [(-1, 69), (-1, 70), (-1, 69), (-1, 70)],
+        "p2_right": [(0, 70), (0, 70), (0, 70), (0, 70)],
+        "p2_left": [(-1, 70), (-1, 70), (-1, 70), (-1, 70)],
+    },
+}
+# END BOSS_SHADOW
 
 _BODY_CACHE: Dict[str, Dict[str, List[pygame.Surface]]] = {}
 _CACHE: Dict[str, dict] = {}
@@ -98,6 +161,19 @@ def shadow_anchor(frames: List[pygame.Surface]):
     dx = (rect.left + rect.right) / 2.0 - w / 2.0
     dy = rect.bottom - h / 2.0 - SHADOW_LIFT
     return int(round(dx)), int(round(dy))
+
+
+def boss_shadow(role: str, phase: int, facing: str, index: int):
+    """(dx, dy, w) тени босса для кадра index (тот же индекс, что у спрайта: int(anim_timer) % len), или None.
+    Фаза II — таблица p2; направления up/down рисуются кадрами «вправо» (как спрайт)."""
+    entry = BOSS_SHADOW.get(role)
+    if entry is None:
+        return None
+    ph = "p2" if phase == 2 else "p1"
+    side = "left" if facing == "left" else "right"
+    offs = entry[f"{ph}_{side}"]
+    dx, dy = offs[index % len(offs)]
+    return dx, dy, entry["w"]
 
 
 def role_for_level(level: int) -> Optional[str]:
