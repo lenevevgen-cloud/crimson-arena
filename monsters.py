@@ -33,6 +33,10 @@ UNSTICK_DETOUR_S = 1.1     # длительность обхода вбок
 UNSTICK_MIN_DIST = 40.0    # ближе этого к игроку (контакт) обход не нужен
 
 BOSS_TELEGRAPH_S = 1.0  # предупреждение перед особой атакой босса (рывок, нова, призыв)
+# Ход 28 (задача 2): тёмная обводка под каждым знаком телеграфа босса — читаемость на светлых полях.
+# Цвет телеграфа не меняется; штрих — тот же тёмный, что у штриха «!» (25, 20, 30), толщина — на каждую сторону.
+TELEGRAPH_INK = (25, 20, 30)
+TELEGRAPH_EDGE_PX = 2
 
 # --- Константы элиты (сборка арены) ---
 ELITE_CHANCE = 0.12          # 12% монстров становятся элитными
@@ -1245,28 +1249,36 @@ class Monster:
                 self.stuck_t = max(0.0, self.stuck_t - dt)
 
     def _draw_telegraph(self, surf: pygame.Surface, sx: int, sy: int) -> None:
-        """Знаки особых атак: progress 0→1 за последнюю секунду до срабатывания каждой атаки."""
+        """Знаки особых атак: progress 0→1 за последнюю секунду до срабатывания каждой атаки.
+        Ход 28 (задача 2): под каждым знаком — тёмная обводка TELEGRAPH_INK (цвет знака не меняется)."""
         r = int(self.radius)
+        e = TELEGRAPH_EDGE_PX
         for kind, left in self.tg_left.items():
             progress = 1.0 - max(0.0, min(1.0, left / BOSS_TELEGRAPH_S))
             if kind == "nova":
                 color = (216, 129, 143)  # #d8818f, шаг 30.3: светлый вариант A (пол lab, контраст ≥2:1)
-                ring = int(r + 70 * (1.0 - progress) + 6)  # кольцо сжимается к боссу
-                pygame.draw.circle(surf, color, (sx, sy), max(r + 2, ring), 3)
+                ring = max(r + 2, int(r + 70 * (1.0 - progress) + 6))  # кольцо сжимается к боссу
+                pygame.draw.circle(surf, TELEGRAPH_INK, (sx, sy), ring, 3 + 2 * e)
+                pygame.draw.circle(surf, color, (sx, sy), ring, 3)
             elif kind == "charge":
                 color = (221, 126, 121)  # #dd7e79, шаг 30.3: светлый вариант A
                 dx, dy = self.tg_dir
                 length = r + 24 + int(progress * 150)  # стрелка растёт к игроку
+                x0, y0 = sx + dx * r, sy + dy * r
                 ex, ey = sx + dx * length, sy + dy * length
-                pygame.draw.line(surf, color, (sx + dx * r, sy + dy * r), (ex, ey), 5)
+                pygame.draw.line(surf, TELEGRAPH_INK, (x0, y0), (ex, ey), 5 + 2 * e)
+                pygame.draw.circle(surf, TELEGRAPH_INK, (int(ex), int(ey)), 6 + e)
+                pygame.draw.line(surf, color, (x0, y0), (ex, ey), 5)
                 pygame.draw.circle(surf, color, (int(ex), int(ey)), 6)
             else:  # summon
                 color = (190, 120, 255)
+                pygame.draw.circle(surf, TELEGRAPH_INK, (sx, sy), 90, 2 + 2 * e)
                 pygame.draw.circle(surf, color, (sx, sy), 90, 2)  # зона, где появятся миньоны
         # один маркер «!» над боссом; цвет — у атаки, которая сработает первой
         first = min(self.tg_left, key=self.tg_left.get)
         color = {"nova": (216, 129, 143), "charge": (221, 126, 121)}.get(first, (190, 120, 255))  # шаг 30.3: «!» = цвет телеграфа (вариант A)
         top = sy - r - 26
+        pygame.draw.polygon(surf, TELEGRAPH_INK, [(sx, top - 12 - e), (sx - 12 - e, top + 8 + e), (sx + 12 + e, top + 8 + e)])
         pygame.draw.polygon(surf, color, [(sx, top - 12), (sx - 12, top + 8), (sx + 12, top + 8)])
         pygame.draw.rect(surf, (25, 20, 30), (sx - 2, top - 6, 4, 10))
         pygame.draw.rect(surf, (25, 20, 30), (sx - 2, top + 6, 4, 3))
