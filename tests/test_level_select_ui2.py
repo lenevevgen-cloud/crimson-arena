@@ -24,13 +24,13 @@ import test_corpses as T  # noqa: E402
 from levels import DIFFICULTIES, LEVELS  # noqa: E402
 from weapons import WEAPON_ORDER, WEAPONS  # noqa: E402
 
-CARD_INNER_W = hud.LEVEL_CARD_W - 24  # ширина текста внутри карточки (как в _draw_level_card)
+CARD_INNER_W = hud.LEVEL_PANEL_W - 2 * hud.LEVEL_PANEL_PAD  # ширина текста на панели уровня (макет menu_mock_v1)
 HINT_SEP = "   /   "  # разделитель подсказки (тот же, что в draw_level_select)
 
 
 def _screen_strings():
     """Все строки, которые выводит экран выбора уровня (тексты из данных и подписи кода)."""
-    out = ["ВЫБОР УРОВНЯ", "Пройди уровень, чтобы открыть следующий", "НАЗАД [Esc]",
+    out = ["ВЫБОР УРОВНЯ", "Пройди уровень, чтобы открыть следующий", "НАЗАД [Esc]", "Мёртвые земли", "Гниющая топь", "Квартал алхимиков", "Чужая плоть",
            "ПОСЛЕДНИЙ", "ЗАКРЫТ", "ПРОЙДЕН", "ДОСТУПЕН", "I", "II", "III"]
     legend = "  ·  ".join(f"{['I', 'II', 'III'][i]} {d.name}" for i, d in enumerate(DIFFICULTIES))
     out.append("Сложности: " + legend)
@@ -38,7 +38,7 @@ def _screen_strings():
     for i, lvl in enumerate(LEVELS):
         head, _, rest = lvl.name.partition(": ")
         out += [head.upper(), rest or lvl.name, lvl.subtitle, f"Пройди уровень {i}", f"Лучшее: {DIFFICULTIES[0].name}"]
-        out += [f"Клик по карточке: {d.name}" for d in DIFFICULTIES]
+        out += [f"Клик по узлу: {d.name}" for d in DIFFICULTIES]
     out += [f"Оружие: {WEAPONS[w].name}" for w in WEAPON_ORDER]
     out += [f"{n} {hud._weapons_word(n)} открыто" for n in range(0, 13)]
     return out
@@ -91,19 +91,21 @@ def test_subtitles_fit_with_word_ellipsis():
         assert face.size(sub)[0] == px and px <= CARD_INNER_W, f"короткий подзаголовок: {sub}"
         assert any(l.subtitle == sub for l in LEVELS), f"подзаголовок не подставлен в levels.py: {sub}"
     # механизм многоточия (на случай длинного текста): по целым словам, в пределах ширины
+    # механизм проверяется при прежней ширине текста карточки (202 px); на панели (360 px) тексты влезают целиком
+    mech_w = 202
     full = "Плотный натиск всех видов монстров"
-    assert face.fit_words(full, HT.DIM, CARD_INNER_W).get_width() == face.size("Плотный натиск всех видов...")[0], \
+    assert face.fit_words(full, HT.DIM, mech_w).get_width() == face.size("Плотный натиск всех видов...")[0], \
         "многоточие должно стоять после целого слова"
     long = "Открытое пространство, много Спринтеров"
-    assert face.fit_words(long, HT.DIM, CARD_INNER_W).get_width() == face.size("Открытое пространство, много...")[0]
+    assert face.fit_words(long, HT.DIM, mech_w).get_width() == face.size("Открытое пространство, много...")[0]
     short = "Босс и его эскорт"
-    assert face.fit_words(short, HT.DIM, CARD_INNER_W).get_width() == face.size(short)[0], "влезающая строка не меняется"
+    assert face.fit_words(short, HT.DIM, mech_w).get_width() == face.size(short)[0], "влезающая строка не меняется"
 
 
 def test_no_pygame_font_on_level_screen():
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hud.py"), encoding="utf-8").read()
     tree = ast.parse(src)
-    targets = {"draw_level_select", "_draw_level_card", "_draw_level_mini"}
+    targets = {"draw_level_select", "_draw_level_node", "_draw_level_panel", "_draw_level_mini"}
     found = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name in targets:
@@ -121,16 +123,41 @@ def test_no_pygame_font_on_level_screen():
 def test_difficulty_clicks_unchanged():
     g = T._game()
     g.save.unlocked_levels = 2
-    g.hud._build_level_layout()
+    g.hud._build_level_layout(0)
+    panel = g.hud._level_panel_rect()
     for btn, idx, didx in g.hud.level_diff_rects:
-        card = g.hud.level_card_rects[idx]
-        assert card.contains(btn), "кнопка сложности вышла за карточку"
+        assert panel.contains(btn), "кнопка сложности вышла за панель уровня"
     btn, idx, didx = next(t for t in g.hud.level_diff_rects if t[1] == 0 and t[2] == 0)
     assert g.hud._level_pair_at(g.save, btn.center) == (0, 0), "клик по кнопке I первого уровня"
-    card0 = g.hud.level_card_rects[0]
-    assert g.hud._level_pair_at(g.save, card0.center) is not None, "клик по открытой карточке"
+    node0 = g.hud.level_card_rects[0]
+    assert g.hud._level_pair_at(g.save, node0.center) is not None, "клик по открытому узлу"
     locked = g.hud.level_card_rects[5]
-    assert g.hud._level_pair_at(g.save, locked.center) is None, "закрытая карточка не нажимается"
+    assert g.hud._level_pair_at(g.save, locked.center) is None, "закрытый узел не нажимается"
+
+
+def test_nodes_inside_map_and_clear_of_panel():
+    """Узлы L1–L10 (код, не png): зона и значок замка внутри кропа карты, не на панели, не перекрываются."""
+    import math
+    pts = hud.LEVEL_NODE_XY
+    assert sorted(pts) == list(range(1, 11)), "узлы L1–L10"
+    for n, (x, y) in pts.items():
+        assert x - hud.LEVEL_NODE_R >= 0 and y - hud.LEVEL_NODE_R - 4 >= 0, f"узел L{n} за левым/верхним краем"
+        assert x + hud.LEVEL_NODE_R + 6 + 67 <= hud.LEVEL_MAP_W, f"замок L{n} заходит на панель"
+        assert y + hud.LEVEL_NODE_R + 4 + 82 - 31 <= hud.LEVEL_MAP_H + 40, f"узел L{n} у нижнего края"
+    for a in pts:
+        for b in pts:
+            if a < b:
+                d = math.dist(pts[a], pts[b])
+                assert d >= 2 * hud.LEVEL_NODE_R + 8, f"узлы L{a} и L{b} перекрываются ({d:.0f} px)"
+
+
+def test_map_crop_and_badges_exist():
+    import os as _os
+    root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+    assert _os.path.exists(_os.path.join(root, "world_art", "map_world.png"))
+    for name in hud.LEVEL_BADGE_FILES.values():
+        assert _os.path.exists(_os.path.join(root, "world_art", name)), name
+    assert hud.LEVEL_MAP_Y0 + hud.LEVEL_MAP_H <= 1254, "кроп карты выходит за map_world.png (1254 px)"
 
 
 def test_draw_states_and_cache_bounded():
@@ -163,36 +190,10 @@ def test_face_rejects_bad_input():
         raise AssertionError("тон вне палитры должен отвергаться")
 
 
-def _title_lines_of(lvl) -> int:
-    _, _, rest = lvl.name.partition(": ")
-    return len(hud.wrap_lines(rest or lvl.name, hud.FONT_TEXT, CARD_INNER_W, max_lines=2))
-
-
-def test_two_line_title_clears_preview_by_6px():
-    """Карточка с двухстрочным заголовком (уровень 10, «Тронный зал Владыки»): превью на 6 px ниже строки.
-
-    Заголовок с card.y + 24, шаг строки 20; превью — hud.level_mini_geometry(2). Низ превью прежний (y + 124),
-    статус ниже с y + 128.
-    """
-    lvl = LEVELS[9]
-    assert _title_lines_of(lvl) == 2, (lvl.name, _title_lines_of(lvl))
-    dy, h = hud.level_mini_geometry(2)
-    line2_top = 24 + 20
-    glyph_h = hud.FONT_TEXT.size("Ay")[1]
-    gap = dy - (line2_top + glyph_h)
-    assert gap >= 6, (gap, glyph_h)
-    assert dy + h == 124, dy + h
-    assert dy + h < 128, "превью не должно заходить на строку статуса"
-
-
-def test_single_line_title_keeps_preview_place():
-    """Однострочные заголовки: превью на прежнем месте (y + 62, высота 62), низ y + 124 у всех карточек."""
-    lvl = LEVELS[0]
-    assert _title_lines_of(lvl) == 1, (lvl.name, _title_lines_of(lvl))
-    assert hud.level_mini_geometry(1) == (62, 62), hud.level_mini_geometry(1)
-    for other in LEVELS:
-        dy, h = hud.level_mini_geometry(_title_lines_of(other))
-        assert dy + h == 124, (other.name, dy + h)
+def test_panel_blocks_do_not_overlap():
+    """Блоки панели уровня: превью, кнопки сложности и кнопка «Назад» не налезают друг на друга."""
+    assert hud.LEVEL_PANEL_MINI_Y + hud.LEVEL_PANEL_MINI_H < hud.LEVEL_PANEL_BTN_Y, "превью налезает на кнопки"
+    assert hud.LEVEL_PANEL_BTN_Y + 30 + 40 < 720 - 40 - 24, "кнопки сложности налезают на «Назад»"
 
 
 def main():

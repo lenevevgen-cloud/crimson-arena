@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import math
 import random
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
@@ -81,46 +82,35 @@ SKILL_NODE_H = 62  # W2.4: было 56 — место под ранг ×2 (по�
 SKILL_PANEL = pygame.Rect(918, 92, 340, 538)
 
 # Выбор уровня: сетка карточек 5 x 2
-LEVEL_CARD_W = 226
-LEVEL_CARD_H = 230           # карточка уровня (шаг 29 C: миниатюра и условие, было 220)
-LEVEL_GRID_Y = 104           # сетка уровней сразу под подсказкой: строки классов на выборе уровня нет (класс — в лагере)
-LEVEL_GRID_COLS = 5
+# Экран выбора уровня — макет menu_mock_v1 (ход 27, часть 3): карта мира слева, панель уровня справа.
+LEVEL_MAP_W = 880          # видимая часть карты: кроп world_art/map_world.png (без растяжения)
+LEVEL_MAP_H = 720
+LEVEL_MAP_Y0 = 250         # строка кропа в map_world.png
+LEVEL_PANEL_W = 400        # панель справа (1280 − 880)
+LEVEL_PANEL_PAD = 20
+LEVEL_PANEL_MINI_Y = 296   # превью арены на панели (относительно верха панели)
+LEVEL_PANEL_MINI_H = 100
+LEVEL_PANEL_BTN_Y = 412    # кнопки сложности (относительно верха панели)
+LEVEL_NODE_R = 27          # радиус узла на карте
+LEVEL_NODE_HIT = 60        # сторона зоны нажатия узла
+# Позиции узлов L1–L10 в координатах КРОПА карты (x 0..880, y 0..720 = map_world y 250..970). В коде, не в png.
+# Группировка по биомам: L1–L2 кладбище (лев. верх), L3–L4 топь (прав. верх), L5–L6 алхимики (лев. низ), L7–L10 плоть (прав. низ).
+LEVEL_NODE_XY: Dict[int, Tuple[int, int]] = {
+    1: (250, 130), 2: (470, 60),
+    3: (690, 60), 4: (760, 150),
+    5: (240, 490), 6: (460, 610),
+    7: (660, 390), 8: (740, 510), 9: (600, 640), 10: (740, 640),
+}
+LEVEL_BIOME_LABELS = (  # подписи биомов (из example_map1), координаты в кропе
+    ("Мёртвые земли", (30, 24)), ("Гниющая топь", (560, 24)),
+    ("Квартал алхимиков", (30, 596)), ("Чужая плоть", (600, 596)),
+)
+LEVEL_BADGE_FILES = {"done": "badge_done_x4.png", "open": "badge_open_x4.png", "locked": "badge_locked_x4.png"}
+_WORLD_ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world_art")
 # шрифт экранов меню и лагеря — ui2 через адаптер hud_text.Face (шаг 30.3, этап 3a): мелкий текст карточек ×1
 # как в макете 03.2 (ui2/screens.py), названия и подсказка ×2, заголовок ×4; кнопка «Назад» ×3 (HT.scale_of("md"))
 FONT_SMALL = HT.Face(1)
 FONT_TEXT = HT.Face(2)
-# Превью карточки уровня (y от верха карточки, низ у всех карточек y+124):
-#   однострочный заголовок — прежняя геометрия (y+62, высота 62);
-#   двухстрочный — верх опущен на 6 px от второй строки заголовка (y+68, высота 56).
-LEVEL_MINI_DY_1 = 62
-LEVEL_MINI_H_1 = 62
-LEVEL_MINI_DY_2 = 68
-LEVEL_MINI_H_2 = 56
-
-
-def wrap_lines(text: str, font, max_w: int, max_lines: int | None = None) -> list:
-    """Строки переноса по тому же алгоритму, что у _draw_wrapped_text (для выбора геометрии карточки)."""
-    lines = []
-    line = ""
-    for w in text.split(" "):
-        test = (line + " " + w).strip()
-        if font.size(test)[0] <= max_w:
-            line = test
-        else:
-            lines.append(line)
-            if max_lines is not None and len(lines) >= max_lines:
-                return lines
-            line = w
-    if line:
-        lines.append(line)
-    return lines
-
-
-def level_mini_geometry(title_lines: int) -> tuple:
-    """(dy, высота) превью карточки уровня по числу строк заголовка."""
-    if title_lines >= 2:
-        return LEVEL_MINI_DY_2, LEVEL_MINI_H_2
-    return LEVEL_MINI_DY_1, LEVEL_MINI_H_1
 FONT_TITLE = HT.Face(4)
 ROMAN_NUMERALS = ("I", "II", "III", "IV", "V")
 
@@ -531,6 +521,9 @@ class HUD:
         self.menu_skills_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ДЕРЕВО УМЕНИЙ", 260), 48)
         self.skill_back_rect = pygame.Rect(0, 0, max(200, HT.measure("НАЗАД [Esc]", "md") + 56), 48)
         self.level_back_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "НАЗАД [Esc]", 260), 48)
+        self._level_map: Optional[pygame.Surface] = None   # кроп карты мира (ход 27, макет меню)
+        self._level_badges: Dict[str, pygame.Surface] = {}
+        self._panel_idx: Optional[int] = None
         self.level_assets: Optional[Dict[str, object]] = None  # assets для миниатюр уровня (main задаёт при старте)
         self._mini_cache: Dict[Tuple[int, int, int, bool], pygame.Surface] = {}  # миниатюры: собираются раз
         # Настройки и пауза: кнопка настроек в главном меню, кнопки паузы, «Назад» в настройках
@@ -2192,29 +2185,24 @@ class HUD:
     # ------------------------------------------------------------------
     # Выбор уровня. Возвращает (level_idx, diff_idx) по клику.
     # ------------------------------------------------------------------
-    def _build_level_layout(self) -> None:
-        """Прямоугольники карточек и кнопок сложности (раскладка не зависит от прогресса)."""
-        n_diff = len(DIFFICULTIES)
-        gap_x, gap_y = 22, 16
-        total_w = LEVEL_GRID_COLS * LEVEL_CARD_W + (LEVEL_GRID_COLS - 1) * gap_x
-        x0 = (self.w - total_w) // 2
-        btn_gap = 6
-        btn_w = (LEVEL_CARD_W - 24 - btn_gap * (n_diff - 1)) // max(1, n_diff)
+    def _level_panel_rect(self) -> pygame.Rect:
+        return pygame.Rect(self.w - LEVEL_PANEL_W, 0, LEVEL_PANEL_W, self.h)
 
+    def _build_level_layout(self, panel_idx: int = 0) -> None:
+        """Узлы карты (зоны нажатия) и кнопки сложности уровня на панели. Раскладка не зависит от прогресса."""
+        n_diff = len(DIFFICULTIES)
         self.level_card_rects = []
-        self.level_diff_rects = []
         for idx in range(len(LEVELS)):
-            col, row = idx % LEVEL_GRID_COLS, idx // LEVEL_GRID_COLS
-            card = pygame.Rect(
-                x0 + col * (LEVEL_CARD_W + gap_x),
-                LEVEL_GRID_Y + row * (LEVEL_CARD_H + gap_y),
-                LEVEL_CARD_W,
-                LEVEL_CARD_H,
-            )
-            self.level_card_rects.append(card)
-            for didx in range(n_diff):
-                btn = pygame.Rect(card.x + 12 + didx * (btn_w + btn_gap), card.y + 186, btn_w, 26)
-                self.level_diff_rects.append((btn, idx, didx))
+            cx, cy = LEVEL_NODE_XY[idx + 1]
+            self.level_card_rects.append(pygame.Rect(cx - LEVEL_NODE_HIT // 2, cy - LEVEL_NODE_HIT // 2, LEVEL_NODE_HIT, LEVEL_NODE_HIT))
+        panel = self._level_panel_rect()
+        btn_gap = 6
+        inner_w = panel.w - 2 * LEVEL_PANEL_PAD
+        btn_w = (inner_w - btn_gap * (n_diff - 1)) // max(1, n_diff)
+        self.level_diff_rects = []
+        for didx in range(n_diff):
+            btn = pygame.Rect(panel.x + LEVEL_PANEL_PAD + didx * (btn_w + btn_gap), panel.y + LEVEL_PANEL_BTN_Y, btn_w, 30)
+            self.level_diff_rects.append((btn, panel_idx, didx))
 
     def _level_card_at(self, pos: Tuple[int, int]) -> Optional[int]:
         for idx, card in enumerate(self.level_card_rects):
@@ -2233,6 +2221,24 @@ class HUD:
             return None
         return (idx, save.highest_available_difficulty(idx, n_diff))
 
+    def _level_map_surface(self) -> pygame.Surface:
+        """Кроп map_world.png 880×720 (без растяжения), затемнён один раз. Кэш на процесс."""
+        if self._level_map is None:
+            src = pygame.image.load(os.path.join(_WORLD_ART, "map_world.png")).convert()
+            crop = src.subsurface(pygame.Rect(0, LEVEL_MAP_Y0, LEVEL_MAP_W, LEVEL_MAP_H)).copy()
+            shade = pygame.Surface(crop.get_size(), pygame.SRCALPHA)
+            shade.fill((0, 0, 0, 115))
+            crop.blit(shade, (0, 0))
+            self._level_map = crop
+        return self._level_map
+
+    def _level_badge(self, key: str) -> pygame.Surface:
+        surf = self._level_badges.get(key)
+        if surf is None:
+            surf = pygame.image.load(os.path.join(_WORLD_ART, LEVEL_BADGE_FILES[key])).convert_alpha()
+            self._level_badges[key] = surf
+        return surf
+
     def draw_level_select(
         self,
         surf: pygame.Surface,
@@ -2242,47 +2248,180 @@ class HUD:
         focus: Optional[int] = None,
     ) -> Optional[Tuple[int, int]]:
         """
-        Выбор уровня: карточки 1–10 с именем, звёздами и статусом, кнопки сложности.
-        focus — карточка с клавиатурным фокусом (стрелки, шаг 29 C) или None.
-        Клик по кнопке сложности — эта сложность; клик по карточке — лучшая доступная.
-        hover — пара для подсветки от main; None — подсветка по курсору.
+        Выбор уровня (ход 27, часть 3, макет menu_mock_v1): карта мира слева, панель уровня справа.
+        Узлы L1–L10 — позиции в коде (LEVEL_NODE_XY) поверх карты. Клик по узлу — лучшая доступная сложность;
+        клик по кнопке сложности на панели — эта сложность. Панель показывает уровень под курсором,
+        с клавиатурным фокусом или (липко) последний показанный; по умолчанию — последний выбранный.
+        focus — узел с клавиатурным фокусом или None. hover — пара для подсветки от main; None — по курсору.
         Возвращает (level_idx, diff_idx) или None. Кнопка «Назад» — level_back_rect.
-        Шрифт — ui2 (FONT_*), плашки и кнопки — из пакета (HT.plate, HT.button); раскладка та же.
+        Шрифт — ui2 (FONT_*), плашки и кнопки — из пакета (HT.plate, HT.button).
         """
         mouse = _mouse_pos()
-        surf.fill((16, 19, 27))
-
-        title = "ВЫБОР УРОВНЯ"
-        title_w = FONT_TITLE.size(title)[0]
-        plate_w = title_w + 56
-        surf.blit(HT.plate(plate_w, 54, "title"), (self.w // 2 - plate_w // 2, 6))
-        surf.blit(FONT_TITLE.render(title, True, HT.HEAD), (self.w // 2 - title_w // 2, 15))
-        # Подсказка и легенда сложностей — из DIFFICULTIES (шаг 29 C: хард-режимы из кода, не выдуманы)
-        parts = []
-        if any(not save.is_level_unlocked(i) for i in range(len(LEVELS))):
-            parts.append("Пройди уровень, чтобы открыть следующий")
-        legend = "  ·  ".join(
-            f"{ROMAN_NUMERALS[i] if i < len(ROMAN_NUMERALS) else i + 1} {d.name}" for i, d in enumerate(DIFFICULTIES)
-        )
-        parts.append("Сложности: " + legend)
-        hint = FONT_TEXT.render("   /   ".join(parts), True, HT.TEXT)
-        surf.blit(hint, (self.w // 2 - hint.get_width() // 2, 72))
-
-        self._build_level_layout()
+        node = self._level_card_at(mouse)
+        if node is not None:
+            self._panel_idx = node
+        elif focus is not None:
+            self._panel_idx = focus
+        if self._panel_idx is None:
+            last = getattr(save, "last_level", 0)
+            self._panel_idx = last if 0 <= last < len(LEVELS) else 0
+        self._build_level_layout(self._panel_idx)
         clicked = self._level_pair_at(save, mouse) if self._poll_release("level_select") else None
         highlight = hover if hover is not None else self._level_pair_at(save, mouse)
-        hovered_card = self._level_card_at(mouse)
 
-        for idx, lvl in enumerate(LEVELS):
-            self._draw_level_card(surf, save, idx, lvl, highlight, hovered_card, mouse, run_class, focus == idx)
+        surf.blit(self._level_map_surface(), (0, 0))
+        self._draw_level_map(surf, save, highlight, node, focus)
+        self._draw_level_panel(surf, save, self._panel_idx, run_class, mouse)
 
-        self.level_back_rect.center = (self.w // 2, self.h - 40)
+        self.level_back_rect.center = (self._level_panel_rect().centerx, self.h - 40)
         back_state = "primary" if self.level_back_rect.collidepoint(mouse) else "normal"
         surf.blit(
             HT.button(self.level_back_rect.w, self.level_back_rect.h, "НАЗАД [Esc]", back_state, HT.scale_of("md")),
             self.level_back_rect.topleft,
         )
         return clicked
+
+    def _draw_level_map(
+        self,
+        surf: pygame.Surface,
+        save: "SaveManager",
+        highlight: Optional[Tuple[int, int]],
+        hovered_node: Optional[int],
+        focus: Optional[int],
+    ) -> None:
+        for text, (x, y) in LEVEL_BIOME_LABELS:
+            t = FONT_SMALL.render(text, True, HT.HEAD)
+            bg = pygame.Surface((t.get_width() + 14, t.get_height() + 6), pygame.SRCALPHA)
+            bg.fill((10, 10, 14, 200))
+            surf.blit(bg, (x, y))
+            surf.blit(t, (x + 7, y + 3))
+        # порядок лестницы: линия между соседними узлами
+        for idx in range(1, len(LEVELS)):
+            p1 = LEVEL_NODE_XY[idx]
+            p2 = LEVEL_NODE_XY[idx + 1]
+            pygame.draw.line(surf, (70, 70, 84), p1, p2, 2)
+        for idx, lvl in enumerate(LEVELS):
+            self._draw_level_node(surf, save, idx, highlight, hovered_node, focus == idx)
+
+    def _draw_level_node(
+        self,
+        surf: pygame.Surface,
+        save: "SaveManager",
+        idx: int,
+        highlight: Optional[Tuple[int, int]],
+        hovered_node: Optional[int],
+        focus: bool,
+    ) -> None:
+        cx, cy = LEVEL_NODE_XY[idx + 1]
+        unlocked = save.is_level_unlocked(idx)
+        cleared = save.max_cleared_difficulty(idx) > 0
+        selected = highlight is not None and highlight[0] == idx
+        hot = unlocked and hovered_node == idx
+        if not unlocked:
+            key, ring = "locked", (90, 96, 110)
+        elif cleared:
+            key, ring = "done", HT.GOLD
+        else:
+            key, ring = "open", HT.INFO
+        r = LEVEL_NODE_R + (4 if (selected or hot) else 0)
+        if focus:  # клавиатурный фокус: голубая рамка вокруг узла
+            pygame.draw.circle(surf, HT.INFO, (cx, cy), r + 7, 2)
+        pygame.draw.circle(surf, (14, 16, 24), (cx, cy), r)
+        pygame.draw.circle(surf, HT.HEAD if (selected or hot) else ring, (cx, cy), r, 3)
+        num = FONT_TEXT.render(str(idx + 1), True, HT.HEAD if unlocked else HT.DIM)
+        surf.blit(num, (cx - num.get_width() // 2, cy - num.get_height() // 2))
+        badge = self._level_badge(key)
+        surf.blit(badge, (cx + LEVEL_NODE_R - 6, cy - LEVEL_NODE_R - 4))
+
+    def _draw_level_panel(
+        self,
+        surf: pygame.Surface,
+        save: "SaveManager",
+        idx: int,
+        run_class: str,
+        mouse: Tuple[int, int],
+    ) -> None:
+        panel = self._level_panel_rect()
+        surf.blit(HT.plate(panel.w, panel.h, "open"), panel.topleft)
+        x = panel.x + LEVEL_PANEL_PAD
+        w = panel.w - 2 * LEVEL_PANEL_PAD
+        n_diff = len(DIFFICULTIES)
+        lvl = LEVELS[idx]
+        unlocked = save.is_level_unlocked(idx)
+        cleared_max = save.max_cleared_difficulty(idx)
+
+        title = "ВЫБОР УРОВНЯ"
+        title_w = FONT_TITLE.size(title)[0]
+        plate_w = title_w + 56
+        surf.blit(HT.plate(plate_w, 54, "title"), (panel.centerx - plate_w // 2, panel.y + 8))
+        surf.blit(FONT_TITLE.render(title, True, HT.HEAD), (panel.centerx - title_w // 2, panel.y + 17))
+        y = panel.y + 74
+        if any(not save.is_level_unlocked(i) for i in range(len(LEVELS))):
+            hint = FONT_SMALL.render("Пройди уровень, чтобы открыть следующий", True, HT.TEXT)
+            surf.blit(hint, (panel.centerx - hint.get_width() // 2, y))
+            y += 20
+        legend = "Сложности: " + "  ·  ".join(
+            f"{ROMAN_NUMERALS[i] if i < len(ROMAN_NUMERALS) else i + 1} {d.name}" for i, d in enumerate(DIFFICULTIES)
+        )
+        self._draw_wrapped_text(surf, legend, x, y, w, HT.TEXT, font=FONT_SMALL, line_h=18, max_lines=2)
+
+        y = panel.y + 150
+        head, _, rest = lvl.name.partition(": ")
+        surf.blit(FONT_SMALL.render(head.upper(), True, HT.GOLD if unlocked else HT.DIM), (x, y))
+        self._draw_wrapped_text(
+            surf, rest or lvl.name, x, y + 18, w, HT.HEAD if unlocked else HT.DIM,
+            font=FONT_TEXT, line_h=20, max_lines=2,
+        )
+        y += 58
+        if not unlocked:
+            status, status_col = "ЗАКРЫТ", HT.DIM
+        elif cleared_max > 0:
+            status, status_col = "ПРОЙДЕН", HT.HEAD
+        else:
+            status, status_col = "ДОСТУПЕН", HT.INFO
+        surf.blit(FONT_SMALL.render(status, True, status_col), (x, y))
+        stars = save.stars(idx)
+        for st in range(3):
+            _draw_star(surf, x + w - 10 - st * 20, y + 7, 8, st < stars)
+        y += 20
+        if not unlocked:
+            cond = FONT_TEXT.render(f"Пройди уровень {idx}", True, HT.GOLD)
+            surf.blit(cond, (x, y))
+        elif cleared_max > 0:
+            best = DIFFICULTIES[min(cleared_max, n_diff) - 1].name
+            surf.blit(FONT_SMALL.render(f"Лучшее: {best}", True, HT.HEAD), (x, y))
+        else:
+            surf.blit(FONT_SMALL.fit_words(lvl.subtitle, HT.DIM, w), (x, y))
+        y += 20
+
+        cls_weapon = WEAPONS[CHARACTER_CLASSES[run_class].weapon].name if run_class in CHARACTER_CLASSES else ""
+        surf.blit(FONT_SMALL.render(f"Оружие: {cls_weapon}", True, HT.GOLD), (x, y))
+        n_open = sum(1 for wid in WEAPON_ORDER if save.weapon_open(wid))
+        surf.blit(FONT_SMALL.render(f"{n_open} {_weapons_word(n_open)} открыто", True, HT.INFO), (x, y + 16))
+
+        mini = pygame.Rect(x, panel.y + LEVEL_PANEL_MINI_Y, w, LEVEL_PANEL_MINI_H)
+        self._draw_level_mini(surf, mini, lvl, unlocked)
+
+        default = save.highest_available_difficulty(idx, n_diff)
+        for btn, bidx, didx in self.level_diff_rects:
+            if bidx != idx:
+                continue
+            ok = save.is_difficulty_unlocked(idx, didx, n_diff)
+            hot = ok and btn.collidepoint(mouse)
+            is_default = didx == default and ok
+            if not ok:
+                state = "disabled"
+            elif is_default:
+                state = "primary"
+            elif hot:
+                state = "pressed"
+            else:
+                state = "normal"
+            label = ROMAN_NUMERALS[didx] if didx < len(ROMAN_NUMERALS) else str(didx + 1)
+            surf.blit(HT.button(btn.w, btn.h, label, state, 1), btn.topleft)
+        if unlocked:
+            hint = FONT_SMALL.render(f"Клик по узлу: {DIFFICULTIES[default].name}", True, HT.DIM)
+            surf.blit(hint, (panel.centerx - hint.get_width() // 2, panel.y + LEVEL_PANEL_BTN_Y + 40))
 
     def _level_mini_surface(self, lvl, unlocked: bool, size: Tuple[int, int]) -> pygame.Surface:
         """Миниатюра арены уровня: пол и препятствия той же темы и того же сида, что у уровня (шаг 29 C).
@@ -2328,110 +2467,6 @@ class HUD:
         mini = self._level_mini_surface(lvl, unlocked, size)
         surf.blit(mini, mini.get_rect(center=box.center))
         pygame.draw.rect(surf, (50, 56, 72), box, 1, border_radius=6)
-
-    def _draw_level_card(
-        self,
-        surf: pygame.Surface,
-        save: "SaveManager",
-        idx: int,
-        lvl,
-        highlight: Optional[Tuple[int, int]],
-        hovered_card: Optional[int],
-        mouse: Tuple[int, int],
-        run_class: str = "rifleman",
-        focus: bool = False,
-    ) -> None:
-        card = self.level_card_rects[idx]
-        n_diff = len(DIFFICULTIES)
-        unlocked = save.is_level_unlocked(idx)
-        cleared_max = save.max_cleared_difficulty(idx)
-        selected = highlight is not None and highlight[0] == idx
-        hovered = unlocked and hovered_card == idx
-        last = getattr(save, "last_level", -1) == idx
-
-        if not unlocked:
-            skin = "closed"
-        elif hovered or selected:
-            skin = "active"
-        elif cleared_max > 0:
-            skin = "done"
-        else:
-            skin = "open"
-        surf.blit(HT.plate(card.w, card.h, skin), card.topleft)
-        if focus:  # клавиатурный фокус: голубая рамка снаружи карточки
-            pygame.draw.rect(surf, HT.INFO, card.inflate(6, 6), 2, border_radius=12)
-
-        head, _, rest = lvl.name.partition(": ")
-        x = card.x + 12
-        w = card.w - 24
-        surf.blit(FONT_SMALL.render(head.upper(), True, HT.GOLD if unlocked else HT.DIM), (x, card.y + 8))
-        if last:  # последний выбранный уровень (сохраняется в progress.json)
-            tag_w = FONT_SMALL.size("ПОСЛЕДНИЙ")[0]
-            tag_rect = pygame.Rect(card.right - tag_w - 18, card.y + 7, tag_w + 10, FONT_SMALL.get_linesize() + 2)
-            pygame.draw.rect(surf, HT.INFO, tag_rect, border_radius=4)
-            surf.blit(FONT_SMALL.render("ПОСЛЕДНИЙ", True, HT.PALETTE["P00"]), (tag_rect.x + 5, tag_rect.y + 1))
-        self._draw_wrapped_text(
-            surf, rest or lvl.name, x, card.y + 24, w,
-            HT.HEAD if unlocked else HT.DIM,
-            font=FONT_TEXT, line_h=20, max_lines=2,
-        )
-        title_lines = len(wrap_lines(rest or lvl.name, FONT_TEXT, w, max_lines=2))
-        mini_dy, mini_h = level_mini_geometry(title_lines)
-        self._draw_level_mini(surf, pygame.Rect(x, card.y + mini_dy, w, mini_h), lvl, unlocked)
-
-        if not unlocked:
-            status, status_col = "ЗАКРЫТ", HT.DIM
-        elif cleared_max > 0:
-            status, status_col = "ПРОЙДЕН", HT.HEAD
-        else:
-            status, status_col = "ДОСТУПЕН", HT.INFO
-        surf.blit(FONT_SMALL.render(status, True, status_col), (x, card.y + 128))
-        stars = save.stars(idx)
-        for st in range(3):
-            _draw_star(surf, card.right - 20 - st * 20, card.y + 133, 8, st < stars)
-
-        if not unlocked:
-            # силуэт уже нарисован; точное условие открытия: пройти предыдущий уровень (номер = idx, 1-based)
-            cond = FONT_TEXT.render(f"Пройди уровень {idx}", True, HT.GOLD)
-            surf.blit(cond, (card.centerx - cond.get_width() // 2, card.y + 156))
-            return
-
-        if cleared_max > 0:
-            best = DIFFICULTIES[min(cleared_max, n_diff) - 1].name
-            surf.blit(FONT_SMALL.render(f"Лучшее: {best}", True, HT.HEAD), (x, card.y + 146))
-        else:
-            # подзаголовок — одна строка; не влезающий хвост — многоточием по словам (этап 3a, решение автора)
-            surf.blit(FONT_SMALL.fit_words(lvl.subtitle, HT.DIM, w), (x, card.y + 146))
-
-        # Оружие класса (выбранного на экране) и, у открытого уровня, число открытого оружия (шаг 22 E)
-        cls_weapon = WEAPONS[CHARACTER_CLASSES[run_class].weapon].name if run_class in CHARACTER_CLASSES else ""
-        surf.blit(FONT_SMALL.render(f"Оружие: {cls_weapon}", True, HT.GOLD), (x, card.y + 158))
-        n_open = sum(1 for wid in WEAPON_ORDER if save.weapon_open(wid))
-        surf.blit(
-            FONT_SMALL.render(f"{n_open} {_weapons_word(n_open)} открыто", True, HT.INFO),
-            (x, card.y + 170),
-        )
-
-        default = save.highest_available_difficulty(idx, n_diff)
-        for btn, bidx, didx in self.level_diff_rects:
-            if bidx != idx:
-                continue
-            ok = save.is_difficulty_unlocked(idx, didx, n_diff)
-            hot = ok and btn.collidepoint(mouse)
-            is_default = didx == default and ok
-            if not ok:
-                state = "disabled"
-            elif is_default:
-                state = "primary"
-            elif hot:
-                state = "pressed"
-            else:
-                state = "normal"
-            label = ROMAN_NUMERALS[didx] if didx < len(ROMAN_NUMERALS) else str(didx + 1)
-            surf.blit(HT.button(btn.w, btn.h, label, state, 1), btn.topleft)
-
-        hint = FONT_SMALL.render(f"Клик по карточке: {DIFFICULTIES[default].name}", True, HT.DIM)
-        surf.blit(hint, (card.centerx - hint.get_width() // 2, card.y + 216))
 
     def _draw_button(
         self,
