@@ -135,8 +135,9 @@ def test_draw_without_touching_global_random():
     assert np.array_equal(np_before[1], np.random.get_state()[1]), "отрисовка выбора меняет np.random"
 
 
-def test_start_button_opens_level_select_at_last_level():
-    # «Играть» ведёт в лагерь (решение автора); выбор уровня открывается из лагеря с фокусом на последнем уровне
+def test_start_button_opens_level_select_at_first_available():
+    # «Играть» ведёт в лагерь (решение автора); выбор уровня открывается из лагеря (ход 29, 9.7):
+    # фокус и открытая панель области — на первом доступном уровне, центр карты не пустой.
     g = T._game()
     g.state = M.STATE_MENU
     g.save.unlocked_levels = 4
@@ -149,11 +150,12 @@ def test_start_button_opens_level_select_at_last_level():
     assert g.state == M.STATE_CAMP
     g._open_level_select()
     assert g.state == M.STATE_LEVEL_SELECT
-    assert g._level_focus == 2, "фокус — на последнем выбранном уровне"
+    assert g._level_focus == 0, "фокус — на первом доступном уровне"
+    assert g.hud.level_panel_open(), "панель области первого доступного уровня открыта сразу"
     g.draw()  # полный кадр выбора уровня не падает (фокус скрыт до стрелок)
     g._level_move(1, 0)
     g.draw()  # фокус виден после стрелки
-    assert g._level_focus == 3
+    assert g._level_focus == 1
 
 
 def main():

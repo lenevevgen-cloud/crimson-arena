@@ -2261,11 +2261,14 @@ class Game:
         self._camp_info = None
 
     def _open_level_select(self) -> None:
-        """Выбор уровня (сложность — на карточках). Фокус — последний пройденный уровень."""
+        """Выбор уровня (сложность — на карточках). Ход 29 (9.7): сразу открыта панель области первого
+        доступного уровня — центр карты не пустой. Сложность — лучшая доступная."""
         self.state = STATE_LEVEL_SELECT
-        self._level_focus = self.save.last_level if self.save.is_level_unlocked(self.save.last_level) else 0
+        first = next((i for i in range(len(LEVELS)) if self.save.is_level_unlocked(i)), 0)
+        self._level_focus = first
         self._level_keyboard = False
         self.hud.reset_level_panel()
+        self.hud.open_level_panel_for(self.save, first)
 
     def _camp_tick(self, dt: float) -> None:
         """Ход 29 (9.6): плавный сдвиг ряда героев — к CP.PANEL_SHIFT при открытой панели, к 0 при закрытой."""

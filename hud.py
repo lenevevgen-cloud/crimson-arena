@@ -469,6 +469,21 @@ class CodexFace:
         return self._f.render(text, antialias, self._c(color), background)
 
 
+def _dashed_line(surf: pygame.Surface, color, a, b, width: int = 2, dash: float = 10.0, gap: float = 7.0) -> None:
+    """Пунктир между точками (pygame пунктира не умеет): штрихи по dash, пропуски по gap."""
+    ax, ay = a
+    bx, by = b
+    length = math.hypot(bx - ax, by - ay)
+    if length < 1:
+        return
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    t = 0.0
+    while t < length:
+        t2 = min(length, t + dash)
+        pygame.draw.line(surf, color, (ax + ux * t, ay + uy * t), (ax + ux * t2, ay + uy * t2), width)
+        t = t2 + gap
+
+
 class HUD:
     """Отрисовка интерфейса и интерактивных кнопок."""
 
@@ -2279,6 +2294,10 @@ class HUD:
         self._open_biome = None  # клик по карте мимо панели и маркеров — закрыть панель
         return None
 
+    def open_level_panel_for(self, save: "SaveManager", idx: int) -> None:
+        """Ход 29 (9.7): при входе на выбор уровня — панель области уровня idx (первого доступного)."""
+        self._open_for_level(save, idx)
+
     def _open_for_level(self, save: "SaveManager", idx: int) -> None:
         """Клавиатура: фокус на уровне — панель его области, уровень выбран."""
         biome = LM.biome_of(idx)
@@ -2310,6 +2329,7 @@ class HUD:
         pick = self._level_click(save, mouse) if self._poll_release("level_select") else None
 
         surf.blit(self._level_map_surface(), (0, 0))
+        self._draw_routes(surf, save)
         if self._open_biome is None:
             self._draw_center_label(surf)
         for biome in LM.BIOMES:
@@ -2336,6 +2356,29 @@ class HUD:
         x = self.w // 2 - bg.get_width() // 2
         surf.blit(bg, (x, 12))
         surf.blit(t, (x + 8, 16))
+
+    def _draw_routes(self, surf: pygame.Surface, save: "SaveManager") -> None:
+        """Ход 29 (9.8): пунктирный путь от меню (центр карты, «спокойный центр») к каждой области.
+        Закрытая область — серый пунктир, открытая или пройденная — акцентный. Линия начинается у края зоны
+        интерфейса и заканчивается у кольца маркера (маркер рисуется поверх)."""
+        ox, oy = self.w // 2, self.h // 2
+        half_w, half_h = 250, 165                      # зона интерфейса в центре (как _draw_center_label)
+        for biome in LM.BIOMES:
+            cx, cy = self._biome_screen_xy(biome)
+            dx, dy = cx - ox, cy - oy
+            dist = math.hypot(dx, dy)
+            if dist < 1:
+                continue
+            ux, uy = dx / dist, dy / dist
+            # выход луча из прямоугольника зоны интерфейса
+            t_exit = min(half_w / abs(ux) if abs(ux) > 1e-6 else float("inf"),
+                         half_h / abs(uy) if abs(uy) > 1e-6 else float("inf"))
+            start = (ox + ux * (t_exit + 10), oy + uy * (t_exit + 10))
+            end = (cx - ux * (LEVEL_MARKER_R + 6), cy - uy * (LEVEL_MARKER_R + 6))
+            state = LM.biome_state(biome, lambda i: save.max_cleared_difficulty(i) > 0, save.is_level_unlocked)
+            color = LEVEL_LOCKED_RING if state == "locked" else HT.ACCENT
+            width = 2 if state == "locked" else 3
+            _dashed_line(surf, color, start, end, width)
 
     def _draw_center_label(self, surf: pygame.Surface) -> None:
         """Зона интерфейса в центре карты: пунктир и подписи, пока панель закрыта."""
