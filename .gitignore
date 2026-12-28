@@ -20,3 +20,9 @@ reports/load_errors/
 
 # Зависимости npm из референсов enemy/* (ход 12): не коммитить
 node_modules/
+
+# ход 27: кадры before/after регенерируются run_frames_fields.py / frames_levels.py (71 МБ, не в Git)
+reports/step30.3/w12_fields_h27/*/before/
+reports/step30.3/w12_fields_h27/*/after/
+reports/step30.3/fields_h27/w12/before/
+reports/step30.3/fields_h27/w12/after/
