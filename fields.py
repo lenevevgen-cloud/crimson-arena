@@ -63,8 +63,12 @@ BIOMES: Tuple[Tuple[str, str, Tuple[int, ...]], ...] = (
     ("hogg", "Чужая плоть", (7, 8, 9, 10)),
 )
 
+# Ход 28 (решение автора): зеркало поля по горизонтали на уровнях из набора. Поле переворачивается
+# пикселями до масштабирования (без пересэмплинга); маска для такого уровня — «<поле>_mirror».
+LEVEL_MIRROR: frozenset = frozenset({9})
+
 _SRC_CACHE: Dict[str, pygame.Surface] = {}
-_SURF_CACHE: Dict[Tuple[str, int, int], Tuple[pygame.Surface, bool]] = {}
+_SURF_CACHE: Dict[Tuple[str, int, int, bool], Tuple[pygame.Surface, bool]] = {}
 
 
 def field_for_level(level_number: int) -> Optional[str]:
@@ -97,14 +101,20 @@ def _source(field_id: str) -> pygame.Surface:
     return surf
 
 
-def field_surface(field_id: str, need_w: int, need_h: int) -> Tuple[pygame.Surface, pygame.Rect]:
+def is_mirrored(level_number: int) -> bool:
+    return level_number in LEVEL_MIRROR
+
+
+def field_surface(field_id: str, need_w: int, need_h: int, mirror: bool = False) -> Tuple[pygame.Surface, pygame.Rect]:
     """Поле в масштабе ×1/×2 под арену need_w×need_h. Возвращает (поверхность need_w×need_h, rect покрытия).
     Без растяжения и клэмпа: вне rect поверхность не заполнена, её не накладывают (см. level_field_layers)."""
-    key = (field_id, need_w, need_h)
+    key = (field_id, need_w, need_h, mirror)
     hit = _SURF_CACHE.get(key)
     if hit is not None:
         return hit
     src = _source(field_id)
+    if mirror:
+        src = pygame.transform.flip(src, True, False)  # пиксели, без пересэмплинга
     sw, sh = src.get_size()
     k, _covered = field_scale(sw, sh, need_w, need_h)
     # берём из источника только нужную часть (с округлением вверх), чтобы не строить огромные ×2-копии
@@ -131,7 +141,7 @@ def level_field_layers(level_number: int, need_w: int, need_h: int) -> Optional[
     fid = field_for_level(level_number)
     if fid is None:
         return None
-    return field_surface(fid, need_w, need_h)
+    return field_surface(fid, need_w, need_h, mirror=is_mirrored(level_number))
 
 
 def biome_levels(biome: str) -> List[int]:

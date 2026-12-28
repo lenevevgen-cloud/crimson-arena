@@ -62,9 +62,11 @@ def cells_with_pixels(mask, ch, cw):
     return out
 
 
-def make(path: str):
-    field_id = os.path.splitext(os.path.basename(path))[0].replace("field_", "")
+def make(path: str, mirror: bool = False):
+    field_id = os.path.splitext(os.path.basename(path))[0].replace("field_", "") + ("_mirror" if mirror else "")
     img = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+    if mirror:
+        img = img[:, ::-1]  # зеркало пикселями (как fields.field_surface(mirror=True))
     lum = 0.299 * img[..., 0] + 0.587 * img[..., 1] + 0.114 * img[..., 2]
     gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
     gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
@@ -97,8 +99,12 @@ def make(path: str):
 
 
 def main() -> int:
-    for path in sorted(glob.glob(os.path.join(ROOT, "field_art", "field_*.png"))):
-        fid, shape, counts, frc, out = make(path)
+    import fields  # зеркальные уровни — из fields.LEVEL_MIRROR
+    jobs = [(p, False) for p in sorted(glob.glob(os.path.join(ROOT, "field_art", "field_*.png")))]
+    for lvl in sorted(fields.LEVEL_MIRROR):
+        jobs.append((os.path.join(ROOT, "field_art", f"field_{fields.LEVEL_FIELD[lvl]}.png"), True))
+    for path, mirror in jobs:
+        fid, shape, counts, frc, out = make(path, mirror=mirror)
         print(f"{fid}: сетка {shape[0]}×{shape[1]}, клетки 0/1/2 = {counts[0]}/{counts[1]}/{counts[2]}, "
               f"клеток с каймой = {frc} → {os.path.relpath(out, ROOT)}")
     return 0

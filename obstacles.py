@@ -148,7 +148,8 @@ def grid_for_level(level_number: int, aw: int, ah: int) -> Optional[np.ndarray]:
     fid = fields.field_for_level(level_number)
     if fid is None:
         return None
-    doc = load_mask(fid)
+    mask_id = fid + "_mirror" if fields.is_mirrored(level_number) else fid  # зеркало: своя маска из перевёрнутых пикселей
+    doc = load_mask(mask_id)
     if doc is None:
         return None
     k, _cw, _ch = fields.covered_size(fid, aw, ah)

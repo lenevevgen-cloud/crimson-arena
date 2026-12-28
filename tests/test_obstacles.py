@@ -13,6 +13,7 @@ import numpy as np  # noqa: E402
 import pygame  # noqa: E402
 
 import obstacles as OB  # noqa: E402
+import fields as F  # noqa: E402
 import fields  # noqa: E402
 from levels import LEVELS  # noqa: E402
 
@@ -71,7 +72,7 @@ def test_corner_rule_zeroes_corners():
 def test_draft_masks_match_fields_and_rules():
     import glob
     paths = sorted(glob.glob(os.path.join(OB.MASK_DIR, "*.json")))
-    assert len(paths) == 8, "черновые маски на 8 полей первой поставки"
+    assert len(paths) == 9, "черновые маски на 8 полей первой поставки + зеркало hogg_02 (L9)"
     for path in paths:
         fid = os.path.splitext(os.path.basename(path))[0]
         doc = OB.load_mask(fid)
@@ -80,6 +81,26 @@ def test_draft_masks_match_fields_and_rules():
         assert doc["grid"].shape == (OB.cells_for(h), OB.cells_for(w)), fid
         assert set(np.unique(doc["grid"]).tolist()) <= {0, 1, 2}, fid
         assert OB.apply_corner_rule(doc["grid"]).tobytes() == doc["grid"].tobytes(), f"{fid}: углы не обнулены"
+
+
+def test_mirror_level_pixels_and_mask():
+    assert F.LEVEL_MIRROR == frozenset({9}), "решение автора ход 28: зеркало hogg_02 на L9"
+    need = 2508  # hogg_02 ×2 — покрытие без клэмпа
+    o, _ = F.field_surface("hogg_02", need, need)
+    m, _ = F.field_surface("hogg_02", need, need, mirror=True)
+    # зеркало пикселями, затем ×2: совпадение патчей с отражённым оригиналом со сдвигом 1 px (полпикселя поля)
+    A = pygame.surfarray.array3d(m).astype(int)
+    B = pygame.surfarray.array3d(o).astype(int)
+    for x0, y0 in ((1, 0), (100, 900), (1200, 300), (2000, 1400), (800, 600)):
+        pa = A[x0:x0 + 40, y0:y0 + 40]
+        xs = need - 1 - (x0 + 39) + 1
+        pb = B[xs:xs + 40, y0:y0 + 40][::-1]
+        assert float(np.abs(pa - pb).mean()) <= 1.0, f"зеркало не совпадает в патче ({x0},{y0})"
+    assert OB.load_mask("hogg_02_mirror") is not None, "нет зеркальной маски hogg_02_mirror"
+    g9 = OB.grid_for_level(9, 2100, 1500)
+    g8 = OB.grid_for_level(8, 2100, 1450)
+    assert g9 is not None and g8 is not None and g9.shape == (OB.cells_for(1500), OB.cells_for(2100))
+    assert not F.is_mirrored(8) and not F.is_mirrored(10)
 
 
 def test_grid_for_every_level_covers_arena():
