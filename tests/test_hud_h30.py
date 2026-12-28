@@ -121,6 +121,32 @@ def test_dash_ring_only_during_recharge() -> None:
     print("  кольцо отката: только при откате, радиус > хитбокса, 2 px, ~40 %")
 
 
+def test_hp_bar_is_solid_and_tail_brighter() -> None:
+    """Полоса HP (правка автора, финал): сплошная — внутри заливки нет делений; хвост урона ярче заливки."""
+    h = make_hud()
+    h._hud_now = 5.0
+    h._hp_seen = None
+    h._update_hp_tail(1.0)
+    surf = pygame.Surface((1280, 720))
+    surf.fill((0, 0, 0))
+    h._draw_hp_segments(surf, 1.0)                 # полное HP, без хвоста
+    y = 26 + 22 // 2
+    row = [tuple(surf.get_at((x, y)))[:3] for x in range(26 + 6, 26 + 266 - 6)]
+    assert all(c == H.HP_FILL_COL for c in row), "внутри полосы есть деления или разрывы"
+    assert not hasattr(H, "HP_SEGMENTS") and not hasattr(H, "HP_DIVIDER_PX"), "константы делений остались"
+    # удар на 38 %: хвост ярче заливки (по яркости)
+    h._hud_now = 5.0
+    h._update_hp_tail(0.62)
+    surf.fill((0, 0, 0))
+    h._draw_hp_segments(surf, 0.62)
+    tail_x = 26 + int(266 * 0.62) + 10
+    tail = tuple(surf.get_at((tail_x, y)))[:3]
+    fill = tuple(surf.get_at((26 + 10, y)))[:3]
+    assert sum(tail) > sum(fill), (tail, fill)
+    assert tail == H.HP_TAIL_COL, (tail, H.HP_TAIL_COL)
+    print("  полоса HP: сплошная (без делений), хвост ярче заливки")
+
+
 def main() -> int:
     failed = 0
     for name, fn in [
@@ -129,6 +155,7 @@ def main() -> int:
         ("boss_bar_fades_in_and_out", test_boss_bar_fades_in_and_out),
         ("dash_total_is_set_on_dash", test_dash_total_is_set_on_dash),
         ("dash_ring_only_during_recharge", test_dash_ring_only_during_recharge),
+        ("hp_bar_is_solid_and_tail_brighter", test_hp_bar_is_solid_and_tail_brighter),
     ]:
         try:
             fn()
