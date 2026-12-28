@@ -1,0 +1,52 @@
+[
+ {
+  "level": 1,
+  "mean_rel_luminance_before": 0.02,
+  "mean_rel_luminance_after": 0.04
+ },
+ {
+  "level": 2,
+  "mean_rel_luminance_before": 0.025,
+  "mean_rel_luminance_after": 0.083
+ },
+ {
+  "level": 3,
+  "mean_rel_luminance_before": 0.063,
+  "mean_rel_luminance_after": 0.04
+ },
+ {
+  "level": 4,
+  "mean_rel_luminance_before": 0.029,
+  "mean_rel_luminance_after": 0.042
+ },
+ {
+  "level": 5,
+  "mean_rel_luminance_before": 0.022,
+  "mean_rel_luminance_after": 0.045
+ },
+ {
+  "level": 6,
+  "mean_rel_luminance_before": 0.104,
+  "mean_rel_luminance_after": 0.066
+ },
+ {
+  "level": 7,
+  "mean_rel_luminance_before": 0.017,
+  "mean_rel_luminance_after": 0.115
+ },
+ {
+  "level": 8,
+  "mean_rel_luminance_before": 0.065,
+  "mean_rel_luminance_after": 0.156
+ },
+ {
+  "level": 9,
+  "mean_rel_luminance_before": 0.024,
+  "mean_rel_luminance_after": 0.118
+ },
+ {
+  "level": 10,
+  "mean_rel_luminance_before": 0.038,
+  "mean_rel_luminance_after": 0.16
+ }
+]

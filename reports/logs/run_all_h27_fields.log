@@ -1,0 +1,123 @@
+PASS  test_adaptive_music.py          2.4 с
+PASS  test_acid_weapon.py             6.9 с
+FAIL  test_ai1_floors.py              6.9 с
+PASS  test_ai1_obstacles.py           4.5 с
+PASS  test_ai2_bosses.py              4.4 с
+PASS  test_ai2_slice2.py              0.3 с
+PASS  test_ai2_monsters.py            4.5 с
+PASS  test_ai3_wiring.py              8.6 с
+PASS  test_banish.py                  7.1 с
+PASS  test_bestiary_icons.py          9.1 с
+PASS  test_bestiary.py               11.3 с
+PASS  test_bestiary_text.py           7.4 с
+PASS  test_boss_kill_reset.py         0.1 с
+PASS  test_boss_freeze.py             6.9 с
+PASS  test_boss_schedule.py          12.4 с
+PASS  test_boss_unstick.py           11.6 с
+PASS  test_burrower.py                7.1 с
+PASS  test_camp.py                    6.9 с
+PASS  test_build_cache.py            44.4 с
+PASS  test_catchup.py                 0.1 с
+PASS  test_class_unlock.py            7.7 с
+PASS  test_classes.py                 7.0 с
+PASS  test_campfire_anim.py          55.3 с
+PASS  test_codex_arsenal.py           6.9 с
+PASS  test_codex_evolutions.py        7.1 с
+PASS  test_clear_release.py          24.8 с
+PASS  test_codex_icons.py             7.2 с
+PASS  test_codex_progress.py          6.9 с
+PASS  test_codex_shell.py             6.8 с
+PASS  test_collector.py               7.3 с
+PASS  test_consumables_hud.py         6.7 с
+PASS  test_corpses.py                 6.9 с
+PASS  test_damage_point.py            7.2 с
+PASS  test_dash_rule.py               0.1 с
+PASS  test_dash_trail.py              0.5 с
+PASS  test_death_contours.py          6.8 с
+PASS  test_death_freeze.py            7.0 с
+PASS  test_display_modes.py           6.6 с
+PASS  test_damage_regression.py      29.3 с
+PASS  test_economy.py                 0.1 с
+PASS  test_easter_egg.py              6.6 с
+PASS  test_evolution_effects.py       6.7 с
+PASS  test_evolution_wave2.py         7.1 с
+PASS  test_evolution_wave3.py         7.2 с
+PASS  test_fields.py                  0.4 с
+PASS  test_evolutions.py              7.3 с
+PASS  test_game_over_ui2.py           0.4 с
+PASS  test_glyph_quality.py           0.0 с
+PASS  test_finale_music.py            7.7 с
+PASS  test_guillotine_flash.py        7.3 с
+PASS  test_hints.py                   0.0 с
+PASS  test_height.py                  6.7 с
+PASS  test_homing_life.py             6.7 с
+PASS  test_hud_clipping.py            6.5 с
+PASS  test_hud_text.py                7.8 с
+PASS  test_hue_prewarm.py             9.0 с
+PASS  test_isolation.py               0.3 с
+PASS  test_inventory.py               7.4 с
+PASS  test_juice.py                   6.6 с
+PASS  test_level_card_info.py         6.9 с
+PASS  test_level_select.py            6.8 с
+PASS  test_level_select_ui2.py        7.0 с
+PASS  test_menu_background.py         0.3 с
+PASS  test_menu_fx.py                 6.7 с
+PASS  test_menu_weapon.py             6.9 с
+PASS  test_loading.py                24.1 с
+PASS  test_pain_fury.py               0.2 с
+PASS  test_new_monsters.py            8.9 с
+PASS  test_presentation.py            8.0 с
+PASS  test_quit_save.py               7.2 с
+PASS  test_records_removed.py         6.4 с
+PASS  test_resonator.py               0.1 с
+PASS  test_regression.py              6.9 с
+PASS  test_results.py                 9.4 с
+PASS  test_save_version.py            0.2 с
+PASS  test_results_record.py          9.8 с
+PASS  test_settings_render.py         9.7 с
+PASS  test_skill_tree_ui2.py          1.1 с
+PASS  test_slot_wrap.py               0.2 с
+FAIL  test_shop_cache.py             11.0 с
+PASS  test_status_panel.py            0.2 с
+PASS  test_sound_fx.py                8.6 с
+PASS  test_synergy.py                 8.1 с
+PASS  test_text_polish.py             0.1 с
+PASS  test_typography.py              0.2 с
+PASS  test_ui2_port.py                2.4 с
+PASS  test_ui2_port_v1_historical.py    0.0 с
+PASS  test_telemetry.py               6.7 с
+PASS  test_ui_sprites_log.py          4.2 с
+PASS  test_upgrade_banished.py        6.5 с
+PASS  test_upgrade_cards_wrap.py      6.4 с
+PASS  test_version.py                 0.1 с
+PASS  test_vignette.py                0.1 с
+PASS  test_upgrade_skip.py            6.7 с
+PASS  test_wasp.py                    6.5 с
+PASS  test_weapon_unlock.py           6.6 с
+
+--- test_ai1_floors.py ---
+      pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+      ok: уровни 1–10 → темы пакета
+      ok: размеры полов 64×64, ящик 48×48, колонна 64×64; пиксели — выборка тайлов ИИ1
+      ok: цвета пола — легальные (ядро и смеси t=n/100), без #000000, яркость в ±10 от L0
+      Traceback (most recent call last):
+        File "/home/user/crimson-arena/tests/test_ai1_floors.py", line 152, in <module>
+          main()
+        File "/home/user/crimson-arena/tests/test_ai1_floors.py", line 146, in main
+          check_start_zone(assets)
+        File "/home/user/crimson-arena/tests/test_ai1_floors.py", line 123, in check_start_zone
+          assert max(vals) <= L0 + 10, (th, "декаль ярче L0+10 в R120", max(vals), L0)
+                 ^^^^^^^^^^^^^^^^^^^^
+      AssertionError: ('ash_outpost', 'декаль ярче L0+10 в R120', 177, 48)
+
+--- test_shop_cache.py ---
+      pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+        магазин: прогрев (первый кадр, не проверяется) 47.4 мс; медиана 30 кадров 3.9 мс
+      PASS first_shop_frame_under_limit
+      PASS cached_matches_direct_and_invalidates
+      FAIL upgrade_screen_frames_under_limit - медиана кадра улучшений 11.7 мс (лимит 10, 30 кадров)
+      FAIL: 1
+
+итого: 94/96 файлов зелёные
+суммарно по файлам: 673.7 с; стенка: 339.1 с; параллельно: 2
+EXIT=1

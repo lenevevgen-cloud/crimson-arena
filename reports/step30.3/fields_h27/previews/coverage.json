@@ -1,0 +1,162 @@
+[
+ {
+  "level": 1,
+  "name": "Уровень 1: Застава",
+  "arena": [
+   1400,
+   1000
+  ],
+  "field": "grave_01",
+  "scale": 1,
+  "covered": [
+   1400,
+   1000
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 2,
+  "name": "Уровень 2: Склад",
+  "arena": [
+   1600,
+   1150
+  ],
+  "field": "grave_02",
+  "scale": 2,
+  "covered": [
+   1600,
+   1150
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 3,
+  "name": "Уровень 3: Реакторная",
+  "arena": [
+   1750,
+   1250
+  ],
+  "field": "swamp_01",
+  "scale": 2,
+  "covered": [
+   1750,
+   1250
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 4,
+  "name": "Уровень 4: Кровавый двор",
+  "arena": [
+   1900,
+   1350
+  ],
+  "field": "swamp_02",
+  "scale": 2,
+  "covered": [
+   1900,
+   1350
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 5,
+  "name": "Уровень 5: Логово Владыки",
+  "arena": [
+   1800,
+   1300
+  ],
+  "field": "lab_01",
+  "scale": 2,
+  "covered": [
+   1800,
+   1300
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 6,
+  "name": "Уровень 6: Лаборатория",
+  "arena": [
+   1900,
+   1350
+  ],
+  "field": "lab_02",
+  "scale": 2,
+  "covered": [
+   1900,
+   1350
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 7,
+  "name": "Уровень 7: Затопленный док",
+  "arena": [
+   2000,
+   1400
+  ],
+  "field": "hogg_01",
+  "scale": 2,
+  "covered": [
+   2000,
+   1400
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 8,
+  "name": "Уровень 8: Пустошь",
+  "arena": [
+   2100,
+   1450
+  ],
+  "field": "hogg_02",
+  "scale": 2,
+  "covered": [
+   2100,
+   1450
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ },
+ {
+  "level": 9,
+  "name": "Уровень 9: Криптохрам",
+  "arena": [
+   2100,
+   1500
+  ],
+  "field": "hogg_01",
+  "scale": 2,
+  "covered": [
+   2048,
+   1500
+  ],
+  "uncovered_arena_px": 78000,
+  "uncovered_strip": "x>=2048"
+ },
+ {
+  "level": 10,
+  "name": "Уровень 10: Тронный зал Владыки",
+  "arena": [
+   2200,
+   1500
+  ],
+  "field": "hogg_02",
+  "scale": 2,
+  "covered": [
+   2200,
+   1500
+  ],
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
+ }
+]
