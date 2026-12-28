@@ -19,6 +19,7 @@ import pygame  # noqa: E402
 pygame.init()
 pygame.display.set_mode((1280, 720))
 import main as M  # noqa: E402
+from hud import HP_TAIL_S as H_TAIL_S  # noqa: E402
 import monsters as MO  # noqa: E402
 from save_manager import SaveManager  # noqa: E402
 
@@ -67,7 +68,10 @@ g.hud._hp_seen = None if hasattr(g.hud, "_hp_seen") else None
 g.draw()
 g.player.hp = 62.0
 g.draw()
-save(g, "hit_L03.png")
+save(g, "hit_L03.png")                       # сразу после удара 100 → 62: хвост на полную
+g.hud._hp_tail_t = pygame.time.get_ticks() / 1000.0 - H_TAIL_S - 0.01   # состарить удар на 0.5 с
+g.draw()
+save(g, "hit_L03_0p5s.png")                  # через 0.5 с: хвост погас
 
 # 2. кольцо отката: откат идёт (≈60 %) и готово
 if NEW:

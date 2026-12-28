@@ -358,7 +358,8 @@ BANNER_PAD = 12  # по вертикали: 6 сверху, 2 между стр�
 # вокруг героя; компактная панель расходников; полоса босса появляется и исчезает плавно.
 HP_FILL_COL = (196, 44, 54)      # заливка HP — темнее хвоста (правка автора, ход 30)
 HP_TAIL_S = 0.5                  # хвост урона затухает за 0.5 с
-HP_TAIL_COL = (255, 120, 110)    # хвост урона: ярче основной полосы, читается на сплошной заливке
+HP_TAIL_BRIGHTEN = 1.25          # хвост урона — тот же красный, ярче заливки на 25 % (правка автора: 20–30 %)
+HP_TAIL_RAMP_PX = 6              # хвост нарастает 6 px от края текущего HP — без резкой границы
 HP_TAIL_MIN_PX = 4               # короткий удар всё равно виден
 DASH_RING_R = 18                 # радиус кольца отката: чуть больше хитбокса героя (PLAYER_RADIUS = 15)
 DASH_RING_W = 2                  # толщина дуги отката, px
@@ -854,21 +855,39 @@ class HUD:
         return max(0.0, 1.0 - (self._hud_now - self._hp_tail_t) / HP_TAIL_S)
 
     def _draw_hp_segments(self, surf: pygame.Surface, ratio: float) -> None:
-        """Полоса HP (правка автора, ход 30, финал): сплошная полоса без делений; хвост урона — ярче заливки
-        и затухает за HP_TAIL_S. Рамка и текст HP — прежние."""
+        """Полоса HP (правка автора, ход 30): сплошная полоса без делений; хвост урона — градиент внутри полосы
+        от текущего HP к прежнему (ярче заливки на 25 %), гаснет за HP_TAIL_S. Рамка и текст HP — прежние."""
         bx, by, bw, bh = 26, 26, 266, 22
         track = (38, 22, 26)
         pygame.draw.rect(surf, track, (bx, by, bw, bh), border_radius=4)
-        a = self._hp_tail_alpha()
-        if a > 0.0 and self._hp_tail_from > ratio:
-            x1 = bx + int(round(bw * ratio))
-            x2 = max(bx + int(round(bw * self._hp_tail_from)), x1 + HP_TAIL_MIN_PX)
-            x2 = min(x2, bx + bw)
-            col = tuple(int(round(track[k] + (HP_TAIL_COL[k] - track[k]) * a)) for k in range(3))
-            pygame.draw.rect(surf, col, (x1, by, x2 - x1, bh))
+        self._draw_hp_tail(surf, ratio, self._hp_tail_alpha(), bx, by, bw, bh)
         fill_w = int(bw * ratio)
         if fill_w > 0:
             pygame.draw.rect(surf, HP_FILL_COL, (bx, by, fill_w, bh), border_radius=4)
+
+    def _draw_hp_tail(self, surf: pygame.Surface, ratio: float, a: float, bx: int, by: int, bw: int, bh: int) -> None:
+        """Хвост урона (правка автора, финал): ВНУТРИ полосы, от текущего HP до прежнего; цвет — заливка ярче на 25 %;
+        прозрачность спадает градиентом от края текущего HP к правому краю полосы и гаснет за HP_TAIL_S;
+        первые HP_TAIL_RAMP_PX нарастают — без резкой границы и без отдельного блока. Скругление — как у полосы."""
+        if a <= 0.0 or self._hp_tail_from <= ratio:
+            return
+        x1 = int(round(bw * ratio))
+        x2 = min(bw, max(int(round(bw * self._hp_tail_from)), x1 + HP_TAIL_MIN_PX))
+        if x2 <= x1:
+            return
+        span = max(1, bw - x1)
+        bright = tuple(min(255, int(round(c * HP_TAIL_BRIGHTEN))) for c in HP_FILL_COL)
+        tail = pygame.Surface((bw, bh), pygame.SRCALPHA)
+        for xi in range(x1, x2):
+            t = xi - x1
+            k = min(1.0, (t + 1) / HP_TAIL_RAMP_PX) * max(0.0, 1.0 - t / span) * a
+            if k <= 0.0:
+                continue
+            pygame.draw.line(tail, bright + (int(round(255 * k)),), (xi, 0), (xi, bh - 1))
+        mask = pygame.Surface((bw, bh), pygame.SRCALPHA)
+        pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, bw, bh), border_radius=4)
+        tail.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)   # углы полосы — как у подложки
+        surf.blit(tail, (bx, by))
 
     def _draw_boss_bar(self, surf: pygame.Surface, boss: Optional[Monster]) -> None:
         """Полоса босса (ход 30): появляется и исчезает за BOSS_FADE_S; после смерти — последнее состояние затухает."""

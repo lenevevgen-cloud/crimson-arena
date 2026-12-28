@@ -121,30 +121,46 @@ def test_dash_ring_only_during_recharge() -> None:
     print("  кольцо отката: только при откате, радиус > хитбокса, 2 px, ~40 %")
 
 
-def test_hp_bar_is_solid_and_tail_brighter() -> None:
-    """Полоса HP (правка автора, финал): сплошная — внутри заливки нет делений; хвост урона ярче заливки."""
+def test_hp_bar_is_solid_and_tail_is_gradient_inside() -> None:
+    """Полоса HP (правка автора): сплошная (без делений); хвост внутри полосы (не выходит за её края),
+    плавный градиент без отдельного блока; ярче заливки; гаснет за HP_TAIL_S."""
     h = make_hud()
+    bx, by, bw, bh = 26, 26, 266, 22
+    y = by + bh // 2
+    tobytes_row = lambda surf, yy: [tuple(surf.get_at((x, yy)))[:3] for x in range(bx, bx + bw)]  # noqa: E731
     h._hud_now = 5.0
-    h._hp_seen = None
     h._update_hp_tail(1.0)
     surf = pygame.Surface((1280, 720))
     surf.fill((0, 0, 0))
-    h._draw_hp_segments(surf, 1.0)                 # полное HP, без хвоста
-    y = 26 + 22 // 2
-    row = [tuple(surf.get_at((x, y)))[:3] for x in range(26 + 6, 26 + 266 - 6)]
-    assert all(c == H.HP_FILL_COL for c in row), "внутри полосы есть деления или разрывы"
+    h._draw_hp_segments(surf, 1.0)
+    row = tobytes_row(surf, y)
+    assert all(c == H.HP_FILL_COL for c in row[6:-6]), "внутри полосы есть деления или разрывы"
     assert not hasattr(H, "HP_SEGMENTS") and not hasattr(H, "HP_DIVIDER_PX"), "константы делений остались"
-    # удар на 38 %: хвост ярче заливки (по яркости)
+    # удар 100 → 62: хвост от 62 % до 100 %
     h._hud_now = 5.0
     h._update_hp_tail(0.62)
     surf.fill((0, 0, 0))
     h._draw_hp_segments(surf, 0.62)
-    tail_x = 26 + int(266 * 0.62) + 10
-    tail = tuple(surf.get_at((tail_x, y)))[:3]
-    fill = tuple(surf.get_at((26 + 10, y)))[:3]
-    assert sum(tail) > sum(fill), (tail, fill)
-    assert tail == H.HP_TAIL_COL, (tail, H.HP_TAIL_COL)
-    print("  полоса HP: сплошная (без делений), хвост ярче заливки")
+    x1 = bx + int(round(bw * 0.62))
+    track = (38, 22, 26)
+    assert tuple(surf.get_at((bx + bw + 2, y)))[:3] == (0, 0, 0), "хвост вышел за правый край полосы"
+    assert tuple(surf.get_at((x1 - 3, y)))[:3] == H.HP_FILL_COL, "заливка до текущего HP испорчена"
+    reds = [tuple(surf.get_at((x, y)))[:3][0] for x in range(x1, bx + bw)]
+    assert reds[0] < H.HP_FILL_COL[0] or reds[0] <= track[0] + 60, "стык с заливкой резкий"
+    peak = max(reds)
+    assert peak > H.HP_FILL_COL[0], f"хвост не ярче заливки: {peak} <= {H.HP_FILL_COL[0]}"
+    assert peak <= int(round(H.HP_FILL_COL[0] * H.HP_TAIL_BRIGHTEN)) + 1, "хвост ярче заданного"
+    assert reds[8] > reds[60] > reds[-8] >= track[0], "нет градиента от текущего HP к правому краю"
+    jumps = [abs(reds[i + 1] - reds[i]) for i in range(H.HP_TAIL_RAMP_PX, len(reds) - 2)]
+    assert max(jumps) <= 6, f"резкий перепад внутри градиента: {max(jumps)}"
+    # скругление: угол полосы у правого края не закрашен хвостом
+    assert tuple(surf.get_at((bx + bw - 1, by)))[:3] == (0, 0, 0), "хвост закрасил угол полосы"
+    # через HP_TAIL_S хвост погас: справа от заливки — только подложка
+    h._hud_now = 5.0 + H.HP_TAIL_S + 0.01
+    surf.fill((0, 0, 0))
+    h._draw_hp_segments(surf, 0.62)
+    assert all(c == track for c in tobytes_row(surf, y)[x1 - bx + 2:-6]), "хвост не погас за HP_TAIL_S"
+    print("  полоса HP: сплошная; хвост — градиент внутри полосы, ярче заливки на 25 %, гаснет за 0.5 с")
 
 
 def main() -> int:
@@ -155,7 +171,7 @@ def main() -> int:
         ("boss_bar_fades_in_and_out", test_boss_bar_fades_in_and_out),
         ("dash_total_is_set_on_dash", test_dash_total_is_set_on_dash),
         ("dash_ring_only_during_recharge", test_dash_ring_only_during_recharge),
-        ("hp_bar_is_solid_and_tail_brighter", test_hp_bar_is_solid_and_tail_brighter),
+        ("hp_bar_is_solid_and_tail_is_gradient_inside", test_hp_bar_is_solid_and_tail_is_gradient_inside),
     ]:
         try:
             fn()

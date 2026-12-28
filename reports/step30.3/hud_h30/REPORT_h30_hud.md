@@ -3,6 +3,8 @@
 **Остатки прошлых ходов:** лагерь (задача 1) — принят, `bc9cef7`. Задачи 3 и 4 — не начаты.
 
 ## Правки автора
+**Третий круг (хвост урона):** хвост рисуется ВНУТРИ полосы от текущего HP (62 %) до прежнего (100 %), не отдельным блоком: цвет — заливка ярче на 25 % (`HP_TAIL_BRIGHTEN = 1.25`), прозрачность спадает градиентом к правому краю полосы, первые 6 px нарастают (`HP_TAIL_RAMP_PX`), гаснет за 0.5 с; углы — как у подложки (маска). `HP_TAIL_COL` удалён. Тест `test_hp_bar_is_solid_and_tail_is_gradient_inside`.
+
 **Финал (второй круг):** полоса HP — ТОЛЬКО сплошная, без делений и рисков (константы `HP_SEGMENTS`/`HP_DIVIDER_PX` удалены); хвост урона ярче, рамка и текст без изменений; тест `test_hp_bar_is_solid_and_tail_brighter`.
 
 **Первый круг (после `f493628`):**
@@ -30,7 +32,8 @@
 - `run_all` — `reports/logs/run_all_h30_hud_final2.log` (см. ответ).
 
 ## Превью (`previews/`)
-- Удар HP 100 → 62: `hit_L03_before.png` / `hit_L03_after.png`, кроп `hit_L03_crop_top_left_before/after.png`.
+- Удар HP 100 → 62 (сразу): `hit_L03_before.png` / `hit_L03_after.png`, кроп `hit_L03_crop_top_left_before/after.png`.
+- Через 0.5 с (хвост погас): `hit_L03_0p5s_after.png`, кроп `hit_L03_0p5s_crop_top_left_after.png`.
 - Расходники: `consumables_L03_before/after.png`, кроп `consumables_crop_bottom_left_before/after.png`.
 - Кольцо: `ring_recharge_after.png` (откат ≈60 %), `ring_ready_after.png` (готов — кольца нет), `ring_compare_after.png` (кроп ×1).
   ДО кольца не было.
