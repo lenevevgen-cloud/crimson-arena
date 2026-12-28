@@ -23,6 +23,7 @@ pygame.init()
 pygame.display.set_mode((1280, 720))
 import assets as A  # noqa: E402
 import main as M  # noqa: E402
+import fields as F  # noqa: E402  (ход 27: авторские поля — фон арены)
 from save_manager import SaveManager  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -138,12 +139,48 @@ def check_missing_tile_is_loud():
         A._ai1_tiles_dir = orig
 
 
+def check_start_zone_field(assets):
+    """Ход 27 (решение автора, п. 1): при включённых полях база отсчёта — яркость самого поля, а не мода пола.
+    Строгая часть: процедурный слой пола в круге R120 не ярче самого поля более чем на 10 (lum(пол) ≤ lum(поле)+10).
+    Декали (blood/acid/crater) здесь НЕ проверяются: кислотная лужа ярче пола +10 уже без полей (89–129),
+    см. reports/step30.3/fields_h27/decal_check.json. Это отдельное решение автора, не часть интеграции полей."""
+    for lvl in range(1, 11):
+        g = M.Game()
+        g.start_new_run(level_idx=lvl - 1, diff_idx=0)
+        g.save = SaveManager(path=os.path.join(os.getcwd(), f"pf{lvl}.json"))
+        g.monsters = []
+        g.corpses = []
+        g.state = M.STATE_PLAYING
+        lvl_def = g.level_rt.level_def
+        layers = F.level_field_layers(lvl, lvl_def.arena_w, lvl_def.arena_h)
+        assert layers is not None, lvl
+        fsurf, rect = layers
+        sx, sy = int(g.player.x), int(g.player.y)
+        W, H = g.floor_surf.get_size()
+        for y in range(max(0, sy - R), min(H, sy + R + 1)):
+            for x in range(max(0, sx - R), min(W, sx + R + 1)):
+                if (x - sx) ** 2 + (y - sy) ** 2 > R * R or not rect.collidepoint(x, y):
+                    continue
+                a = lum(tuple(g.floor_surf.get_at((x, y)))[:3])
+                b = lum(tuple(fsurf.get_at((x, y)))[:3])
+                assert a <= b + 10, (lvl, x, y, a, b)
+    print("ok: поля — процедурный слой в R120 не ярче поля +10 (база = поле, все 10 уровней)")
+
+
 def main():
     check_level_mapping()
     assets = A.generate_all_assets()
     check_sizes_and_tiles(assets)
     check_floor_colors(assets, legal_set())
-    check_start_zone(assets)
+    # ход 27: два режима. Без полей — прежняя проверка (мода пола L0). С полями — база = поле (п. 1 решения автора).
+    saved = F.ENABLED
+    try:
+        F.ENABLED = False
+        check_start_zone(assets)
+        F.ENABLED = True
+        check_start_zone_field(assets)
+    finally:
+        F.ENABLED = saved
     check_missing_tile_is_loud()
     print("OK: test_ai1_floors")
 
