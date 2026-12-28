@@ -28,6 +28,9 @@ DASH_SPEED = 720.0
 DASH_TIME = 0.16
 DASH_COOLDOWN = 1.65
 PLAYER_RADIUS = 15.0
+# Инсет границ арены (баг 9.1, ход 29): половина спрайта героя 68 px — тело целиком внутри арены.
+# Было radius+8 = 23: спрайт выходил за рамку на ~11 px. Радиус коллизии не меняется.
+ARENA_INSET = 34.0
 MINIGUN_SPIN_DOWN_S = 0.35  # спад разгона минигана, как в weapons.update_minigun (dt / 0.35)
 
 # --- Магазин и активные способности (Q/E) ---
@@ -471,9 +474,9 @@ class Player:
         self.kvx *= damp
         self.kvy *= damp
 
-        # Границы арены (инсет 8 px из контрольного проекта)
-        self.x = max(self.radius + 8, min(aw - self.radius - 8, self.x))
-        self.y = max(self.radius + 8, min(ah - self.radius - 8, self.y))
+        # Границы арены (жёсткий клип, инсет ARENA_INSET)
+        self.x = max(ARENA_INSET, min(aw - ARENA_INSET, self.x))
+        self.y = max(ARENA_INSET, min(ah - ARENA_INSET, self.y))
 
         # Столкновения с препятствиями (круг-прямоугольник)
         for rect in obstacles:
@@ -487,6 +490,10 @@ class Player:
                 push = self.radius - d
                 self.x += (ox / d) * push
                 self.y += (oy / d) * push
+
+        # Жёсткий клип последним шагом (баг 9.1): выталкивание от препятствий у края могло вывести игрока за арену.
+        self.x = max(ARENA_INSET, min(aw - ARENA_INSET, self.x))
+        self.y = max(ARENA_INSET, min(ah - ARENA_INSET, self.y))
 
         return is_dashing, dx, dy
 
