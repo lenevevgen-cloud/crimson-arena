@@ -1,0 +1,178 @@
+[
+ {
+  "file": "reports/step30.3/fields/finall/field_grave_01.png.png",
+  "size": [
+   1536,
+   1536
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1535,
+   1535
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   46.7,
+   40.1,
+   32.0
+  ]
+ },
+ {
+  "file": "reports/step30.3/fields/finall/field_grave_02.png",
+  "size": [
+   1024,
+   1024
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1023,
+   1023
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   77.4,
+   62.1,
+   42.1
+  ]
+ },
+ {
+  "file": "reports/step30.3/fields/finall/field_swamp_01.png",
+  "size": [
+   1536,
+   1536
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1535,
+   1535
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   49.4,
+   45.1,
+   32.2
+  ]
+ },
+ {
+  "file": "reports/step30.3/fields/finall/field_swamp_02.png",
+  "size": [
+   1024,
+   1024
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1023,
+   1023
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   50.2,
+   46.0,
+   34.8
+  ]
+ },
+ {
+  "file": "reports/step30.3/fields/finall/field_lab_01.png",
+  "size": [
+   1024,
+   1024
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1023,
+   1023
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   41.9,
+   43.1,
+   37.8
+  ]
+ },
+ {
+  "file": "reports/step30.3/fields/finall/field_lab_02.png",
+  "size": [
+   1024,
+   1024
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1023,
+   1023
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   56.6,
+   51.6,
+   40.3
+  ]
+ },
+ {
+  "file": "reports/step30.3/fields/finall/field_hogg_01.png",
+  "size": [
+   1024,
+   1024
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1023,
+   1023
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   88.8,
+   59.8,
+   49.6
+  ]
+ },
+ {
+  "file": "reports/step30.3/fields/finall/field_hogg_02.png",
+  "size": [
+   1254,
+   1254
+  ],
+  "mode": "RGB",
+  "alpha_bbox_x0y0x1y1": [
+   0,
+   0,
+   1253,
+   1253
+  ],
+  "opaque_share": 1.0,
+  "semi_transparent_px": 0,
+  "components_ge_1000px": 1,
+  "mean_rgb_opaque": [
+   105.1,
+   76.7,
+   69.5
+  ]
+ }
+]
