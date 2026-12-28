@@ -34,17 +34,24 @@ def test_biome_grouping_matches_map_order() -> None:
 def test_scale_is_integer_only() -> None:
     assert F.field_scale(1536, 1536, 1400, 1000) == (1, True)
     assert F.field_scale(1024, 1024, 1600, 1150) == (2, True)
-    assert F.field_scale(1024, 1024, 2100, 1500) == (2, False)  # ×2 не покрывает: расхождение, не растяжение
+    assert F.field_scale(1024, 1024, 2100, 1500) == (2, False)  # ×2 не покрывает: дальше — кламп, не растяжение
+
+
+def test_clamp_repeats_edge_column_not_stretch() -> None:
+    # L9: hogg_01 ×2 = 2048 < 2100 → столбцы 2048..2099 = столбец 2047 (кламп), левая часть = масштабированное поле
+    surf, _ = F.field_surface("hogg_01", 2100, 1500)
+    assert surf.get_size() == (2100, 1500)
+    ref = surf.get_at((2047, 700))[:3]
+    for x in (2048, 2070, 2099):
+        assert tuple(surf.get_at((x, 700)))[:3] == tuple(ref), x
 
 
 def test_coverage_matches_arenas() -> None:
     for n, lvl in enumerate(LEVELS, start=1):
         k, cw, ch = F.covered_size(F.LEVEL_FIELD[n], lvl.arena_w, lvl.arena_h)
         assert k in (1, 2)
-        if n == 9:  # hogg_01 при ×2 = 2048 px; арена 2100 — полоса x≥2048 остаётся процедурной (выносится автору)
-            assert (cw, ch) == (2048, lvl.arena_h)
-        else:
-            assert (cw, ch) == (lvl.arena_w, lvl.arena_h), n
+        # после клампа (ход 27, п. 3) покрыта вся арена, включая L9 (hogg_01: 2048 → кламп до 2100)
+        assert (cw, ch) == (lvl.arena_w, lvl.arena_h), n
 
 
 def test_layers_have_arena_rect() -> None:

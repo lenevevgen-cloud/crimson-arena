@@ -10,8 +10,9 @@
 
 Масштаб — только кратный: ×1 или ×2 (точное удвоение); при ×2 — сглаживание smoothscale.
 Некратное растяжение запрещено. Кроп — только по углу арены (0, 0) и только если поле больше арены.
-Если даже ×2 не покрывает арену, непокрытая полоса остаётся за полем (фолбэк — процедурный пол);
-это расхождение с авторской поставкой и выносится автору, а не чинится молча.
+Если даже ×2 не покрывает арену (L9, hogg_01: 2048 < 2100), непокрытая полоса заполняется КЛАМПОМ:
+повтором крайнего столбца (строки) уже масштабированного поля, без растяжения самого поля.
+Решение автора, ход 27 (п. 3): стык показывается на превью крупно; при некрасивом стыке — вариант hogg_02.
 """
 
 import math
@@ -113,18 +114,27 @@ def field_surface(field_id: str, need_w: int, need_h: int) -> Tuple[pygame.Surfa
     part = src.subsurface(pygame.Rect(0, 0, cw, ch)).copy()
     scaled = part if k == 1 else pygame.transform.smoothscale(part, (cw * k, ch * k))
     out = pygame.Surface((need_w, need_h))
-    out.fill((0, 0, 0))
     out.blit(scaled, (0, 0))
-    result = (out, covered)
+    sww, shh = scaled.get_size()
+    if sww < need_w:  # кламп по X: повтор крайнего столбца поля (без растяжения поля)
+        edge = scaled.subsurface(pygame.Rect(sww - 1, 0, 1, shh))
+        for x in range(sww, need_w):
+            out.blit(edge, (x, 0))
+    if shh < need_h:  # кламп по Y: повтор крайней строки
+        out.blit(out.subsurface(pygame.Rect(0, shh - 1, need_w, 1)), (0, shh), area=pygame.Rect(0, 0, need_w, 1))
+        for y in range(shh + 1, need_h):
+            out.blit(out, (0, y), area=pygame.Rect(0, shh - 1, need_w, 1))
+    result = (out, True)  # после клампа арена покрыта полностью
     _SURF_CACHE[key] = result
     return result
 
 
 def covered_size(field_id: str, need_w: int, need_h: int) -> Tuple[int, int, int]:
-    """(масштаб k, ширина покрытия, высота покрытия) — для отчёта и проверки."""
+    """(масштаб k, ширина покрытия, высота покрытия) — для отчёта и проверки.
+    После клампа покрытие всей арены: (k, need_w, need_h); k — масштаб самого поля (1 или 2)."""
     sw, sh = _source(field_id).get_size()
     k, _ = field_scale(sw, sh, need_w, need_h)
-    return k, min(need_w, sw * k), min(need_h, sh * k)
+    return k, need_w, need_h
 
 
 def level_field_layers(level_number: int, need_w: int, need_h: int) -> Optional[Tuple[pygame.Surface, pygame.Rect]]:
