@@ -134,14 +134,14 @@
    2100,
    1500
   ],
-  "field": "hogg_01",
+  "field": "hogg_02",
   "scale": 2,
   "covered": [
-   2048,
+   2100,
    1500
   ],
-  "uncovered_arena_px": 78000,
-  "uncovered_strip": "x>=2048"
+  "uncovered_arena_px": 0,
+  "uncovered_strip": null
  },
  {
   "level": 10,

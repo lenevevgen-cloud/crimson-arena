@@ -27,30 +27,30 @@ def test_biome_grouping_matches_map_order() -> None:
     assert F.biome_levels("swamp") == [3, 4]
     assert F.biome_levels("lab") == [5, 6]
     assert F.biome_levels("hogg") == [7, 8, 9, 10]
-    assert F.LEVEL_FIELD[9] == F.LEVEL_FIELD[7]  # повтор hogg_01 по решению автора
-    assert F.LEVEL_FIELD[10] == "hogg_02"        # финал — «Чужая плоть»
+    # раскладка плоти (решение автора, вариант A): hogg_01 только на L7 (арена 2000 ≤ 2048); L8–L10 — hogg_02
+    assert F.LEVEL_FIELD[7] == "hogg_01"
+    assert F.LEVEL_FIELD[8] == F.LEVEL_FIELD[9] == F.LEVEL_FIELD[10] == "hogg_02"  # финал — «Чужая плоть»
 
 
 def test_scale_is_integer_only() -> None:
     assert F.field_scale(1536, 1536, 1400, 1000) == (1, True)
     assert F.field_scale(1024, 1024, 1600, 1150) == (2, True)
-    assert F.field_scale(1024, 1024, 2100, 1500) == (2, False)  # ×2 не покрывает: дальше — кламп, не растяжение
+    assert F.field_scale(1024, 1024, 2100, 1450) == (2, False)  # ×2 не покрывает L8 (2048 < 2100): клэмпа нет, остаток процедурный
 
 
-def test_clamp_repeats_edge_column_not_stretch() -> None:
-    # L9: hogg_01 ×2 = 2048 < 2100 → столбцы 2048..2099 = столбец 2047 (кламп), левая часть = масштабированное поле
-    surf, _ = F.field_surface("hogg_01", 2100, 1500)
-    assert surf.get_size() == (2100, 1500)
-    ref = surf.get_at((2047, 700))[:3]
-    for x in (2048, 2070, 2099):
-        assert tuple(surf.get_at((x, 700)))[:3] == tuple(ref), x
+def test_no_clamp_partial_field_leaves_rest_procedural() -> None:
+    # клэмп отклонён (решение автора): hogg_01 ×2 = 2048 < 2100 → покрытие 2048 px, остаток не заполняется
+    surf, cov = F.field_surface("hogg_01", 2100, 1450)
+    assert surf.get_size() == (2100, 1450)
+    assert cov.size == (2048, 1450), cov
+    assert tuple(surf.get_at((2070, 700)))[:3] == (0, 0, 0), "за полем ничего не должно рисоваться (ни клэмп, ни растяжение)"
 
 
 def test_coverage_matches_arenas() -> None:
     for n, lvl in enumerate(LEVELS, start=1):
         k, cw, ch = F.covered_size(F.LEVEL_FIELD[n], lvl.arena_w, lvl.arena_h)
         assert k in (1, 2)
-        # после клампа (ход 27, п. 3) покрыта вся арена, включая L9 (hogg_01: 2048 → кламп до 2100)
+        # ход 27 (вариант A): поля L1–L10 покрывают арену целиком без клэмпа (hogg_01 только на L7: 2000 ≤ 2048)
         assert (cw, ch) == (lvl.arena_w, lvl.arena_h), n
 
 
