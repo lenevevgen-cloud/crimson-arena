@@ -36,7 +36,11 @@ BOSS_TELEGRAPH_S = 1.0  # предупреждение перед особой �
 # Ход 28 (задача 2): тёмная обводка под каждым знаком телеграфа босса — читаемость на светлых полях.
 # Цвет телеграфа не меняется; штрих — тот же тёмный, что у штриха «!» (25, 20, 30), толщина — на каждую сторону.
 TELEGRAPH_INK = (25, 20, 30)
-TELEGRAPH_EDGE_PX = 2
+TELEGRAPH_EDGE_PX = 1         # обводка на сторону, px (решение автора, M1: 1 px)
+TELEGRAPH_EDGE_NOVA_PX = 1     # ядро новы: 2 px, если обводка:пол на hogg_02 < 3.0 (решение автора)
+# Рывок босса: длительность и множитель скорости — те же значения, что в update (значения не менялись)
+BOSS_CHARGE_S = 0.55
+BOSS_CHARGE_SPEED_MULT = 2.6
 
 # --- Константы элиты (сборка арены) ---
 ELITE_CHANCE = 0.12          # 12% монстров становятся элитными
@@ -1096,13 +1100,13 @@ class Monster:
             if p.charge_phase and self.phase >= p.charge_phase:
                 if self.charge_timer > 0.0:
                     self.charge_timer -= dt
-                    move_x = self.charge_dir[0] * (self.speed * 2.6)
-                    move_y = self.charge_dir[1] * (self.speed * 2.6)
+                    move_x = self.charge_dir[0] * (self.speed * BOSS_CHARGE_SPEED_MULT)
+                    move_y = self.charge_dir[1] * (self.speed * BOSS_CHARGE_SPEED_MULT)
                 else:
                     self.charge_cd -= dt
                     if self.charge_cd <= 0.0 and dist < 500:
                         self.charge_cd = p.charge_cd
-                        self.charge_timer = 0.55
+                        self.charge_timer = BOSS_CHARGE_S
                         self.charge_dir = (nx, ny)
 
             # Веерная стрельба по игроку
@@ -1250,7 +1254,8 @@ class Monster:
 
     def _draw_telegraph(self, surf: pygame.Surface, sx: int, sy: int) -> None:
         """Знаки особых атак: progress 0→1 за последнюю секунду до срабатывания каждой атаки.
-        Ход 28 (задача 2): под каждым знаком — тёмная обводка TELEGRAPH_INK (цвет знака не меняется)."""
+        Ход 28 (задача 2): под каждым знаком — тёмная обводка TELEGRAPH_INK (цвет знака не меняется).
+        Стрелка рывка растёт до фактической дистанции рывка: BOSS_CHARGE_S × BOSS_CHARGE_SPEED_MULT × скорость."""
         r = int(self.radius)
         e = TELEGRAPH_EDGE_PX
         for kind, left in self.tg_left.items():
@@ -1258,12 +1263,14 @@ class Monster:
             if kind == "nova":
                 color = (216, 129, 143)  # #d8818f, шаг 30.3: светлый вариант A (пол lab, контраст ≥2:1)
                 ring = max(r + 2, int(r + 70 * (1.0 - progress) + 6))  # кольцо сжимается к боссу
-                pygame.draw.circle(surf, TELEGRAPH_INK, (sx, sy), ring, 3 + 2 * e)
+                en = TELEGRAPH_EDGE_NOVA_PX
+                pygame.draw.circle(surf, TELEGRAPH_INK, (sx, sy), ring, 3 + 2 * en)
                 pygame.draw.circle(surf, color, (sx, sy), ring, 3)
             elif kind == "charge":
                 color = (221, 126, 121)  # #dd7e79, шаг 30.3: светлый вариант A
                 dx, dy = self.tg_dir
-                length = r + 24 + int(progress * 150)  # стрелка растёт к игроку
+                travel = BOSS_CHARGE_S * BOSS_CHARGE_SPEED_MULT * self.speed  # фактическая дистанция рывка (центр → центр)
+                length = r + int((travel - r) * progress)  # от края тела до конечной точки рывка
                 x0, y0 = sx + dx * r, sy + dy * r
                 ex, ey = sx + dx * length, sy + dy * length
                 pygame.draw.line(surf, TELEGRAPH_INK, (x0, y0), (ex, ey), 5 + 2 * e)
