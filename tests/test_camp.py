@@ -233,21 +233,46 @@ def test_fire_animates_in_camp(g) -> None:
     print("  огонь в лагере: кадры меняются, вне области огня — без изменений")
 
 
-def test_hero_panel_column_no_shift_and_stats_fit(g) -> None:
-    """N6 (концепт а, решение автора): ряд героев без сдвига; панель ≥388 px; полоски влезают в панель."""
-    assert CP.PANEL_SHIFT == 0, f"ряд героев сдвинут: {CP.PANEL_SHIFT}"
+def test_hero_panel_column_shift_clears_heroes_and_stats_fit(g) -> None:
+    """Ход 29 (9.6, решение автора): при открытой панели ряд героев сдвинут влево на PANEL_SHIFT (40 px),
+    правый край всех героев левее панели; панель ≥388 px; полоски влезают в панель."""
+    assert CP.PANEL_SHIFT == 40, f"сдвиг ряда героев: {CP.PANEL_SHIFT}"
+    shifted = CP.hero_rects(CLASS_ORDER, CP.PANEL_SHIFT)
+    assert all(r.right < CP.PANEL_RECT.left for r in shifted.values()), "герои заходят на панель после сдвига"
     assert CP.PANEL_RECT.w >= 388, f"ширина панели {CP.PANEL_RECT.w} < 388"
     assert CP.PANEL_RECT.right <= 1280, "панель выходит за кадр"
     # полоски: отступ 24 + подпись 150 + 5 сегментов (34 + gap 5) − gap; правый край ≤ правого внутреннего поля
     seg_right = CP.PANEL_RECT.x + 24 + 150 + 5 * 34 + 4 * 5
     assert seg_right <= CP.PANEL_RECT.right - 24, f"полоски вылезают: {seg_right} > {CP.PANEL_RECT.right - 24}"
-    print("  панель-колонка: без сдвига ряда, полоски в панели")
+    print("  панель-колонка: ряд героев левее панели, полоски в панели")
+
+
+def test_camp_shift_eases_in_and_out(g) -> None:
+    """Ход 29 (9.6): сдвиг ряда героев плавный — за CAMP_SHIFT_S к PANEL_SHIFT при открытии, обратно при закрытии."""
+    g.state = M.STATE_CAMP
+    g._camp_shift = 0.0
+    g._camp_info = None
+    g._camp_tick(0.05)
+    assert g._camp_shift == 0.0, "без панели сдвига нет"
+    g._camp_info = "rifleman"
+    g._camp_tick(0.05)
+    expected = CP.PANEL_SHIFT * 0.05 / CP.CAMP_SHIFT_S
+    assert abs(g._camp_shift - expected) < 1e-6, (g._camp_shift, expected)
+    for _ in range(int(CP.CAMP_SHIFT_S / (1 / 60.0)) + 2):
+        g._camp_tick(1 / 60.0)
+    assert g._camp_dx() == CP.PANEL_SHIFT, g._camp_dx()
+    g._camp_info = None
+    for _ in range(int(CP.CAMP_SHIFT_S / (1 / 60.0)) + 2):
+        g._camp_tick(1 / 60.0)
+    assert g._camp_dx() == 0, g._camp_dx()
+    print("  сдвиг ряда героев: плавно вперёд и назад за CAMP_SHIFT_S")
 
 
 def main() -> int:
     g = _game()
     failed = 0
     for name, fn in [
+        ("camp_shift_eases_in_and_out", test_camp_shift_eases_in_and_out),
         ("menu_order_skills_moved_quit_last", test_menu_order_skills_moved_quit_last),
         ("start_goes_to_camp", test_start_goes_to_camp),
         ("heroes_stand_around_fire", test_heroes_stand_around_fire),
@@ -259,7 +284,7 @@ def main() -> int:
         ("class_is_not_chosen_on_level_select", test_class_is_not_chosen_on_level_select),
         ("label_and_sprite_follow_position", test_label_and_sprite_follow_position),
         ("fire_animates_in_camp", test_fire_animates_in_camp),
-        ("hero_panel_column_no_shift_and_stats_fit", test_hero_panel_column_no_shift_and_stats_fit),
+        ("hero_panel_column_shift_clears_heroes_and_stats_fit", test_hero_panel_column_shift_clears_heroes_and_stats_fit),
     ]:
         try:
             fn(g)

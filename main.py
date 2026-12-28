@@ -451,6 +451,7 @@ class Game:
         # Класс на следующий забег: последний выбор из progress.json (неизвестный id — Рядовой)
         self.run_class = self._usable_class(self.save.last_class)
         self._camp_info: Optional[str] = None  # W2.6: открытая панель героя в лагере (класс) или None
+        self._camp_shift = 0.0  # ход 29 (9.6): текущий сдвиг ряда героев, 0..CP.PANEL_SHIFT, плавно
         self.best = max(self._load_best(), self.save.best_score)
         # Громкость (ползунки 0..1 из progress.json); базовые уровни менеджеров сохраняют прежний баланс
         self._music_base = self.music.master
@@ -2266,6 +2267,19 @@ class Game:
         self._level_keyboard = False
         self.hud.reset_level_panel()
 
+    def _camp_tick(self, dt: float) -> None:
+        """Ход 29 (9.6): плавный сдвиг ряда героев — к CP.PANEL_SHIFT при открытой панели, к 0 при закрытой."""
+        target = float(CP.PANEL_SHIFT) if self._camp_info is not None else 0.0
+        step = CP.PANEL_SHIFT * dt / CP.CAMP_SHIFT_S
+        if self._camp_shift < target:
+            self._camp_shift = min(target, self._camp_shift + step)
+        elif self._camp_shift > target:
+            self._camp_shift = max(target, self._camp_shift - step)
+
+    def _camp_dx(self) -> int:
+        """Текущий сдвиг ряда героев (целые px) — один и тот же для отрисовки и кликов."""
+        return int(round(self._camp_shift))
+
     def _handle_camp_event(self, ev: pygame.event.Event, pos: Tuple[int, int]) -> None:
         """Лагерь: клик по герою — класс забега (закрытый не берётся) и панель героя (W2.6);
         кнопки — переходы; Esc — меню. Пока открыта панель: Esc/Enter/клик мимо закрывают её, лагерь не трогается."""
@@ -2277,7 +2291,7 @@ class Game:
                 if CP.panel_close_at(ev.pos):
                     self._camp_info = None
                     return
-                shifted = CP.hero_at(CLASS_ORDER, ev.pos, CP.PANEL_SHIFT)
+                shifted = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_dx())
                 if shifted is not None:
                     self._select_class(shifted)
                     self._camp_info = shifted
@@ -2292,7 +2306,7 @@ class Game:
             elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self._open_level_select()
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            cid = CP.hero_at(CLASS_ORDER, ev.pos)
+            cid = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_dx())
             if cid is not None:
                 self._select_class(cid)
                 self._camp_info = cid
@@ -3052,7 +3066,7 @@ class Game:
     def draw(self) -> None:
         mouse_pos = screen_modes.mouse_pos()
         if self.state == STATE_CAMP:
-            dx = CP.PANEL_SHIFT if self._camp_info is not None else 0  # W2.6-A1: ряд героев сдвинут при открытой панели
+            dx = self._camp_dx()  # ход 29 (9.6): ряд героев сдвинут при открытой панели (плавно)
             CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
                          mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos, dx),
                          fire_t=pygame.time.get_ticks() / 1000.0, hero_dx=dx)
@@ -3271,6 +3285,7 @@ class Game:
             dt = min(0.05, self.clock.tick(FPS) / 1000.0)
             self.handle_events()
             self._menu_tick(dt)  # живое меню и отложенный переход (шаг 29 B)
+            self._camp_tick(dt)  # ход 29 (9.6): плавный сдвиг ряда героев в лагере
             self.update(dt)
             self.draw()
             self.music.update(dt)  # кроссфейды — каждый кадр, в любом состоянии
