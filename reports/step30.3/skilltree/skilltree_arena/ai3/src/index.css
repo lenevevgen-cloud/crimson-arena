@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@import "@fontsource-variable/sofia-sans";
+@import "@fontsource-variable/sofia-sans-condensed";
+
+@theme {
+  --font-sans: "Sofia Sans Variable", sans-serif;
+  --font-cond: "Sofia Sans Condensed Variable", sans-serif;
+  --color-ink: #0b0f12;
+  --color-plate: #13191d;
+  --color-line: #39444b;
+  --color-text: #dfe3e0;
+  --color-dim: #96a1a6;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 7px;
+}
+
+/* Заголовок с разрядкой */
+.spaced {
+  font-family: var(--font-cond);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 650;
+}
+
+/* Плашка узла. --a: цвет ветки */
+.plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 78px;
+  padding: 10px 11px;
+  text-align: left;
+  background: var(--color-plate);
+  border: 1px solid color-mix(in srgb, var(--a) 58%, var(--color-plate));
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.plate[data-state="locked"] {
+  border-color: var(--color-line);
+  color: var(--color-dim);
+}
+
+.plate[data-state="owned"] {
+  border-color: var(--a);
+  background: color-mix(in srgb, var(--a) 11%, var(--color-plate));
+}
+
+.plate[data-state="max"] {
+  border: 2px solid var(--a);
+  padding: 9px 10px;
+  background: color-mix(in srgb, var(--a) 27%, var(--color-plate));
+}
+
+button:hover > .plate {
+  background: color-mix(in srgb, var(--a) 20%, var(--color-plate));
+}
+
+/* Выбор: внешняя рамка цвета ветки, форма не зависит от состояния */
+.plate[data-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 2px solid var(--a);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

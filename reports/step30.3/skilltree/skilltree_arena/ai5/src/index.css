@@ -1,0 +1,41 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html, body {
+  background: #0A0D12;
+  color: #E9EEF5;
+  font-family: var(--font-sans);
+}
+
+::selection { background: rgba(76,195,138,.25); }
+
+/* thin scrollbars for game panels */
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #232B38; border-radius: 999px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }
+
+/* diamond shape */
+.diamond {
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+/* subtle grid texture for menu-like background */
+.menu-grid {
+  background-image:
+    linear-gradient(rgba(35,43,56,.35) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(35,43,56,.35) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* plate texture: very subtle noise via gradients */
+.plate-texture {
+  background-image:
+    radial-gradient(ellipse at 20% 0%, rgba(255,255,255,.025), transparent 55%),
+    radial-gradient(ellipse at 80% 100%, rgba(255,255,255,.015), transparent 55%);
+}
