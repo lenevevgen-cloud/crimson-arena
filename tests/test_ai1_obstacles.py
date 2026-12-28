@@ -9,6 +9,7 @@
 относительную яркость тона ИИ1 (±5%), INK не меняется; кромка сверху-слева = steelLight (вариант B);
 углы колонны прозрачны; спрайты детерминированы; в assets темы 1–10 получают ящик и колонну этого модуля
 с тоном поля своего уровня (при fields.ENABLED).
+Медиана контраста тела к полю не меняется от тонировки (допуск 0.05, все 10 уровней) — решение автора.
 Запуск: python tests/test_ai1_obstacles.py
 """
 import os
@@ -110,6 +111,58 @@ def check_sprites(legal):
     return counts
 
 
+def _lin(c):
+    import numpy as np
+    c = c / 255.0
+    return np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _rel(a):
+    import numpy as np
+    l = _lin(a.astype(float))
+    return 0.2126 * l[..., 0] + 0.7152 * l[..., 1] + 0.0722 * l[..., 2]
+
+
+def _body_median_contrast(sprite, palette, level):
+    """Медиана WCAG-контраста непрозрачных пикселей тела (без обводки) к полю уровня под спрайтом.
+    Позиции — сетка по арене уровня (без монстров). Тот же критерий, что reports/.../measure_restyle.py."""
+    import numpy as np
+    import levels as L
+    ar = L.LEVELS[level - 1]
+    fid = F.field_for_level(level)
+    bg, _ = F.field_surface(fid, ar.arena_w, ar.arena_h)
+    bga = pygame.surfarray.array3d(bg).transpose(1, 0, 2).astype(int)
+    a = pygame.surfarray.array3d(sprite).transpose(1, 0, 2).astype(int)
+    alpha = pygame.surfarray.array_alpha(sprite).T > 0
+    ink = np.all(a == np.array(O.INK), axis=2)
+    body = alpha & ~ink
+    w, h = sprite.get_size()
+    vals = []
+    for gy in range(5):
+        for gx in range(5):
+            x = int((ar.arena_w - w) * (gx + 0.5) / 5)
+            y = int((ar.arena_h - h) * (gy + 0.5) / 5)
+            f = bga[y:y + h, x:x + w]
+            lb, lf = _rel(a), _rel(f)
+            c = (np.maximum(lb, lf) + 0.05) / (np.minimum(lb, lf) + 0.05)
+            vals.append(c[body])
+    return float(np.median(np.concatenate(vals)))
+
+
+def check_contrast_median_unchanged():
+    """Требование автора (ход 28, задача 3): медиана контраста тела по уровням не меняется от тонировки.
+    Допуск 0.05 по медиане. Базовая линия — палитра ИИ1 без тона поля."""
+    import assets as A
+    if not F.ENABLED:
+        return
+    for level in range(1, 11):
+        theme = A.theme_for_level(level)
+        rgb = F.field_mean_rgb(F.field_for_level(level))
+        base = _body_median_contrast(O.crate_surface(theme, None), O.obstacle_palette(theme, None), level)
+        tint = _body_median_contrast(O.crate_surface(theme, rgb), O.obstacle_palette(theme, rgb), level)
+        assert abs(tint - base) <= 0.05, (level, theme, base, tint)
+
+
 def check_determinism():
     O._CACHE.clear()
     a = pygame.image.tobytes(O.crate_surface("wasteland", theme_field("wasteland")), "RGBA")
@@ -137,6 +190,7 @@ def main():
     counts = check_sprites(legal)
     check_determinism()
     check_assets_wiring()
+    check_contrast_median_unchanged()
     print(f"цветов препятствий (с полем): {len(counts)}")
     print("OK: test_ai1_obstacles")
 
