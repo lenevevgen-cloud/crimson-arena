@@ -140,8 +140,8 @@ import camp as CP  # лагерь (шаг 30.3)
 from menu_fx import MENU_ORDER, MENU_SHOT_DELAY_S, PROFILES as MENU_WEAPON_PROFILES, MenuFire  # живое меню (шаг 29 B)
 # Переходы выбора уровня (шаг 29 C, ТЗ): фейд ~160 мс при входе в выбор уровня и при Esc назад.
 LEVEL_FADE_S = 0.16
-LEVEL_GRID_COLS_KEYS = 5     # сетка карточек 5 x 2: стрелка вверх/вниз — на 5 карточек (как LEVEL_GRID_COLS в hud)
 from levels import DIFFICULTIES, LEVELS, DiffDef, LevelRuntime
+import level_map  # ход 27: правила выбора уровня (стрелки, области)
 import monsters_new as MN  # шаг 30: константы Рыхлителя (приземление, маркер, 30% от взрывов)
 from monsters import (
     BOSS_PROFILES,  # шаг 30, часть 3: прогрев оттенка спрайта босса при загрузке уровня
@@ -2217,18 +2217,23 @@ class Game:
         self.start_new_run(level_idx, diff_idx)
 
     def _level_move(self, dx: int, dy: int) -> None:
-        """Стрелки на выборе уровня: фокус на соседнюю карточку по сетке; закрытые не выбираются."""
+        """Стрелки на выборе уровня (ход 27): влево/вправо — соседний открытый уровень по лестнице;
+        вверх/вниз — первый открытый уровень соседней области (тот же столбец карты). Закрытые не выбираются."""
         self._level_keyboard = True
-        n = len(LEVELS)
-        col, row = self._level_focus % LEVEL_GRID_COLS_KEYS, self._level_focus // LEVEL_GRID_COLS_KEYS
-        col = max(0, min(LEVEL_GRID_COLS_KEYS - 1, col + dx))
-        row = max(0, row + dy)
-        new = row * LEVEL_GRID_COLS_KEYS + col
-        if 0 <= new < n and self.save.is_level_unlocked(new):
-            self._level_focus = new
+        unlocked = self.save.is_level_unlocked
+        if dy:
+            target = level_map.biome_step_target(self._level_focus, dy, unlocked)
+        else:
+            target = level_map.level_step_target(self._level_focus, dx, len(LEVELS), unlocked)
+        if target is not None:
+            self._level_focus = target
 
     def _level_enter_focus(self) -> None:
-        """Enter на фокусе: та же сложность, что у клика по карточке (лучшая доступная)."""
+        """Enter: если открыта панель области — её выбор (уровень и сложность); иначе фокус с лучшей доступной сложностью."""
+        pick = self.hud.panel_pick(self.save)
+        if pick is not None:
+            self._start_level(pick[0], pick[1])
+            return
         idx = self._level_focus
         if not self.save.is_level_unlocked(idx):
             return
@@ -2249,6 +2254,7 @@ class Game:
         self.state = STATE_LEVEL_SELECT
         self._level_focus = self.save.last_level if self.save.is_level_unlocked(self.save.last_level) else 0
         self._level_keyboard = False
+        self.hud.reset_level_panel()
 
     def _handle_camp_event(self, ev: pygame.event.Event, pos: Tuple[int, int]) -> None:
         """Лагерь: клик по герою — класс забега (закрытый не берётся) и панель героя (W2.6);
@@ -2374,7 +2380,10 @@ class Game:
             elif self.state == STATE_LEVEL_SELECT:
                 # Клики по карточкам и сложности обрабатывает hud.draw_level_select (в draw)
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
-                    self._level_back()
+                    if self.hud.level_panel_open():
+                        self.hud.close_level_panel()  # Esc сначала закрывает панель области, потом выходит в лагерь
+                    else:
+                        self._level_back()
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
                     dx = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1}.get(ev.key, 0)
                     dy = {pygame.K_UP: -1, pygame.K_DOWN: 1}.get(ev.key, 0)

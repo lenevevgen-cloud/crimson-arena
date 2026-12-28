@@ -20,25 +20,28 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import hud  # noqa: E402
 import hud_text as HT  # noqa: E402
+import level_map as LM  # noqa: E402
 import test_corpses as T  # noqa: E402
 from levels import DIFFICULTIES, LEVELS  # noqa: E402
 from weapons import WEAPON_ORDER, WEAPONS  # noqa: E402
 
-CARD_INNER_W = hud.LEVEL_PANEL_W - 2 * hud.LEVEL_PANEL_PAD  # ширина текста на панели уровня (макет menu_mock_v1)
+CARD_INNER_W = hud.LEVEL_PANEL_W - 2 * hud.LEVEL_PANEL_PAD  # ширина текста на панели области
 HINT_SEP = "   /   "  # разделитель подсказки (тот же, что в draw_level_select)
 
 
 def _screen_strings():
     """Все строки, которые выводит экран выбора уровня (тексты из данных и подписи кода)."""
-    out = ["ВЫБОР УРОВНЯ", "Пройди уровень, чтобы открыть следующий", "НАЗАД [Esc]", "Мёртвые земли", "Гниющая топь", "Квартал алхимиков", "Чужая плоть",
-           "ПОСЛЕДНИЙ", "ЗАКРЫТ", "ПРОЙДЕН", "ДОСТУПЕН", "I", "II", "III"]
+    out = ["НАЗАД [Esc]", "ОБЛАСТЬ", "ВОЙТИ В ЗОНУ", "ЗОНА ИНТЕРФЕЙСА", "СПОКОЙНЫЙ ЦЕНТР",
+           "Выбери область на карте", "Выбери уровень и сложность", "Пройди уровень 6, чтобы открыть",
+           "I", "II", "III", "IV", "V"]
+    for b in LM.BIOMES:
+        out += [b.title, b.subtitle, b.title.upper()]
     legend = "  ·  ".join(f"{['I', 'II', 'III'][i]} {d.name}" for i, d in enumerate(DIFFICULTIES))
     out.append("Сложности: " + legend)
     out.append(HINT_SEP.join(["Пройди уровень, чтобы открыть следующий", "Сложности: " + legend]))
     for i, lvl in enumerate(LEVELS):
         head, _, rest = lvl.name.partition(": ")
-        out += [head.upper(), rest or lvl.name, lvl.subtitle, f"Пройди уровень {i}", f"Лучшее: {DIFFICULTIES[0].name}"]
-        out += [f"Клик по узлу: {d.name}" for d in DIFFICULTIES]
+        out += [rest or lvl.name, lvl.subtitle]
     out += [f"Оружие: {WEAPONS[w].name}" for w in WEAPON_ORDER]
     out += [f"{n} {hud._weapons_word(n)} открыто" for n in range(0, 13)]
     return out
@@ -105,7 +108,8 @@ def test_subtitles_fit_with_word_ellipsis():
 def test_no_pygame_font_on_level_screen():
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hud.py"), encoding="utf-8").read()
     tree = ast.parse(src)
-    targets = {"draw_level_select", "_draw_level_node", "_draw_level_panel", "_draw_level_mini"}
+    targets = {"draw_level_select", "_draw_biome_marker", "_draw_level_panel", "_draw_level_row",
+               "_draw_center_label", "_draw_top_hint"}
     found = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name in targets:
@@ -120,50 +124,97 @@ def test_no_pygame_font_on_level_screen():
     assert found == targets, f"не найдены функции: {targets - found}"
 
 
-def test_difficulty_clicks_unchanged():
+def _panel_game(unlocked=2):
     g = T._game()
-    g.save.unlocked_levels = 2
-    g.hud._build_level_layout(0)
-    panel = g.hud._level_panel_rect()
-    for btn, idx, didx in g.hud.level_diff_rects:
-        assert panel.contains(btn), "кнопка сложности вышла за панель уровня"
-    btn, idx, didx = next(t for t in g.hud.level_diff_rects if t[1] == 0 and t[2] == 0)
-    assert g.hud._level_pair_at(g.save, btn.center) == (0, 0), "клик по кнопке I первого уровня"
-    node0 = g.hud.level_card_rects[0]
-    assert g.hud._level_pair_at(g.save, node0.center) is not None, "клик по открытому узлу"
-    locked = g.hud.level_card_rects[5]
-    assert g.hud._level_pair_at(g.save, locked.center) is None, "закрытый узел не нажимается"
+    g.save.unlocked_levels = unlocked
+    g.save.set_last_level = lambda *_a, **_k: True
+    g.hud.reset_level_panel()
+    return g
 
 
-def test_nodes_inside_map_and_clear_of_panel():
-    """Узлы L1–L10 (код, не png): зона и значок замка внутри кропа карты, не на панели, не перекрываются."""
-    import math
-    pts = hud.LEVEL_NODE_XY
-    assert sorted(pts) == list(range(1, 11)), "узлы L1–L10"
-    for n, (x, y) in pts.items():
-        assert x - hud.LEVEL_NODE_R >= 0 and y - hud.LEVEL_NODE_R - 4 >= 0, f"узел L{n} за левым/верхним краем"
-        assert x + hud.LEVEL_NODE_R + 6 + 67 <= hud.LEVEL_MAP_W, f"замок L{n} заходит на панель"
-        assert y + hud.LEVEL_NODE_R + 4 + 82 - 31 <= hud.LEVEL_MAP_H + 40, f"узел L{n} у нижнего края"
-    for a in pts:
-        for b in pts:
-            if a < b:
-                d = math.dist(pts[a], pts[b])
-                assert d >= 2 * hud.LEVEL_NODE_R + 8, f"узлы L{a} и L{b} перекрываются ({d:.0f} px)"
+def test_panel_clicks():
+    """Клик по маркеру открывает панель области; уровни и сложность — кликом; «Войти в зону» отдаёт пару."""
+    g = _panel_game(unlocked=2)
+    h, save = g.hud, g.save
+    grave = LM.BIOMES[0]
+    circle, _label = h._marker_rects(grave)
+    assert h._level_click(save, circle.center) is None
+    assert h.level_panel_open() and h._open_biome is grave, "клик по маркеру открывает панель"
+    geo = h._panel_geometry(grave)
+    assert h._sel_level == 0, "по умолчанию — первый открытый уровень"
+    assert h._level_click(save, geo["rows"][1].center) is None and h._sel_level == 1
+    lab = LM.BIOMES[2]
+    h._open_biome = lab
+    h._sel_level = 4
+    geo_lab = h._panel_geometry(lab)
+    assert h._level_click(save, geo_lab["rows"][0].center) is None and h._sel_level == 4, "закрытый уровень не выбирается"
+    h._open_biome, h._sel_level = grave, 0
+    geo = h._panel_geometry(grave)
+    assert h._level_click(save, geo["diffs"][1].center) is None and h._sel_diff is None, "сложность II закрыта"
+    assert h._level_click(save, geo["diffs"][0].center) is None and h._sel_diff == 0
+    assert h._level_click(save, geo["enter"].center) == (0, 0)
+    assert h._level_click(save, (5, 5)) is None and not h.level_panel_open(), "клик мимо панели закрывает её"
+
+
+def test_locked_area_enter_disabled():
+    g = _panel_game(unlocked=2)
+    h = g.hud
+    hogg = LM.BIOMES[3]
+    h._open_biome, h._sel_level, h._sel_diff = hogg, 6, None
+    assert h.panel_pick(g.save) is None, "закрытый уровень в панели: вход отключён"
+    assert h._level_click(g.save, h._panel_geometry(hogg)["enter"].center) is None
+
+
+def test_markers_inside_map_and_clear():
+    """Четыре маркера областей: круг и подпись внутри экрана, маркеры и подписи не перекрываются."""
+    import pygame
+    g = _panel_game()
+    h = g.hud
+    W, H = g.screen.get_width(), g.screen.get_height()
+    rects = []
+    for b in LM.BIOMES:
+        c, lbl = h._marker_rects(b)
+        assert 0 <= c.left and c.right <= W and 0 <= c.top and c.bottom <= H, f"маркер {b.title} за экраном"
+        back = pygame.Rect(W // 2 - 130, H - 64, 260, 48)  # кнопка «Назад»
+        assert not lbl.colliderect(back), f"подпись {b.title} налезает на «Назад»"
+        rects.append((c, lbl))
+    for i in range(len(rects)):
+        for j in range(i + 1, len(rects)):
+            assert not rects[i][0].colliderect(rects[j][0]), "маркеры областей перекрываются"
+            assert not rects[i][1].colliderect(rects[j][1]), "подписи областей перекрываются"
 
 
 def test_map_crop_and_badges_exist():
-    import os as _os
-    root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
-    assert _os.path.exists(_os.path.join(root, "world_art", "map_world.png"))
+    import pygame
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    assert os.path.exists(os.path.join(root, "world_art", "map_world.png"))
     for name in hud.LEVEL_BADGE_FILES.values():
-        assert _os.path.exists(_os.path.join(root, "world_art", name)), name
-    assert hud.LEVEL_MAP_Y0 + hud.LEVEL_MAP_H <= 1254, "кроп карты выходит за map_world.png (1254 px)"
+        assert os.path.exists(os.path.join(root, "world_art", name)), name
+    assert LM.MAP_Y0 + LM.VIEW_H <= LM.MAP_SIZE, "кроп карты выходит за map_world.png"
+    w, h = pygame.image.load(os.path.join(root, "world_art", "map_world.png")).get_size()
+    assert (w, h) == (LM.MAP_SIZE, LM.MAP_SIZE), f"map_world.png {w}x{h}, ожидалось {LM.MAP_SIZE}"
+
+
+def test_panel_fits_screen():
+    """Панель области по центру; все её блоки внутри панели, не на кнопке «Назад»."""
+    g = _panel_game()
+    h = g.hud
+    W, H = g.screen.get_width(), g.screen.get_height()
+    back_top = H - 40 - 24
+    for b in LM.BIOMES:
+        geo = h._panel_geometry(b)
+        p = geo["panel"]
+        assert abs(p.centerx - W // 2) <= 1, f"панель {b.title} не по центру по горизонтали"
+        assert p.top >= 0 and p.bottom <= back_top, f"панель {b.title} налезает на «Назад»"
+        for r in geo["rows"] + geo["diffs"] + [geo["enter"]]:
+            assert p.contains(r), f"блок вышел за панель ({b.title})"
+        for a, c in zip(geo["diffs"], geo["diffs"][1:]):
+            assert not a.colliderect(c), "кнопки сложности перекрываются"
+        assert geo["enter"].top > geo["diffs"][0].bottom, "кнопка входа под сложностью"
 
 
 def test_draw_states_and_cache_bounded():
-    g = T._game()
-    g.save.unlocked_levels = 3
-    g.save.set_last_level = lambda *_a, **_k: True
+    g = _panel_game(unlocked=3)
     for focus in (None, 0, 2, 9):
         for hover in (None, (0, 0), (2, 1)):
             g.hud.draw_level_select(g.screen, g.save, hover, run_class="rifleman", focus=focus)
@@ -188,12 +239,6 @@ def test_face_rejects_bad_input():
         pass
     else:
         raise AssertionError("тон вне палитры должен отвергаться")
-
-
-def test_panel_blocks_do_not_overlap():
-    """Блоки панели уровня: превью, кнопки сложности и кнопка «Назад» не налезают друг на друга."""
-    assert hud.LEVEL_PANEL_MINI_Y + hud.LEVEL_PANEL_MINI_H < hud.LEVEL_PANEL_BTN_Y, "превью налезает на кнопки"
-    assert hud.LEVEL_PANEL_BTN_Y + 30 + 40 < 720 - 40 - 24, "кнопки сложности налезают на «Назад»"
 
 
 def main():

@@ -68,6 +68,40 @@ def test_keyboard_focus_skips_locked():
     assert g._level_focus == 2, "вниз — закрытый уровень 7, фокус не двигается"
 
 
+def test_keyboard_vertical_moves_between_areas():
+    """Вверх/вниз — первый открытый уровень соседней области (тот же столбец карты); закрытые области пропускаются."""
+    g, _ = _select_game(unlocked=5)  # открыты L1–L5: Мёртвые земли, Топь, первый уровень Алхимиков
+    g._level_move(0, 1)
+    assert g._level_focus == 4, "вниз из Мёртвых земель — Квартал алхимиков (первый открытый)"
+    g._level_move(0, -1)
+    assert g._level_focus == 0, "вверх — обратно в Мёртвые земли"
+    g._level_focus = 2  # Гниющая топь, верхний правый угол
+    g._level_move(0, 1)
+    assert g._level_focus == 2, "вниз из Топи — Чужая плоть закрыта, фокус стоит"
+    g._level_move(-1, 0)
+    assert g._level_focus == 1, "влево — соседний уровень той же лестницы"
+
+
+def test_keyboard_horizontal_stays_on_unlocked_steps():
+    g, _ = _select_game(unlocked=2)
+    g._level_move(1, 0)
+    assert g._level_focus == 1
+    g._level_move(1, 0)
+    assert g._level_focus == 1, "вправо — закрытый уровень 3 не выбирается"
+
+
+def test_panel_enter_uses_panel_pick():
+    """Открытая панель области: Enter запускает выбор панели (уровень и сложность), а не фокус клавиатуры."""
+    import level_map as LM
+    g, started = _select_game(unlocked=3)
+    g.hud._open_biome = LM.BIOMES[0]
+    g.hud._sel_level = 1
+    g.hud._sel_diff = None
+    g._level_focus = 0
+    g._level_enter_focus()
+    assert started == [(1, g.save.highest_available_difficulty(1, len(M.DIFFICULTIES)))], "Enter — уровень панели"
+
+
 def test_enter_starts_focused_level_and_saves_it():
     g, started = _select_game(unlocked=3)
     g._level_focus = 1
@@ -90,16 +124,15 @@ def test_esc_goes_back_with_160ms_fade():
     assert abs(g._fade_total - 0.16) < 1e-9 and g._fade_t > 0.0
 
 
-def test_mini_and_cards_draw_without_touching_global_random():
+def test_draw_without_touching_global_random():
     g, _ = _select_game(unlocked=3)
     g.save.set_last_level = lambda *_a, **_k: True  # не пишем файл из теста
     py_before = random.getstate()
     np_before = np.random.get_state()
     for focus in (0, 4, 9):
         g.hud.draw_level_select(g.screen, g.save, None, run_class="rifleman", focus=focus)
-    assert len(g.hud._mini_cache) >= 3, "миниатюра панели (один уровень на экран) собирается и кэшируется по фокусу"
-    assert random.getstate() == py_before, "миниатюры меняют глобальный random"
-    assert np.array_equal(np_before[1], np.random.get_state()[1]), "миниатюры меняют np.random"
+    assert random.getstate() == py_before, "отрисовка выбора меняет глобальный random"
+    assert np.array_equal(np_before[1], np.random.get_state()[1]), "отрисовка выбора меняет np.random"
 
 
 def test_start_button_opens_level_select_at_last_level():
