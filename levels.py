@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import math
 import random
+import dataclasses
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 import pygame
 
-from monsters import BOSS_PROFILES, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster
+from monsters import BOSS_PROFILES, ROLE_BOSS_PROFILE, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster  # BOSS_PROFILES — реэкспорт для тестов
+import boss_schedule  # ход 26: расписание боссов по сложности
 
 MIN_SPAWN_DIST_TO_PLAYER = 320.0
 SPAWN_CLEAR_RADIUS = 48.0
@@ -64,6 +66,8 @@ class LevelDef:
     speed_scale: float
     obstacles: List[ObstacleDef]
     waves: List[WaveDef]
+    boss_role: str = ""        # ход 26: роль босса на текущей сложности (расписание); "" — босса нет
+    boss_hp_mult: float = 1.0   # ход 26: множитель HP босса сложности (расписание)
 
 
 LEVELS: List[LevelDef] = [
@@ -310,6 +314,18 @@ LEVELS: List[LevelDef] = [
 ]
 
 
+def with_difficulty(level: "LevelDef", diff_idx: int) -> "LevelDef":
+    """Уровень на сложности (ход 26): босс — по расписанию boss_schedule, в финальной волне.
+    Нет босса на этой сложности — флаги has_boss снимаются, роли и множителя нет."""
+    entry = boss_schedule.boss_entry(diff_idx, level.level_num)
+    last = len(level.waves) - 1
+    waves = [dataclasses.replace(w, has_boss=(entry is not None and i == last)) for i, w in enumerate(level.waves)]
+    if entry is not None and not any(w.has_boss for w in waves):
+        raise ValueError(f"уровень {level.level_num}: в расписании есть босс, но нет волны с has_boss")
+    role, mult = entry if entry is not None else ("", 1.0)
+    return dataclasses.replace(level, waves=waves, boss_role=role, boss_hp_mult=mult)
+
+
 class LevelRuntime:
     """
     Управляет спавном волн и препятствиями текущего уровня.
@@ -320,8 +336,10 @@ class LevelRuntime:
     когда поле пусто, через WAVE_PAUSE_NEXT. Босс — в финальной волне (как и раньше).
     """
 
-    def __init__(self, level_idx: int) -> None:
-        self.level_def = LEVELS[level_idx]
+    def __init__(self, level_idx: int, diff_idx: int = 0) -> None:
+        self.level_def = with_difficulty(LEVELS[level_idx], diff_idx)  # ход 26: босс и волны — по сложности
+        # профиль босса уровня (роль текущей сложности); None — на этой сложности босса нет
+        self.boss_profile = ROLE_BOSS_PROFILE[self.level_def.boss_role] if self.level_def.boss_role else None
         n = len(self.level_def.waves)
         self.wave_idx = 0          # последняя выпущенная волна (для HUD: wave_idx + 1)
         self.released = 0          # сколько волн уже выпущено
@@ -512,7 +530,7 @@ class LevelRuntime:
             bx, by = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
             boss = Monster(
                 "boss", bx, by, hp_scale=1.0, speed_scale=1.0,
-                boss_profile=BOSS_PROFILES.get(self.level_def.level_num, BOSS_PROFILES[5]),
+                boss_profile=self.boss_profile,
             )
             boss.wave_id = self.wave_idx
             monsters.append(boss)

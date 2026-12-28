@@ -27,9 +27,9 @@ def test_table_covers_all_levels_and_roles() -> None:
 
 
 def test_profiles_carry_role_and_combat_values_unchanged() -> None:
-    import ai3_monsters as E3  # ИИ3 (ход 24): уровни 6–10 — роли поставки; уровни 1–5 — без босса, роли нет
+    import boss_schedule as BS  # ход 26: роль профиля boss:N — по расписанию (L1 — резерв без роли)
     for n, p in MO.BOSS_PROFILES.items():
-        assert p.role == (E3.role_for_level(n) or ""), n
+        assert p.role == (BS.default_role(n) or ""), n
     # значения боя не менялись: replace() не трогает поля кроме role
     assert MO.BOSS_PROFILES[1].hp == 1700.0 and MO.BOSS_PROFILES[10].name == "Пустотный жнец"  # ход 25: L10 — роль reaper
 

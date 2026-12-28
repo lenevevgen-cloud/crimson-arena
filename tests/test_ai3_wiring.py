@@ -105,8 +105,9 @@ def test_boss_roles_and_phases() -> None:
         for key in (f"boss_{role}", f"boss_{role}_p2"):
             assert set(d[key]) == {"right", "left", "up", "down"}, key
             assert len(d[key]["right"]) == 4 and d[key]["right"][0].get_size() == (128, 128), key
-    # ход 24: уровни 1–5 — без босса (роли нет); роли ai2 из игры выведены
-    assert all(MO.BOSS_PROFILES[n].role == "" for n in range(1, 6))
+    # ход 26: L1 — резерв без роли; L2–L5 — роли расписания (по умолчанию); L6–L10 — как прежде
+    assert MO.BOSS_PROFILES[1].role == ""
+    assert all(MO.BOSS_PROFILES[n].role for n in range(2, 11))
     assert sorted(E3.BOSS_E3_BY_LEVEL) == [6, 7, 8, 9, 10]
     assert len(set(E3.BOSS_E3_BY_LEVEL.values())) == 5  # повторов ролей нет
 

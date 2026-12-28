@@ -475,19 +475,21 @@ BOSS_PROFILES: Dict[int, BossProfile] = {
         summon_pool_1=("sprinter", "bomber", "spitter"), summon_pool_2=("sprinter", "bomber", "spitter"),
     ),
 }
-# Ход 25 (решение автора): профиль уровня = имя и характеристики роли, которая стоит на этом уровне.
-# Ключи boss:1…10 — номера уровней (структура не меняется). Характеристики берутся из прежних профилей ролей:
-#   bonebreaker ← Костолом (1), broodmother ← Плевунья-матка (2), demolisher ← Подрывник-прототип (3),
-#   colossus ← Колосс (4), reaper ← Пустотный жнец (8). Уровни без роли ИИ3 — прежний профиль без роли (уровни 1–5, без босса).
+# Ход 25 (решение автора): характеристики — по роли. Ход 26 (решение автора): роли и множители боссов
+# уровней — по расписанию сложностей (boss_schedule.py). ROLE_BOSS_PROFILE — профиль роли (имя, HP, скорость,
+# атаки); BOSS_PROFILES[n] — профиль boss:N (ключ бестиария и роль по умолчанию: самая низкая сложность с боссом).
+# BOSS_PROFILES[1] — резерв без роли (на L1 босса нет ни на одной сложности).
 from dataclasses import replace as _dc_replace  # noqa: E402
-from ai3_monsters import role_for_level as _e3_role_for_level  # noqa: E402  (ИИ3: 5 ролей боссов поставки)
+import boss_schedule as _sched  # noqa: E402
 _ROLE_SOURCE_LEVEL = {"e3_bonebreaker": 1, "e3_broodmother": 2, "e3_demolisher": 3, "e3_colossus": 4, "e3_reaper": 8}
-_BOSS_PROFILES_OLD = dict(BOSS_PROFILES)
+_BOSS_PROFILES_OLD = dict(BOSS_PROFILES)  # прежние профили по номеру уровня (характеристики ролей)
+ROLE_BOSS_PROFILE: Dict[str, BossProfile] = {
+    _role: _dc_replace(_BOSS_PROFILES_OLD[_src], role=_role) for _role, _src in _ROLE_SOURCE_LEVEL.items()
+}
 BOSS_PROFILES = {}
 for _n in range(1, 11):
-    _role = _e3_role_for_level(_n) or ""
-    _src = _BOSS_PROFILES_OLD[_ROLE_SOURCE_LEVEL[_role]] if _role else _BOSS_PROFILES_OLD[_n]
-    BOSS_PROFILES[_n] = _dc_replace(_src, role=_role)
+    _role = _sched.default_role(_n)
+    BOSS_PROFILES[_n] = ROLE_BOSS_PROFILE[_role] if _role else _dc_replace(_BOSS_PROFILES_OLD[1], role="")
 
 
 # --- Дроп монет и оружия ---

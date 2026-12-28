@@ -22,6 +22,7 @@ sys.path.insert(0, ROOT)
 
 import pygame  # noqa: E402
 
+import boss_schedule  # noqa: E402
 import main as M  # noqa: E402
 import juice as _juice  # noqa: E402
 from monsters import BOSS_PROFILES, MONSTER_SPECS, Monster  # noqa: E402
@@ -83,6 +84,38 @@ def _ttk(mtype: str, profile=None) -> dict:
             break
     return {"ttk_frames": frames, "shots": shots, "dead": bool(m.dead),
             "player_hp_lost": round(1e9 - g.player.hp, 6)}
+
+
+def _ttk_scheduled(diff_idx: int, level_num: int) -> dict:
+    """Ход 26: босс уровня на сложности по расписанию — путь игры (уровень с diff_idx, _apply_difficulty)."""
+    random.seed(SEED)
+    g = M.Game()
+    g.start_new_run(level_idx=level_num - 1, diff_idx=diff_idx)
+    g.player.max_hp = 1e9
+    g.player.hp = 1e9
+    g.player.invuln_timer = 0.0
+    g.level_rt.obstacles = []
+    g.puddles = []
+    g.enemy_bullets = []
+    g.player_bullets = []
+    g.player.x, g.player.y = PX, PY
+    g.player.kvx = g.player.kvy = 0.0
+    m = Monster("boss", PX + 320.0, PY, hp_scale=1.0, speed_scale=1.0, elite=False,
+                boss_profile=g.level_rt.boss_profile)
+    g._apply_difficulty(m)
+    g.monsters = [m]
+    shots = 0
+    frames = 0
+    for f in range(7200):
+        if f % 6 == 0 and not m.dead:
+            _shoot(g, m.x, m.y)
+            shots += 1
+        _step(g, 1, [m])
+        frames = f + 1
+        if m.dead:
+            break
+    return {"ttk_frames": frames, "shots": shots, "dead": bool(m.dead),
+            "player_hp_lost": round(1e9 - g.player.hp, 6), "max_hp": round(m.max_hp, 3)}
 
 
 def _explosion() -> dict:
@@ -239,8 +272,11 @@ def _collect_scenarios() -> dict:
     out = {}
     for mtype in REGULAR:
         out[f"ttk.{mtype}"] = _ttk(mtype)
-    for lvl in sorted(BOSS_PROFILES):
+    for lvl in (1, 6, 7, 8, 9, 10):  # ход 26: L2–L5 — роли расписания, ключи ttk.boss2…5 сняты; L1 — резерв
         out[f"ttk.boss{lvl}"] = _ttk("boss", BOSS_PROFILES[lvl])
+    for d in (0, 1, 2):  # ход 26: боссы по расписанию сложности (21 сценарий)
+        for n in boss_schedule.boss_levels(d):
+            out[f"ttk.d{d}.boss{n}"] = _ttk_scheduled(d, n)
     out["explosion"] = _explosion()
     out["acid_puddle"] = _acid_puddle()
     for mtype in REGULAR:

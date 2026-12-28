@@ -43,20 +43,25 @@ def _save(name: str, data: dict = None) -> SaveManager:
 
 
 def test_entries_shape() -> None:
-    es = bestiary.entries(_save("shape.json"))
-    mons = [e for e in es if e.kind == bestiary.KIND_MONSTER]
-    bosses = [e for e in es if e.kind == bestiary.KIND_BOSS]
-    assert len(mons) == 12 and len(bosses) == 10, (len(mons), len(bosses))
-    assert {e.key for e in mons} == set(bestiary.BESTIARY_MONSTERS)
-    assert [e.key for e in bosses] == [f"boss:{n}" for n in range(1, 11)]
-    assert all(e.name and e.mechanic for e in es)
-    assert all(e.status == bestiary.UNMET for e in es), "на чистом сохранении все не встречены"
-    assert all(mon.BOSS_PROFILES[int(e.key.split(":")[1])].name == e.name for e in bosses)
-    print("  записи: 12 обычных типов и 10 боссов, ключи boss:1…boss:10")
+    import boss_schedule as BS  # ход 26: боссы бестиария — по сложности; boss:1 не выводится ни на одной
+    for d in (0, 1, 2):
+        es = bestiary.entries(_save("shape.json"), d)
+        mons = [e for e in es if e.kind == bestiary.KIND_MONSTER]
+        bosses = [e for e in es if e.kind == bestiary.KIND_BOSS]
+        assert len(mons) == 12 and len(bosses) == len(BS.boss_levels(d)), (d, len(mons), len(bosses))
+        assert {e.key for e in mons} == set(bestiary.BESTIARY_MONSTERS)
+        assert [e.key for e in bosses] == [f"boss:{n}" for n in BS.boss_levels(d)], d
+        assert all(e.name and e.mechanic for e in es)
+        assert all(e.status == bestiary.UNMET for e in es), "на чистом сохранении все не встречены"
+        for e in bosses:
+            n = int(e.key.split(":")[1])
+            assert e.name == BS.ROLE_NAME[BS.boss_entry(d, n)[0]] == e.boss_profile.name, (d, n)
+        assert "boss:1" not in {e.key for e in es}
+    print("  записи: 12 обычных типов; боссы: Рядовой boss:6–10, Ветеран boss:4–10, Кошмар boss:2–10; boss:1 нет")
 
 
 def test_levels_from_waves_and_summons() -> None:
-    es = {e.key: e for e in bestiary.entries(_save("lv.json"))}
+    es = {e.key: e for e in bestiary.entries(_save("lv.json"), 2)}
     assert es["zombie"].levels == tuple(range(1, 11)), es["zombie"].levels
     assert es["tank"].levels[0] == 2, "танк — с уровня 2"
     assert es["buffer"].levels == (5, 8, 9, 10), es["buffer"].levels
@@ -122,7 +127,7 @@ def test_status_and_silhouette_draw() -> None:
     g.save = _save(f"draw_{time.time_ns()}.json")
     g.save.record_monster_killed("zombie")
     g.save.record_monster_killed("boss:5")
-    es = {e.key: e for e in bestiary.entries(g.save)}
+    es = {e.key: e for e in bestiary.entries(g.save, 2)}  # Кошмар: босс уровня 5 есть в расписании
     assert es["zombie"].status == bestiary.MET and es["boss:5"].status == bestiary.MET
     assert es["tank"].status == bestiary.UNMET
     g.state = M.STATE_CODEX

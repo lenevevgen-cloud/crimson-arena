@@ -602,8 +602,8 @@ class Game:
     def _load_level(self, idx: int) -> None:
         assert self.player is not None
         self.level_idx = idx
-        self.level_rt = LevelRuntime(idx)
-        boss_profile = BOSS_PROFILES.get(self.level_rt.level_def.level_num)
+        self.level_rt = LevelRuntime(idx, self.diff_idx)  # ход 26: босс и волны — по сложности забега
+        boss_profile = self.level_rt.boss_profile
         if boss_profile is not None:
             prewarm_boss_hue(self.assets["monsters"], boss_profile.hue)  # кадры босса до боя (шаг 30, часть 3, п.2)
         aw = self.level_rt.level_def.arena_w
@@ -673,7 +673,7 @@ class Game:
         speed_f = diff.speed_mult
         if m.mtype == "boss":
             lvl = self.level_rt.level_def
-            hp_f *= lvl.hp_scale
+            hp_f *= lvl.hp_scale * lvl.boss_hp_mult  # ход 26: множитель босса по расписанию сложности
             speed_f *= lvl.speed_scale
         m.max_hp *= hp_f
         m.hp *= hp_f
@@ -3040,6 +3040,7 @@ class Game:
             self._present()
             return
         if self.state == STATE_CODEX:
+            self.hud.bestiary_diff_idx = self.run_diff  # ход 26: бестиарий показывает роли текущей сложности
             self.hud.draw_codex(
                 self.screen, self.save, self.codex_tab,
                 self.run_seen_upgrades, self.run_seen_shop, self.assets["icons"], self.codex_scroll,

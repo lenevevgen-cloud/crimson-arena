@@ -2,7 +2,7 @@
 Бестиарий (шаг 23, D): записи о типах монстров и боссах, без отрисовки.
 
 - Обычные монстры — 8 типов из MONSTER_SPECS (элита — не отдельный тип, это тот же тип с аффиксом).
-- Боссы — 10 профилей из BOSS_PROFILES, по одному на уровень (ключ «boss:N», N — номер уровня).
+- Боссы — роли расписания сложности (boss_schedule), по одному на уровень с боссом (ключ «boss:N», N — номер уровня).
 - Уровни появления: по составам волн (levels.LEVELS); для босса — его уровень и пулы призыва
   из профиля (призванные монстры тоже появляются на этом уровне).
 - Механика: однострочное описание по коду. Числа — из констант monsters.py и профилей боссов;
@@ -17,6 +17,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 import levels
 import monsters as mon
+import boss_schedule as _sched  # ход 26: боссы бестиария — по сложности
 
 BESTIARY_MONSTERS: Tuple[str, ...] = (
     "zombie", "sprinter", "tank", "spitter", "bomber", "shield", "toxic", "buffer",
@@ -151,7 +152,7 @@ def _monster_levels(mtype: str) -> Tuple[int, ...]:
     found = []
     for lvl in levels.LEVELS:
         in_waves = any(w.counts.get(mtype, 0) > 0 for w in lvl.waves)
-        boss = mon.BOSS_PROFILES.get(lvl.level_num)
+        boss = mon.BOSS_PROFILES.get(lvl.level_num) if _sched.default_role(lvl.level_num) else None  # L1 — резерв, без босса
         in_summons = boss is not None and any(
             mtype in pool for pool in (boss.summon_pool_1, boss.summon_pool_2)
         )
@@ -204,8 +205,9 @@ def boss_mechanic(p: "mon.BossProfile") -> str:
     return "; ".join(parts) + "; при HP ≤50% — вторая фаза (скорость ×1.38)."
 
 
-def entries(save) -> Tuple[BestiaryEntry, ...]:
-    """Все записи бестиария: сначала обычные монстры, затем боссы по уровням."""
+def entries(save, diff_idx: int = 0) -> Tuple[BestiaryEntry, ...]:
+    """Все записи бестиария: сначала обычные монстры, затем боссы уровней выбранной сложности.
+    Ход 26: роль босса — из расписания сложности (boss_schedule); ключ boss:N — номер уровня (структура сохранений не меняется)."""
     out = []
     for mtype in BESTIARY_MONSTERS:
         key = mtype
@@ -220,8 +222,8 @@ def entries(save) -> Tuple[BestiaryEntry, ...]:
             status=status,
             kills=save.kill_count(key), deaths=save.death_count(key),
         ))
-    for level_num in sorted(mon.BOSS_PROFILES):
-        p = mon.BOSS_PROFILES[level_num]
+    for level_num in _sched.boss_levels(diff_idx):
+        p = mon.ROLE_BOSS_PROFILE[_sched.boss_entry(diff_idx, level_num)[0]]
         key = kill_key("boss", level_num)
         out.append(BestiaryEntry(
             kind=KIND_BOSS, key=key, mtype="boss", name=p.name,

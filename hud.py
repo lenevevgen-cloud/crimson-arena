@@ -522,6 +522,7 @@ class HUD:
         self.restart_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ИГРАТЬ СНОВА", 260), 54)
         self.gameover_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В МЕНЮ", 260), 48)
         self.hint_rect = pygame.Rect(0, 0, 0, 0)   # строка подсказки на итогах: клик ведёт в Кодекс (шаг 29 D)
+        self.bestiary_diff_idx = 0                  # ход 26: сложность, по которой бестиарий показывает роли боссов
         self.bestiary_focus = ""                   # карточка Бестиария, выделенная переходом из подсказки (шаг 29 D)
         self.next_level_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", 340), 54)
         self.upgrade_rects: List[pygame.Rect] = []
@@ -2151,7 +2152,7 @@ class HUD:
             surf.blit(self.cx_font["xs"].render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, rect.y + 48))
 
     def _draw_codex_bestiary(self, surf, save, panel, sprites, scroll) -> None:
-        es = bestiary.entries(save)
+        es = bestiary.entries(save, self.bestiary_diff_idx)
         mons = [e for e in es if e.kind == KIND_MONSTER]
         bosses = [e for e in es if e.kind == KIND_BOSS]
 
