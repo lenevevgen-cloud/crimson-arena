@@ -29,6 +29,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import pygame
 
 from appdir import data_path
+import fields as arena_fields_tint  # ход 28, задача 3: тон поля уровня для препятствий
 import obstacles_ai1
 from scene_ai2 import SCENE_H, SCENE_W, render_menu_scene
 
@@ -1216,16 +1217,28 @@ def _ai1_floor_variants(theme: str) -> List[pygame.Surface]:
     return out
 
 
+def _theme_field_rgb(theme: str) -> Optional[Tuple[int, int, int]]:
+    """Ход 28, задача 3: средняя окраска поля уровня этой темы — тон препятствий (решение автора).
+    None — если поля выключены (тогда под препятствиями пол ИИ1, смешивать не с чем)."""
+    if not arena_fields_tint.ENABLED:
+        return None
+    level = next(n for n, t in LEVEL_THEMES.items() if t == theme)
+    fid = arena_fields_tint.field_for_level(level)
+    return arena_fields_tint.field_mean_rgb(fid) if fid else None
+
+
 def _ai1_theme_set(theme: str) -> Dict[str, pygame.Surface]:
-    """Набор темы: floor_0..floor_7 циклом по a/b/c (выбор варианта в main.py не меняется); препятствия — ИИ1 (obstacles_ai1)."""
+    """Набор темы: floor_0..floor_7 циклом по a/b/c (выбор варианта в main.py не меняется); препятствия — ИИ1 (obstacles_ai1),
+    тонированные под поле уровня (ход 28, задача 3)."""
     variants = _ai1_floor_variants(theme)
     if theme in AI1_FIXED_VARIANT:
         fixed = variants[AI1_VARIANTS.index(AI1_FIXED_VARIANT[theme])]
         result: Dict[str, pygame.Surface] = {f"floor_{i}": fixed for i in range(FLOOR_VARIANTS)}
     else:
         result = {f"floor_{i}": variants[i % len(variants)] for i in range(FLOOR_VARIANTS)}
-    result["crate"] = obstacles_ai1.crate_surface(theme)    # 48×48
-    result["pillar"] = obstacles_ai1.pillar_surface(theme)  # 64×64
+    rgb = _theme_field_rgb(theme)
+    result["crate"] = obstacles_ai1.crate_surface(theme, rgb)    # 48×48
+    result["pillar"] = obstacles_ai1.pillar_surface(theme, rgb)  # 64×64
     return result
 
 

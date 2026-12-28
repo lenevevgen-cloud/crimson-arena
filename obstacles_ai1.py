@@ -10,7 +10,7 @@ orange, cyan и gold сюда не входят. Округление — half-t
 Тест: tests/test_ai1_obstacles.py (размеры, аудит цветов, соответствие таблице тем из scene_ai1/project.ts).
 """
 import math
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pygame
 
@@ -83,8 +83,68 @@ def nearest_neutral_tone(target, min_l: float, max_l: float) -> Rgb:
     return best
 
 
-def obstacle_palette(theme_id: str) -> Dict[str, Rgb]:
-    """Тона препятствий темы (порт themePalette, поля препятствий). Кромка — steelLight."""
+# Ход 28, задача 3 (решение автора): препятствия тонируются под поле биома уровня.
+# Палитра ИИ1 остаётся основой; поверх неё — цветность (оттенок и насыщенность) средней окраски поля.
+# Яркость тона ИИ1 сохраняется: читаемость по яркости не падает (замер: reports/.../measure_restyle.py).
+# INK (обводка) не меняется. Тень тонируется слабее, чтобы не светлеть (тень запечена в спрайт).
+FIELD_TINT_BODY = 0.5     # доля цветности поля: тело, кромка, деталь
+FIELD_TINT_SHADOW = 0.3   # доля цветности поля: тень
+
+
+def _srgb_to_lin(v: float) -> float:
+    c = v / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _lin_to_srgb(c: float) -> float:
+    c = max(0.0, min(1.0, c))
+    v = 12.92 * c if c <= 0.0031308 else 1.055 * (c ** (1 / 2.4)) - 0.055
+    return v * 255.0
+
+
+def _rel_luma(rgb: Rgb) -> float:
+    r, g, b = (_srgb_to_lin(v) for v in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _set_luma(rgb, y_target: float) -> Rgb:
+    """Масштаб цвета в линейном пространстве до относительной яркости y_target (канал ограничен 0–255)."""
+    y = _rel_luma(tuple(int(round(max(0.0, min(255.0, v)))) for v in rgb))
+    scale = (y_target / y) if y > 1e-9 else 1.0
+    return tuple(round_half_even(_lin_to_srgb(_srgb_to_lin(max(0.0, min(255.0, v))) * scale)) for v in rgb)  # type: ignore[return-value]
+
+
+def _tint_luma(tone: Rgb, field_rgb: Rgb, k: float) -> Rgb:
+    """Ход 28, задача 3: цветность тона ИИ1 сдвигается к направлению цветности поля (k), яркость тона — сохраняется.
+    Направление поля — нормировка по максимальному каналу (тёплый/холодный характер биома), а не сама тёмная окраска:
+    иначе тёмное поле смешивается в серое и тон не меняется."""
+    y_tone = _rel_luma(tone)
+    mx = max(field_rgb)
+    if mx <= 0:
+        return tone
+    direction = tuple(v * 255.0 / mx for v in field_rgb)
+    target = _set_luma(direction, y_tone)
+    mixed = tuple(tone[i] * (1 - k) + target[i] * k for i in range(3))
+    return _set_luma(mixed, y_tone)
+
+
+def field_tinted_palette(base: Dict[str, Rgb], field_rgb: Rgb) -> Dict[str, Rgb]:
+    """Цветность тонов палитры темы — от поля; яркость — ИИ1. Порядок ролей и INK — прежние."""
+    out = dict(base)
+    for key in ("obstacle", "obstacleLight", "obstacleDetail"):
+        out[key] = _tint_luma(base[key], field_rgb, FIELD_TINT_BODY)
+    out["obstacleShadow"] = _tint_luma(base["obstacleShadow"], field_rgb, FIELD_TINT_SHADOW)
+    return out
+
+
+def obstacle_palette(theme_id: str, field_rgb: Rgb | None = None) -> Dict[str, Rgb]:
+    """Тона препятствий темы (порт themePalette, поля препятствий). Кромка — steelLight.
+    field_rgb — средняя окраска поля уровня (ход 28); None — палитра ИИ1 без смеси."""
+    base = _theme_palette(theme_id)
+    return base if field_rgb is None else field_tinted_palette(base, field_rgb)
+
+
+def _theme_palette(theme_id: str) -> Dict[str, Rgb]:
     a, b, t = THEME_FLOOR_MIX[theme_id]
     base = mix_rgb(CORE[a], CORE[b], t)
     l = luminance(base)
@@ -228,25 +288,25 @@ def _to_surface(img: _Raster) -> pygame.Surface:
     return pygame.image.frombuffer(bytes(img.data), (img.width, img.height), "RGBA")
 
 
-_CACHE: Dict[Tuple[str, str], pygame.Surface] = {}
+_CACHE: Dict[Tuple[str, str, Optional[Rgb]], pygame.Surface] = {}
 
 
-def _surface(theme_id: str, kind: str) -> pygame.Surface:
+def _surface(theme_id: str, kind: str, field_rgb: Optional[Rgb] = None) -> pygame.Surface:
     if theme_id not in THEME_FLOOR_MIX:
         raise KeyError(f"препятствия ИИ1: нет темы {theme_id!r}")
-    key = (theme_id, kind)
+    key = (theme_id, kind, field_rgb)
     if key not in _CACHE:
-        p = obstacle_palette(theme_id)
+        p = obstacle_palette(theme_id, field_rgb)
         img = _draw_crate(theme_id, p) if kind == "crate" else _draw_column(theme_id, p)
         _CACHE[key] = _to_surface(img)
     return _CACHE[key]
 
 
-def crate_surface(theme_id: str) -> pygame.Surface:
-    """Ящик 48×48 для темы."""
-    return _surface(theme_id, "crate")
+def crate_surface(theme_id: str, field_rgb: Optional[Rgb] = None) -> pygame.Surface:
+    """Ящик 48×48 для темы; field_rgb — тон поля уровня (ход 28), None — без смеси."""
+    return _surface(theme_id, "crate", field_rgb)
 
 
-def pillar_surface(theme_id: str) -> pygame.Surface:
-    """Колонна 64×64 для темы (в игре kind 'pillar')."""
-    return _surface(theme_id, "pillar")
+def pillar_surface(theme_id: str, field_rgb: Optional[Rgb] = None) -> pygame.Surface:
+    """Колонна 64×64 для темы (в игре kind 'pillar'); field_rgb — как у ящика."""
+    return _surface(theme_id, "pillar", field_rgb)

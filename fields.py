@@ -105,6 +105,23 @@ def is_mirrored(level_number: int) -> bool:
     return level_number in LEVEL_MIRROR
 
 
+_MEAN_CACHE: Dict[str, Tuple[int, int, int]] = {}
+
+
+def field_mean_rgb(field_id: str) -> Tuple[int, int, int]:
+    """Средняя окраска исходного поля (ход 28, тонировка препятствий). Кэшируется."""
+    hit = _MEAN_CACHE.get(field_id)
+    if hit is None:
+        r, g, b, _a = pygame.transform.average_color(_source(field_id))
+        hit = (int(r), int(g), int(b))
+        _MEAN_CACHE[field_id] = hit
+    return hit
+
+
+def field_for_theme_level(level_number: int) -> Optional[str]:
+    return field_for_level(level_number)
+
+
 def field_surface(field_id: str, need_w: int, need_h: int, mirror: bool = False) -> Tuple[pygame.Surface, pygame.Rect]:
     """Поле в масштабе ×1/×2 под арену need_w×need_h. Возвращает (поверхность need_w×need_h, rect покрытия).
     Без растяжения и клэмпа: вне rect поверхность не заполнена, её не накладывают (см. level_field_layers)."""
