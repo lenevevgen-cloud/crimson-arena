@@ -234,15 +234,30 @@ def test_fire_animates_in_camp(g) -> None:
 
 
 def test_hero_panel_column_zoom_clears_heroes_and_stats_fit(g) -> None:
-    """Ход 30 (задача 1, решение автора): при открытой панели мир лагеря уменьшен (PANEL_ZOOM), все герои
-    целиком левее панели с зазором; панель ≥388 px; полоски влезают в панель."""
-    assert 0.0 < CP.PANEL_ZOOM < 1.0, f"масштаб мира лагеря: {CP.PANEL_ZOOM}"
-    zoomed = CP.hero_rects(CLASS_ORDER, CP.PANEL_ZOOM)
-    assert all(r.right <= CP.PANEL_RECT.left - 8 for r in zoomed.values()), "герои заходят на панель при масштабе"
-    assert all(r.w == round(CP.HERO_BOX * CP.PANEL_ZOOM) for r in zoomed.values()), "размер героя при масштабе"
-    # клики — по экранным прямоугольникам: центр уменьшенного героя выбирает его, центр 1:1-героя — уже не он
+    """Ход 30 (задача 1, правка автора): при открытой панели вся сцена лагеря (1280×720) вписана в левую
+    свободную область (x 0..PANEL_RECT.left) одним масштабом, без кропа, с равными полями сверху и снизу;
+    все герои целиком в этой области; при закрытой панели — 1:1 по центру экрана; панель ≥388 px; полоски в панели."""
+    zoom, cx, cy = CP.camp_view(True)
+    free_w = CP.PANEL_RECT.left
+    assert 0.0 < zoom < 1.0, f"масштаб сцены: {zoom}"
+    assert zoom == min(free_w / CP.FRAME_W, CP.FRAME_H / CP.FRAME_H), zoom
+    assert (cx, cy) == (free_w / 2, CP.FRAME_H / 2), (cx, cy)
+    # вся сцена целиком: её углы на экране внутри свободной области, без кропа
+    x0, y0 = CP._to_screen(0, 0, (zoom, cx, cy))
+    x1, y1 = CP._to_screen(CP.FRAME_W, CP.FRAME_H, (zoom, cx, cy))
+    assert x0 >= 0 and x1 <= free_w + 0.5, f"сцена выходит по x: {x0}..{x1} (свободно 0..{free_w})"
+    assert y0 >= 0 and y1 <= CP.FRAME_H + 0.5, f"сцена выходит по y: {y0}..{y1}"
+    assert abs(y0 - (CP.FRAME_H - y1)) <= 1.0, f"поля сверху/снизу не равны: {y0:.1f} и {CP.FRAME_H - y1:.1f}"
+    assert abs(x0) <= 1.0 and abs(x1 - free_w) <= 1.0, f"сцена не в ширине свободной области: {x0}..{x1}"
+    # герои: целиком в свободной области, размер = HERO_BOX × zoom, клики — по экранным прямоугольникам
+    view = CP.camp_view(True)
+    zoomed = CP.hero_rects(CLASS_ORDER, view)
+    assert all(0 <= r.left and r.right <= free_w for r in zoomed.values()), "герой вне свободной области"
+    assert all(r.w == round(CP.HERO_BOX * zoom) for r in zoomed.values()), "размер героя при масштабе"
     for cid, r in zoomed.items():
-        assert CP.hero_at(CLASS_ORDER, r.center, CP.PANEL_ZOOM) == cid, cid
+        assert CP.hero_at(CLASS_ORDER, r.center, view) == cid, cid
+    # закрытая панель: вид 1:1 по центру экрана
+    assert CP.camp_view(False) == (1.0, CP.FRAME_W / 2, CP.FRAME_H / 2), CP.camp_view(False)
     assert CP.PANEL_RECT.w >= 388, f"ширина панели {CP.PANEL_RECT.w} < 388"
     assert CP.PANEL_RECT.right <= 1280, "панель выходит за кадр"
     # полоски: отступ 24 + подпись 150 + 5 сегментов (34 + gap 5) − gap; правый край ≤ правого внутреннего поля

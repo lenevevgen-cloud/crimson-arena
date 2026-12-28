@@ -2269,9 +2269,9 @@ class Game:
         self.hud.reset_level_panel()
         self.hud.open_level_panel_for(self.save, first)
 
-    def _camp_zoom(self) -> float:
-        """Ход 30 (задача 1): масштаб мира лагеря — PANEL_ZOOM при открытой панели героя, иначе 1:1."""
-        return CP.PANEL_ZOOM if self._camp_info is not None else 1.0
+    def _camp_view(self):
+        """Ход 30 (задача 1, правка): вид лагеря — вся сцена вписана в свободную область (панель открыта — левая часть)."""
+        return CP.camp_view(self._camp_info is not None)
 
     def _handle_camp_event(self, ev: pygame.event.Event, pos: Tuple[int, int]) -> None:
         """Лагерь: клик по герою — класс забега (закрытый не берётся) и панель героя (W2.6);
@@ -2284,7 +2284,7 @@ class Game:
                 if CP.panel_close_at(ev.pos):
                     self._camp_info = None
                     return
-                shifted = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_zoom())
+                shifted = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_view())
                 if shifted is not None:
                     self._select_class(shifted)
                     self._camp_info = shifted
@@ -2299,7 +2299,7 @@ class Game:
             elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self._open_level_select()
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            cid = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_zoom())
+            cid = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_view())
             if cid is not None:
                 self._select_class(cid)
                 self._camp_info = cid
@@ -3059,10 +3059,10 @@ class Game:
     def draw(self) -> None:
         mouse_pos = screen_modes.mouse_pos()
         if self.state == STATE_CAMP:
-            zoom = self._camp_zoom()  # ход 30 (задача 1): мир лагеря уменьшен при открытой панели
+            view = self._camp_view()  # ход 30 (задача 1): сцена лагеря вписана в свободную область
             CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
-                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos, zoom),
-                         fire_t=pygame.time.get_ticks() / 1000.0, zoom=zoom)
+                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos, view),
+                         fire_t=pygame.time.get_ticks() / 1000.0, view=view)
             if self._camp_info is not None:
                 CP.draw_hero_panel(self.screen, self._camp_info, self.assets, self.save)
             self._present()
