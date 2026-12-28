@@ -97,7 +97,7 @@ def test_mini_and_cards_draw_without_touching_global_random():
     np_before = np.random.get_state()
     for focus in (0, 4, 9):
         g.hud.draw_level_select(g.screen, g.save, None, run_class="rifleman", focus=focus)
-    assert len(g.hud._mini_cache) >= 5, "миниатюры собираются и кэшируются"
+    assert len(g.hud._mini_cache) >= 3, "миниатюра панели (один уровень на экран) собирается и кэшируется по фокусу"
     assert random.getstate() == py_before, "миниатюры меняют глобальный random"
     assert np.array_equal(np_before[1], np.random.get_state()[1]), "миниатюры меняют np.random"
 
