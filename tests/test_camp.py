@@ -233,37 +233,29 @@ def test_fire_animates_in_camp(g) -> None:
     print("  огонь в лагере: кадры меняются, вне области огня — без изменений")
 
 
-def test_hero_panel_column_zoom_clears_heroes_and_stats_fit(g) -> None:
-    """Ход 30 (задача 1, правка автора): при открытой панели вся сцена лагеря (1280×720) вписана в левую
-    свободную область (x 0..PANEL_RECT.left) одним масштабом, без кропа, с равными полями сверху и снизу;
-    все герои целиком в этой области; при закрытой панели — 1:1 по центру экрана; панель ≥388 px; полоски в панели."""
-    zoom, cx, cy = CP.camp_view(True)
-    free_w = CP.PANEL_RECT.left
-    assert 0.0 < zoom < 1.0, f"масштаб сцены: {zoom}"
-    assert zoom == min(free_w / CP.FRAME_W, CP.FRAME_H / CP.FRAME_H), zoom
-    assert (cx, cy) == (free_w / 2, CP.FRAME_H / 2), (cx, cy)
-    # вся сцена целиком: её углы на экране внутри свободной области, без кропа
-    x0, y0 = CP._to_screen(0, 0, (zoom, cx, cy))
-    x1, y1 = CP._to_screen(CP.FRAME_W, CP.FRAME_H, (zoom, cx, cy))
-    assert x0 >= 0 and x1 <= free_w + 0.5, f"сцена выходит по x: {x0}..{x1} (свободно 0..{free_w})"
-    assert y0 >= 0 and y1 <= CP.FRAME_H + 0.5, f"сцена выходит по y: {y0}..{y1}"
-    assert abs(y0 - (CP.FRAME_H - y1)) <= 1.0, f"поля сверху/снизу не равны: {y0:.1f} и {CP.FRAME_H - y1:.1f}"
-    assert abs(x0) <= 1.0 and abs(x1 - free_w) <= 1.0, f"сцена не в ширине свободной области: {x0}..{x1}"
-    # герои: целиком в свободной области, размер = HERO_BOX × zoom, клики — по экранным прямоугольникам
-    view = CP.camp_view(True)
-    zoomed = CP.hero_rects(CLASS_ORDER, view)
-    assert all(0 <= r.left and r.right <= free_w for r in zoomed.values()), "герой вне свободной области"
-    assert all(r.w == round(CP.HERO_BOX * zoom) for r in zoomed.values()), "размер героя при масштабе"
-    for cid, r in zoomed.items():
-        assert CP.hero_at(CLASS_ORDER, r.center, view) == cid, cid
-    # закрытая панель: вид 1:1 по центру экрана
-    assert CP.camp_view(False) == (1.0, CP.FRAME_W / 2, CP.FRAME_H / 2), CP.camp_view(False)
-    assert CP.PANEL_RECT.w >= 388, f"ширина панели {CP.PANEL_RECT.w} < 388"
+def test_hero_panel_column_no_shift_and_stats_fit(g) -> None:
+    """Ход 30 (правка автора): сцена лагеря 1:1 (без масштаба), ряд героев на месте (PANEL_SHIFT = 0);
+    панель 344 px с левым краем 936 — правый край героя (920) не перекрыт, зазор ≥8 px;
+    полоски статов и заголовок влезают в панель; кнопка «Выбор уровня» не закрыта панелью."""
+    assert CP.PANEL_SHIFT == 0, f"ряд героев сдвинут: {CP.PANEL_SHIFT}"
+    assert CP.PANEL_RECT.w == 344, f"ширина панели {CP.PANEL_RECT.w} != 344"
+    assert CP.PANEL_RECT.left == 936, f"левый край панели {CP.PANEL_RECT.left} != 936"
     assert CP.PANEL_RECT.right <= 1280, "панель выходит за кадр"
-    # полоски: отступ 24 + подпись 150 + 5 сегментов (34 + gap 5) − gap; правый край ≤ правого внутреннего поля
-    seg_right = CP.PANEL_RECT.x + 24 + 150 + 5 * 34 + 4 * 5
+    rects = CP.hero_rects(CLASS_ORDER)
+    assert all(r.right <= CP.PANEL_RECT.left - 8 for r in rects.values()), "герои заходят на панель"
+    assert all(r.w == CP.HERO_BOX for r in rects.values()), "размер героя изменён"
+    assert CP.BTN_LEVEL.right <= CP.PANEL_RECT.left or CP.BTN_LEVEL.bottom <= CP.PANEL_RECT.top, "панель закрывает «Выбор уровня»"
+    # полоски: отступ 24 + подпись + 5 сегментов с зазорами; правый край ≤ правого внутреннего поля
+    seg_right = CP.PANEL_RECT.x + 24 + CP.PANEL_LABEL_W + 5 * CP.PANEL_SEG_W + 4 * CP.PANEL_SEG_GAP
     assert seg_right <= CP.PANEL_RECT.right - 24, f"полоски вылезают: {seg_right} > {CP.PANEL_RECT.right - 24}"
-    print("  панель-колонка: мир лагеря уменьшен, герои левее панели, полоски в панели")
+    # подпись самой длинной полоски («ПОДВИЖНОСТЬ») влезает в свою колонку
+    lab = CP.HT.render("ПОДВИЖНОСТЬ", "xs", CP.HT.HEAD)
+    assert lab.get_width() <= CP.PANEL_LABEL_W - 4, f"подпись «ПОДВИЖНОСТЬ» {lab.get_width()} px не влезает в {CP.PANEL_LABEL_W}"
+    # заголовок самого длинного героя (lg) влезает в панель
+    for cid in CLASS_ORDER:
+        title = CP.HT.render(CP.class_profile(cid)["name"], "lg", CP.HT.HEAD)
+        assert title.get_width() <= CP.PANEL_RECT.w - 40, f"заголовок {cid}: {title.get_width()} px шире панели"
+    print("  панель 344 px: герои на месте, полоски и заголовок влезают")
 
 
 def main() -> int:
@@ -281,7 +273,7 @@ def main() -> int:
         ("class_is_not_chosen_on_level_select", test_class_is_not_chosen_on_level_select),
         ("label_and_sprite_follow_position", test_label_and_sprite_follow_position),
         ("fire_animates_in_camp", test_fire_animates_in_camp),
-        ("hero_panel_column_zoom_clears_heroes_and_stats_fit", test_hero_panel_column_zoom_clears_heroes_and_stats_fit),
+        ("hero_panel_column_no_shift_and_stats_fit", test_hero_panel_column_no_shift_and_stats_fit),
     ]:
         try:
             fn(g)

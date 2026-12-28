@@ -2269,22 +2269,18 @@ class Game:
         self.hud.reset_level_panel()
         self.hud.open_level_panel_for(self.save, first)
 
-    def _camp_view(self):
-        """Ход 30 (задача 1, правка): вид лагеря — вся сцена вписана в свободную область (панель открыта — левая часть)."""
-        return CP.camp_view(self._camp_info is not None)
-
     def _handle_camp_event(self, ev: pygame.event.Event, pos: Tuple[int, int]) -> None:
         """Лагерь: клик по герою — класс забега (закрытый не берётся) и панель героя (W2.6);
         кнопки — переходы; Esc — меню. Пока открыта панель: Esc/Enter/клик мимо закрывают её, лагерь не трогается."""
         if self._camp_info is not None:
-            # W2.6-A1: панель — колонка справа; мир лагеря уменьшен (CP.PANEL_ZOOM): клик по герою переключает панель
+            # W2.6-A1: панель — колонка справа; ряд героев на месте (CP.PANEL_SHIFT = 0): клик по герою переключает панель
             if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
                 self._camp_info = None
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 if CP.panel_close_at(ev.pos):
                     self._camp_info = None
                     return
-                shifted = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_view())
+                shifted = CP.hero_at(CLASS_ORDER, ev.pos, CP.PANEL_SHIFT)
                 if shifted is not None:
                     self._select_class(shifted)
                     self._camp_info = shifted
@@ -2299,7 +2295,7 @@ class Game:
             elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self._open_level_select()
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            cid = CP.hero_at(CLASS_ORDER, ev.pos, self._camp_view())
+            cid = CP.hero_at(CLASS_ORDER, ev.pos)
             if cid is not None:
                 self._select_class(cid)
                 self._camp_info = cid
@@ -3059,10 +3055,10 @@ class Game:
     def draw(self) -> None:
         mouse_pos = screen_modes.mouse_pos()
         if self.state == STATE_CAMP:
-            view = self._camp_view()  # ход 30 (задача 1): сцена лагеря вписана в свободную область
+            dx = CP.PANEL_SHIFT if self._camp_info is not None else 0  # W2.6-A1: ряд героев на месте (PANEL_SHIFT = 0)
             CP.draw_camp(self.screen, self.camp_scene, self.assets, self.save, CLASS_ORDER, self.run_class,
-                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos, view),
-                         fire_t=pygame.time.get_ticks() / 1000.0, view=view)
+                         mouse_pos, hint_cid=CP.hero_at(CLASS_ORDER, mouse_pos, dx),
+                         fire_t=pygame.time.get_ticks() / 1000.0, hero_dx=dx)
             if self._camp_info is not None:
                 CP.draw_hero_panel(self.screen, self._camp_info, self.assets, self.save)
             self._present()

@@ -126,52 +126,34 @@ def build_camp_scene() -> CampScene:
     return scene
 
 
-# Ход 30, задача 1 (решение автора): при открытой панели мир лагеря (фон, герои, огонь, подписи) уменьшается
-# некратно и центрируется, чтобы все герои были видны целиком левее панели. Исключение из пиксельного правила —
-# только экран лагеря. UI (заголовок, кнопки, панель, подсказка) остаётся 1:1. Сдвиг ряда (ход 29) отменён.
-# Правка автора (ход 30): вся сцена лагеря (кадр 1280×720) вписывается в свободную область экрана ЦЕЛИКОМ,
-# одним масштабом для мира и героев, без кропа. Центр сцены — центр свободной области.
-#   панель открыта: свободна левая часть (x 0..PANEL_RECT.left, вся высота) → масштаб 892/1280 ≈ 0.697,
-#                   сцена 892×502, поля сверху и снизу равны (109 px);
-#   панель закрыта: весь экран → масштаб 1.0 (1:1).
-# Некратное масштабирование — исключение только для экрана лагеря; UI (заголовок, кнопки, панель) — 1:1.
-ZOOM_ANCHOR = (FRAME_W // 2, FRAME_H // 2)     # точка сцены, которая ставится в центр вида
-FULL_VIEW = (1.0, FRAME_W / 2, FRAME_H / 2)    # вид (zoom, cx, cy) без панели: 1:1 по центру экрана
+PANEL_SHIFT = 0                      # N6 (концепт а, решение автора): ряд героев на месте, без сдвига (был 170, W2.6-A1)
 
 
-def _to_screen(x: float, y: float, view=FULL_VIEW) -> Tuple[float, float]:
-    """Точка сцены (1:1, кадр 1280×720) → экран при виде view = (zoom, cx, cy)."""
-    zoom, cx, cy = view
-    ax, ay = ZOOM_ANCHOR
-    return (cx + (x - ax) * zoom, cy + (y - ay) * zoom)
-
-
-def hero_feet(view=FULL_VIEW) -> Dict[int, Tuple[float, float]]:
-    """Точки ног героев на экране по индексу класса (CLASS_ORDER → углы кольца), при виде view.
+def hero_feet(dx: int = 0) -> Dict[int, Tuple[int, int]]:
+    """Точки ног героев в кадре 1280×720 по индексу класса (CLASS_ORDER → углы кольца).
 
     Координаты слотов — из scene_ai2.background.MENU_SLOTS (дизайн), смещение холста (ox, oy).
     """
     by_angle = {slot["angleDeg"]: slot for slot in MENU_SLOTS}
-    out: Dict[int, Tuple[float, float]] = {}
+    out: Dict[int, Tuple[int, int]] = {}
     for i, deg in enumerate(CAMP_SLOT_ANGLES):
         slot = by_angle[deg]
-        out[i] = _to_screen(SCENE_X + slot["x"] + CANVAS["ox"], SCENE_Y + slot["y"] + CANVAS["oy"], view)
+        out[i] = (SCENE_X + slot["x"] + CANVAS["ox"] - dx, SCENE_Y + slot["y"] + CANVAS["oy"])
     return out
 
 
-def hero_rects(class_order, view=FULL_VIEW) -> Dict[str, pygame.Rect]:
-    """Прямоугольники героев на экране (кадр 1280×720) при виде view; клики и подсветка — по ним."""
-    feet = hero_feet(view)
-    box = int(round(HERO_BOX * view[0]))
+def hero_rects(class_order, dx: int = 0) -> Dict[str, pygame.Rect]:
+    """Прямоугольники кликов по героям (кадр 1280×720); dx — сдвиг ряда влево (панель открыта)."""
+    feet = hero_feet(dx)
     rects = {}
     for i, cid in enumerate(class_order):
         fx, fy = feet[i]
-        rects[cid] = pygame.Rect(int(round(fx - box / 2)), int(round(fy - box)), box, box)
+        rects[cid] = pygame.Rect(fx - HERO_BOX // 2, fy - HERO_BOX, HERO_BOX, HERO_BOX)
     return rects
 
 
-def hero_at(class_order, pos, view=FULL_VIEW) -> Optional[str]:
-    for cid, rect in hero_rects(class_order, view).items():
+def hero_at(class_order, pos, dx: int = 0) -> Optional[str]:
+    for cid, rect in hero_rects(class_order, dx).items():
         if rect.collidepoint(pos):
             return cid
     return None
@@ -208,26 +190,21 @@ def _dark(sprite: pygame.Surface) -> pygame.Surface:
 
 
 def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
-              selected: str, mouse, hint_cid: Optional[str] = None, fire_t: float = 0.0, view=FULL_VIEW) -> None:
+              selected: str, mouse, hint_cid: Optional[str] = None, fire_t: float = 0.0, hero_dx: int = 0) -> None:
     """Кадр лагеря. selected — класс забега; hint_cid — класс под курсором (подсказка открытия).
 
     scene — CampScene (с анимацией огня по fire_t, секунды) или pygame.Surface (кадр без анимации).
-    view — (zoom, cx, cy): мир (фон, герои, подписи) рисуется в 1:1 на кадре 1280×720, затем масштабируется
-    (smoothscale) и ставится так, что центр сцены — в (cx, cy); поля — тон P00. UI (заголовок, кнопки) — 1:1 поверх.
     """
     if isinstance(scene, CampScene):
         scene.draw_fire(fire_t)
         scene = scene.surface
-    zoom = view[0]
-    scaled = not (zoom == 1.0 and view[1] == FRAME_W / 2 and view[2] == FRAME_H / 2)
-    if not scaled:
-        world = surf
-    else:
-        world = pygame.Surface((FRAME_W, FRAME_H))
-    world.blit(scene, (SCENE_X, SCENE_Y))
+    surf.blit(scene, (SCENE_X, SCENE_Y))
 
-    rects = hero_rects(class_order, FULL_VIEW)     # мир 1:1
-    hovered = hero_at(class_order, mouse, view)    # подсветка — по экранным прямоугольникам
+    title = HT.render("ЛАГЕРЬ", "lg", HT.HEAD)
+    _plate_text(surf, title, (FRAME_W // 2, 36), pad=(24, 8))  # заголовок на подложке, сверху кадра
+
+    rects = hero_rects(class_order, hero_dx)
+    hovered = hero_at(class_order, mouse, hero_dx)
     heroes = assets["camp_heroes"]  # W2.10: спрайты ИИ3 (68 px холст), в лагере ×2 = 136 px
     for cid in class_order:
         rect = rects[cid]
@@ -236,8 +213,8 @@ def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
         if not unlocked:
             sprite = _dark(sprite)
         if cid == selected and unlocked:
-            pygame.draw.ellipse(world, ACCENT, (rect.x + 14, rect.bottom - 14, rect.w - 28, 16), 2)
-        world.blit(sprite, rect.topleft)
+            pygame.draw.ellipse(surf, ACCENT, (rect.x + 14, rect.bottom - 14, rect.w - 28, 16), 2)
+        surf.blit(sprite, rect.topleft)
         name = CHARACTER_CLASSES[cid].name
         if not unlocked:
             color = HT.DIM
@@ -246,16 +223,7 @@ def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
         else:
             color = HT.TEXT
         label = HT.fit(name, "xs", color, 180)
-        _plate_text(world, label, (rect.centerx, rect.bottom + 14), pad=(8, 3))
-
-    if scaled:
-        w, h = int(round(FRAME_W * zoom)), int(round(FRAME_H * zoom))
-        ox, oy = _to_screen(0, 0, view)                  # левый верхний угол сцены на экране
-        surf.fill(_rgb(HT.PALETTE["P00"]))              # поля вокруг уменьшенной сцены — тон палитры P00
-        surf.blit(pygame.transform.smoothscale(world, (w, h)), (int(round(ox)), int(round(oy))))
-
-    title = HT.render("ЛАГЕРЬ", "lg", HT.HEAD)
-    _plate_text(surf, title, (FRAME_W // 2, 36), pad=(24, 8))  # заголовок на подложке, сверху кадра (UI 1:1)
+        _plate_text(surf, label, (rect.centerx, rect.bottom + 14), pad=(8, 3))
 
     _button(surf, BTN_SKILL, "Дерево умений", button_at(mouse) == "skill")
     _button(surf, BTN_LEVEL, "Выбор уровня", button_at(mouse) == "level", primary=True)
@@ -271,23 +239,13 @@ def draw_camp(surf: pygame.Surface, scene, assets: dict, save, class_order,
 
 # ---------------------------------------------------------------------------
 # W2.6 (ревизия A, решения автора): панель описания героя — колонка справа, лагерь и костёр видны.
-# Клик по герою открывает панель (класс выбирается как раньше); при открытой панели сцена лагеря вписывается в левую часть (camp_view).
+# Клик по герою открывает панель (класс выбирается как раньше), ряд героев сдвигается влево на PANEL_SHIFT.
 # Полоски: БРОНЯ / УРОН / ПОДВИЖНОСТЬ — производные от стартовых параметров класса (CharacterClass);
 # баланс не менялся; огневая мощь по стартовому оружию (FIREPOWER_BY_WEAPON).
 # ---------------------------------------------------------------------------
-PANEL_RECT = pygame.Rect(892, 70, 388, 560)  # N6 (концепт а): колонка справа, ширина 388 = минимум под полоски (см. проверку в test_camp)   # правая треть кадра, y 70..630 (кнопка «Выбор уровня» x<890 не закрыта)
+PANEL_RECT = pygame.Rect(936, 70, 344, 560)  # ход 30 (правка автора): колонка справа, 344 px; левый край 936 — зазор 16 px от правого героя (920)   # правая треть кадра, y 70..630 (кнопка «Выбор уровня» x<890 не закрыта)
+PANEL_LABEL_W, PANEL_SEG_W, PANEL_SEG_GAP = 140, 27, 5   # полоски статов: подпись «ПОДВИЖНОСТЬ» 130 px + отступ; 5×27 + 4×5 — итого 295 ≤ 296 px внутреннего поля
 PANEL_CLOSE = pygame.Rect(PANEL_RECT.centerx - 110, PANEL_RECT.bottom - 48, 220, 36)
-
-
-def camp_view(panel_open: bool) -> Tuple[float, float, float]:
-    """Вид лагеря (zoom, cx, cy): вся сцена вписана в свободную область одним масштабом, центр — в центре области.
-    Панель открыта — свободна левая часть (0..PANEL_RECT.left); закрыта — весь экран."""
-    free_w = PANEL_RECT.left if panel_open else FRAME_W
-    zoom = min(free_w / FRAME_W, FRAME_H / FRAME_H)
-    return (zoom, free_w / 2, FRAME_H / 2)
-
-
-PANEL_ZOOM = camp_view(True)[0]   # масштаб сцены при открытой панели (≈0.697)
 PANEL_SEGMENTS = 5
 # огневая мощь по стартовому оружию (1..5): пистолет 2, автомат 3, дробовик 4
 FIREPOWER_BY_WEAPON = {"pistol": 2, "smg": 3, "shotgun": 4}
@@ -349,8 +307,8 @@ def draw_hero_panel(surf: pygame.Surface, cid: str, assets: dict, save) -> None:
         y += HT.line_height("sm") + 2
     y += 12
 
-    label_w = 150
-    seg_w, seg_h, gap = 34, 14, 5
+    label_w = PANEL_LABEL_W
+    seg_w, seg_h, gap = PANEL_SEG_W, 14, PANEL_SEG_GAP
     for stat, value in prof["stats"]:
         lab = HT.render(stat, "xs", HT.HEAD if unlocked else HT.DIM)
         surf.blit(lab, (inner_x, y + (seg_h - lab.get_height()) // 2))
