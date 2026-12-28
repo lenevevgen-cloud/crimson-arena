@@ -1,0 +1,947 @@
+diff --git a/bestiary.py b/bestiary.py
+index 9e3cf4d..9e7144b 100644
+--- a/bestiary.py
++++ b/bestiary.py
+@@ -17,6 +17,7 @@ from typing import Callable, Dict, Optional, Tuple
+ 
+ import levels
+ import monsters as mon
++import boss_schedule as _sched  # ход 26: боссы бестиария — по сложности
+ 
+ BESTIARY_MONSTERS: Tuple[str, ...] = (
+     "zombie", "sprinter", "tank", "spitter", "bomber", "shield", "toxic", "buffer",
+@@ -151,7 +152,7 @@ def _monster_levels(mtype: str) -> Tuple[int, ...]:
+     found = []
+     for lvl in levels.LEVELS:
+         in_waves = any(w.counts.get(mtype, 0) > 0 for w in lvl.waves)
+-        boss = mon.BOSS_PROFILES.get(lvl.level_num)
++        boss = mon.BOSS_PROFILES.get(lvl.level_num) if _sched.default_role(lvl.level_num) else None  # L1 — резерв, без босса
+         in_summons = boss is not None and any(
+             mtype in pool for pool in (boss.summon_pool_1, boss.summon_pool_2)
+         )
+@@ -204,8 +205,9 @@ def boss_mechanic(p: "mon.BossProfile") -> str:
+     return "; ".join(parts) + "; при HP ≤50% — вторая фаза (скорость ×1.38)."
+ 
+ 
+-def entries(save) -> Tuple[BestiaryEntry, ...]:
+-    """Все записи бестиария: сначала обычные монстры, затем боссы по уровням."""
++def entries(save, diff_idx: int = 0) -> Tuple[BestiaryEntry, ...]:
++    """Все записи бестиария: сначала обычные монстры, затем боссы уровней выбранной сложности.
++    Ход 26: роль босса — из расписания сложности (boss_schedule); ключ boss:N — номер уровня (структура сохранений не меняется)."""
+     out = []
+     for mtype in BESTIARY_MONSTERS:
+         key = mtype
+@@ -220,8 +222,8 @@ def entries(save) -> Tuple[BestiaryEntry, ...]:
+             status=status,
+             kills=save.kill_count(key), deaths=save.death_count(key),
+         ))
+-    for level_num in sorted(mon.BOSS_PROFILES):
+-        p = mon.BOSS_PROFILES[level_num]
++    for level_num in _sched.boss_levels(diff_idx):
++        p = mon.ROLE_BOSS_PROFILE[_sched.boss_entry(diff_idx, level_num)[0]]
+         key = kill_key("boss", level_num)
+         out.append(BestiaryEntry(
+             kind=KIND_BOSS, key=key, mtype="boss", name=p.name,
+diff --git a/boss_schedule.py b/boss_schedule.py
+new file mode 100644
+index 0000000..49fddeb
+--- /dev/null
++++ b/boss_schedule.py
+@@ -0,0 +1,59 @@
++"""Расписание боссов по сложности (ход 26, решение автора).
++
++SCHEDULE[diff_idx][level_num] = (роль, множитель HP поверх уровня и сложности).
++Порядок ролей — по лестнице, финал — Пустотный жнец на L10 на всех сложностях.
++Правило множителей (решение автора по таблице): повтор роли внутри сложности — ×1.2 на Ветеране,
++×1.3 на Кошмаре; финальный Жнец L10 — множитель своей сложности (Ветеран ×1.2, Кошмар ×1.3).
++Без импортов из игры: модуль читают monsters, levels, bestiary и тесты.
++"""
++from typing import Dict, List, Optional, Tuple
++
++BONEBREAKER = "e3_bonebreaker"    # Костолом
++BROODMOTHER = "e3_broodmother"    # Плевунья-матка
++DEMOLISHER = "e3_demolisher"      # Подрывник-прототип
++COLOSSUS = "e3_colossus"          # Колосс
++REAPER = "e3_reaper"              # Пустотный жнец
++
++ROLE_NAME: Dict[str, str] = {
++    BONEBREAKER: "Костолом",
++    BROODMOTHER: "Плевунья-матка",
++    DEMOLISHER: "Подрывник-прототип",
++    COLOSSUS: "Колосс",
++    REAPER: "Пустотный жнец",
++}
++
++SCHEDULE: Dict[int, Dict[int, Tuple[str, float]]] = {
++    0: {  # Рядовой
++        6: (BONEBREAKER, 1.0), 7: (BROODMOTHER, 1.0), 8: (DEMOLISHER, 1.0),
++        9: (COLOSSUS, 1.0), 10: (REAPER, 1.0),
++    },
++    1: {  # Ветеран
++        4: (BONEBREAKER, 1.0), 5: (BROODMOTHER, 1.0), 6: (DEMOLISHER, 1.0),
++        7: (COLOSSUS, 1.0), 8: (REAPER, 1.0),
++        9: (COLOSSUS, 1.2), 10: (REAPER, 1.2),
++    },
++    2: {  # Кошмар
++        2: (BONEBREAKER, 1.0), 3: (BROODMOTHER, 1.0), 4: (DEMOLISHER, 1.0),
++        5: (COLOSSUS, 1.0), 6: (REAPER, 1.0),
++        7: (BROODMOTHER, 1.3), 8: (DEMOLISHER, 1.3), 9: (COLOSSUS, 1.3), 10: (REAPER, 1.3),
++    },
++}
++
++
++def boss_entry(diff_idx: int, level_num: int) -> Optional[Tuple[str, float]]:
++    """(роль, множитель HP) босса уровня на сложности; None — на этой сложности босса нет."""
++    return SCHEDULE.get(diff_idx, {}).get(level_num)
++
++
++def boss_levels(diff_idx: int) -> List[int]:
++    """Номера уровней с боссом на сложности, по возрастанию."""
++    return sorted(SCHEDULE.get(diff_idx, {}))
++
++
++def default_role(level_num: int) -> Optional[str]:
++    """Роль профиля boss:N (ключ бестиария и резерв без выбранной сложности): роль самой низкой
++    сложности, на которой на этом уровне есть босс. None — босса нет ни на одной сложности (L1)."""
++    for d in sorted(SCHEDULE):
++        if level_num in SCHEDULE[d]:
++            return SCHEDULE[d][level_num][0]
++    return None
+diff --git a/hud.py b/hud.py
+index 984b34f..9d8571d 100644
+--- a/hud.py
++++ b/hud.py
+@@ -522,6 +522,7 @@ class HUD:
+         self.restart_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "ИГРАТЬ СНОВА", 260), 54)
+         self.gameover_menu_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "В МЕНЮ", 260), 48)
+         self.hint_rect = pygame.Rect(0, 0, 0, 0)   # строка подсказки на итогах: клик ведёт в Кодекс (шаг 29 D)
++        self.bestiary_diff_idx = 0                  # ход 26: сложность, по которой бестиарий показывает роли боссов
+         self.bestiary_focus = ""                   # карточка Бестиария, выделенная переходом из подсказки (шаг 29 D)
+         self.next_level_rect = pygame.Rect(0, 0, _btn_w(self.font_md, "СЛЕДУЮЩИЙ УРОВЕНЬ [Enter]", 340), 54)
+         self.upgrade_rects: List[pygame.Rect] = []
+@@ -2151,7 +2152,7 @@ class HUD:
+             surf.blit(self.cx_font["xs"].render(UNKNOWN_TEXT, True, (120, 126, 140)), (text_x, rect.y + 48))
+ 
+     def _draw_codex_bestiary(self, surf, save, panel, sprites, scroll) -> None:
+-        es = bestiary.entries(save)
++        es = bestiary.entries(save, self.bestiary_diff_idx)
+         mons = [e for e in es if e.kind == KIND_MONSTER]
+         bosses = [e for e in es if e.kind == KIND_BOSS]
+ 
+diff --git a/levels.py b/levels.py
+index 89191b1..6603e1d 100644
+--- a/levels.py
++++ b/levels.py
+@@ -6,12 +6,14 @@ from __future__ import annotations
+ 
+ import math
+ import random
++import dataclasses
+ from dataclasses import dataclass
+ from typing import Dict, List, Optional, Tuple
+ 
+ import pygame
+ 
+-from monsters import BOSS_PROFILES, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster
++from monsters import BOSS_PROFILES, ROLE_BOSS_PROFILE, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster  # BOSS_PROFILES — реэкспорт для тестов
++import boss_schedule  # ход 26: расписание боссов по сложности
+ 
+ MIN_SPAWN_DIST_TO_PLAYER = 320.0
+ SPAWN_CLEAR_RADIUS = 48.0
+@@ -64,6 +66,8 @@ class LevelDef:
+     speed_scale: float
+     obstacles: List[ObstacleDef]
+     waves: List[WaveDef]
++    boss_role: str = ""        # ход 26: роль босса на текущей сложности (расписание); "" — босса нет
++    boss_hp_mult: float = 1.0   # ход 26: множитель HP босса сложности (расписание)
+ 
+ 
+ LEVELS: List[LevelDef] = [
+@@ -310,6 +314,18 @@ LEVELS: List[LevelDef] = [
+ ]
+ 
+ 
++def with_difficulty(level: "LevelDef", diff_idx: int) -> "LevelDef":
++    """Уровень на сложности (ход 26): босс — по расписанию boss_schedule, в финальной волне.
++    Нет босса на этой сложности — флаги has_boss снимаются, роли и множителя нет."""
++    entry = boss_schedule.boss_entry(diff_idx, level.level_num)
++    last = len(level.waves) - 1
++    waves = [dataclasses.replace(w, has_boss=(entry is not None and i == last)) for i, w in enumerate(level.waves)]
++    if entry is not None and not any(w.has_boss for w in waves):
++        raise ValueError(f"уровень {level.level_num}: в расписании есть босс, но нет волны с has_boss")
++    role, mult = entry if entry is not None else ("", 1.0)
++    return dataclasses.replace(level, waves=waves, boss_role=role, boss_hp_mult=mult)
++
++
+ class LevelRuntime:
+     """
+     Управляет спавном волн и препятствиями текущего уровня.
+@@ -320,8 +336,10 @@ class LevelRuntime:
+     когда поле пусто, через WAVE_PAUSE_NEXT. Босс — в финальной волне (как и раньше).
+     """
+ 
+-    def __init__(self, level_idx: int) -> None:
+-        self.level_def = LEVELS[level_idx]
++    def __init__(self, level_idx: int, diff_idx: int = 0) -> None:
++        self.level_def = with_difficulty(LEVELS[level_idx], diff_idx)  # ход 26: босс и волны — по сложности
++        # профиль босса уровня (роль текущей сложности); None — на этой сложности босса нет
++        self.boss_profile = ROLE_BOSS_PROFILE[self.level_def.boss_role] if self.level_def.boss_role else None
+         n = len(self.level_def.waves)
+         self.wave_idx = 0          # последняя выпущенная волна (для HUD: wave_idx + 1)
+         self.released = 0          # сколько волн уже выпущено
+@@ -512,7 +530,7 @@ class LevelRuntime:
+             bx, by = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
+             boss = Monster(
+                 "boss", bx, by, hp_scale=1.0, speed_scale=1.0,
+-                boss_profile=BOSS_PROFILES.get(self.level_def.level_num, BOSS_PROFILES[5]),
++                boss_profile=self.boss_profile,
+             )
+             boss.wave_id = self.wave_idx
+             monsters.append(boss)
+diff --git a/main.py b/main.py
+index 744a980..3147b23 100644
+--- a/main.py
++++ b/main.py
+@@ -602,8 +602,8 @@ class Game:
+     def _load_level(self, idx: int) -> None:
+         assert self.player is not None
+         self.level_idx = idx
+-        self.level_rt = LevelRuntime(idx)
+-        boss_profile = BOSS_PROFILES.get(self.level_rt.level_def.level_num)
++        self.level_rt = LevelRuntime(idx, self.diff_idx)  # ход 26: босс и волны — по сложности забега
++        boss_profile = self.level_rt.boss_profile
+         if boss_profile is not None:
+             prewarm_boss_hue(self.assets["monsters"], boss_profile.hue)  # кадры босса до боя (шаг 30, часть 3, п.2)
+         aw = self.level_rt.level_def.arena_w
+@@ -673,7 +673,7 @@ class Game:
+         speed_f = diff.speed_mult
+         if m.mtype == "boss":
+             lvl = self.level_rt.level_def
+-            hp_f *= lvl.hp_scale
++            hp_f *= lvl.hp_scale * lvl.boss_hp_mult  # ход 26: множитель босса по расписанию сложности
+             speed_f *= lvl.speed_scale
+         m.max_hp *= hp_f
+         m.hp *= hp_f
+@@ -3040,6 +3040,7 @@ class Game:
+             self._present()
+             return
+         if self.state == STATE_CODEX:
++            self.hud.bestiary_diff_idx = self.run_diff  # ход 26: бестиарий показывает роли текущей сложности
+             self.hud.draw_codex(
+                 self.screen, self.save, self.codex_tab,
+                 self.run_seen_upgrades, self.run_seen_shop, self.assets["icons"], self.codex_scroll,
+diff --git a/monsters.py b/monsters.py
+index 7aba437..825264b 100644
+--- a/monsters.py
++++ b/monsters.py
+@@ -475,19 +475,21 @@ BOSS_PROFILES: Dict[int, BossProfile] = {
+         summon_pool_1=("sprinter", "bomber", "spitter"), summon_pool_2=("sprinter", "bomber", "spitter"),
+     ),
+ }
+-# Ход 25 (решение автора): профиль уровня = имя и характеристики роли, которая стоит на этом уровне.
+-# Ключи boss:1…10 — номера уровней (структура не меняется). Характеристики берутся из прежних профилей ролей:
+-#   bonebreaker ← Костолом (1), broodmother ← Плевунья-матка (2), demolisher ← Подрывник-прототип (3),
+-#   colossus ← Колосс (4), reaper ← Пустотный жнец (8). Уровни без роли ИИ3 — прежний профиль без роли (уровни 1–5, без босса).
++# Ход 25 (решение автора): характеристики — по роли. Ход 26 (решение автора): роли и множители боссов
++# уровней — по расписанию сложностей (boss_schedule.py). ROLE_BOSS_PROFILE — профиль роли (имя, HP, скорость,
++# атаки); BOSS_PROFILES[n] — профиль boss:N (ключ бестиария и роль по умолчанию: самая низкая сложность с боссом).
++# BOSS_PROFILES[1] — резерв без роли (на L1 босса нет ни на одной сложности).
+ from dataclasses import replace as _dc_replace  # noqa: E402
+-from ai3_monsters import role_for_level as _e3_role_for_level  # noqa: E402  (ИИ3: 5 ролей боссов поставки)
++import boss_schedule as _sched  # noqa: E402
+ _ROLE_SOURCE_LEVEL = {"e3_bonebreaker": 1, "e3_broodmother": 2, "e3_demolisher": 3, "e3_colossus": 4, "e3_reaper": 8}
+-_BOSS_PROFILES_OLD = dict(BOSS_PROFILES)
++_BOSS_PROFILES_OLD = dict(BOSS_PROFILES)  # прежние профили по номеру уровня (характеристики ролей)
++ROLE_BOSS_PROFILE: Dict[str, BossProfile] = {
++    _role: _dc_replace(_BOSS_PROFILES_OLD[_src], role=_role) for _role, _src in _ROLE_SOURCE_LEVEL.items()
++}
+ BOSS_PROFILES = {}
+ for _n in range(1, 11):
+-    _role = _e3_role_for_level(_n) or ""
+-    _src = _BOSS_PROFILES_OLD[_ROLE_SOURCE_LEVEL[_role]] if _role else _BOSS_PROFILES_OLD[_n]
+-    BOSS_PROFILES[_n] = _dc_replace(_src, role=_role)
++    _role = _sched.default_role(_n)
++    BOSS_PROFILES[_n] = ROLE_BOSS_PROFILE[_role] if _role else _dc_replace(_BOSS_PROFILES_OLD[1], role="")
+ 
+ 
+ # --- Дроп монет и оружия ---
+diff --git a/reports/step30.3/ai3_author/REPORT_h26_boss_shadow_schedule.md b/reports/step30.3/ai3_author/REPORT_h26_boss_shadow_schedule.md
+index 6cb81c3..28802e4 100644
+--- a/reports/step30.3/ai3_author/REPORT_h26_boss_shadow_schedule.md
++++ b/reports/step30.3/ai3_author/REPORT_h26_boss_shadow_schedule.md
+@@ -1,17 +1,12 @@
+-остатки прошлых ходов: до начала хода 26 в рабочем дереве были только незакоммиченные правки части Б (расписание сложностей). Этот ход — их продолжение; сверка HEAD и origin на старте: `1881263` = `1881263`.
++остатки прошлых ходов: незакоммиченная часть Б хода 26 (первая редакция) была утеряна при сбросе рабочей копии (см. «Инцидент»); код части Б восстановлен заново по спецификации и решению автора; коммит части Б — после второго ОК. Сверка на старте: локальная ветка сброшена `reset --keep` на `origin/arena/c1ed9b14-crimson-arena` (`acd87f6`), force-push не применялся.
+ 
+-# Ход 26 — тени боссов (принято), остатки хода 21, расписание сложностей (НА ОК)
++# Ход 26 — тени боссов (принято), остатки хода 21, расписание сложностей (НА ОК, вторая редакция)
+ 
+-## Коммиты и статус
++## Инцидент
+ 
+-| Что | Коммит | Статус |
+-|---|---|---|
+-| Часть А, посадка теней через верхнюю треть эллипса | `f87983d` (код), `3826519` (артефакты) | принято автором |
+-| Broodmother p2 | `b3997f4` (код), `f35a6a9` (артефакты) | ок автора |
+-| Bonebreaker p2, посадка и корпус | `97631be` (код), `16b0ce1` (артефакты) | ок автора |
+-| Bonebreaker p2, горизонталь | `718d390` (код), `1881263` (артефакты) | ок автора |
+-| Bomber walk0 — вырезание (остатки хода 21) | `15de8f1` | формальная проверка пройдена, закрыто |
+-| Часть Б, расписание сложностей — код, тесты, эталон | **не закоммичено** | ждёт ОК на таблицу ниже |
++- Перед вторым ходом рабочая копия оказалась сброшенной к `d0568c9` (база ветки `main`): пропали все незакоммиченные файлы части Б первой редакции (`boss_schedule.py`, `tests/test_boss_schedule.py`, правки `monsters.py`, `levels.py`, `main.py`, `bestiary.py`, `hud.py`, `tests/damage_baseline.py`, эталон `damage_baseline.json`, правки трёх тестов). В `/tmp` и git они не сохранились.
++- Закоммиченное на origin не пострадало: все коммиты хода 26 (`f87983d`…`acd87f6`) на месте. Локальная ветка выровнена на origin.
++- Часть Б восстановлена заново по решению автора (расписание, порядок, правило множителей). Ожидаемые значения сверены с первой редакцией по ttk: совпадают все ключи без изменённых множителей.
+ 
+ ## Часть А и правила корпуса (сводка)
+ 
+@@ -28,73 +23,62 @@
+ - Список одобренных вырезаний `FLAT_BAND_APPROVED` дополнен записью bomber walk0.
+ - bonebreaker attackA кадр 1 (20 px) и demolisher telegraph кадр 1 (38 px) — не резаны (решение хода 21).
+ 
+-## Часть Б — расписание сложностей (код внедрён; финальный коммит — после ОК)
++## Часть Б — расписание сложностей (код восстановлен; финальный коммит — после второго ОК)
+ 
+ Порядок ролей — по лестнице, финал — Пустотный жнец на L10 на всех сложностях. L1 — без босса на всех сложностях; профиль `boss:1` — резерв без роли.
+ 
+ - Рядовой: L6 Костолом, L7 Матка, L8 Подрывник, L9 Колосс, L10 Жнец.
+-- Ветеран: L4 Костолом, L5 Матка, L6 Подрывник, L7 Колосс, L8 Жнец, L9 Колосс ×1.3, L10 Жнец ×1.3.
+-- Кошмар: L2 Костолом, L3 Матка, L4 Подрывник, L5 Колосс, L6 Жнец, L7 Матка ×1.3, L8 Подрывник ×1.3, L9 Колосс ×1.3, L10 Жнец ×1.5.
+-
+-Что внедрено (рабочее дерево): `boss_schedule.py` (`SCHEDULE`, `boss_entry`, `boss_levels`, `default_role`); `monsters.py` (`ROLE_BOSS_PROFILE`, `BOSS_PROFILES` по `default_role`); `levels.py` (`with_difficulty`, `boss_role`/`boss_hp_mult`, `LevelRuntime(idx, diff_idx)`, `has_boss` на 4 волнах L2–L5; `BOSS_PROFILES` — реэкспорт для тестов); `main.py` (множитель HP в `_apply_difficulty`, бестиарий открывается с текущей сложностью); `bestiary.py` (`entries(save, diff_idx)`, боссы по расписанию, ключи `boss:N` = уровень); `hud.py`; `tests/damage_baseline.py` (`_ttk_scheduled`, 21 сценарий `ttk.d*`).
+-
+-Тесты: `test_boss_schedule.py` (новый, 8/8) — пороги, L1 без босса, порядок, множители, флаги волн, профили, HP на игровом пути. `test_ai2_bosses` 6/6, `test_ai3_wiring` 14/14, `test_bestiary` (обновлён под сложности), `test_boss_kill_reset` 3/3, `test_damage_regression` 54/54 после обновления эталона.
+-
+-Эталон `tests/golden/damage_baseline.json`: удалены `ttk.boss2…5` (старая раскладка); добавлены 21 ключ `ttk.d0/d1/d2`; старые ключи не изменились (проверено, `changed []`); версия сохранения 15 не менялась.
+-
+-## Таблица симуляции (НА ОК) — `h26_schedule/ttk_table.md`
+-
+-Стартовые множители, подбираются симуляцией. ttk — кадры до гибели босса (1 кадр = 1 шаг, ≈60 к/с); выстрел каждые 6 кадров, попадания всегда, игрок стоит. `player_hp_lost` — урон, который получил неуязвимый игрок за бой; это не проверка выживаемости.
+-
+-**Рядовой**
+-
+-| Уровень | Роль | ×HP | max_hp | ttk, кадры | ttk, с | урон игроку |
+-|---|---|---|---|---|---|---|
+-| L6 | Костолом | ×1.0 | 2856 | 709 | 11.8 | 2728 |
+-| L7 | Матка | ×1.0 | 3420 | 853 | 14.2 | 3795 |
+-| L8 | Подрывник | ×1.0 | 3900 | 973 | 16.2 | 4742 |
+-| L9 | Колосс | ×1.0 | 4830 | 1207 | 20.1 | 5557 |
+-| L10 | Жнец | ×1.0 | 6210 | 1549 | 25.8 | 9505 |
+-
+-**Ветеран**
+-
+-| Уровень | Роль | ×HP | max_hp | ttk, кадры | ttk, с | урон игроку |
+-|---|---|---|---|---|---|---|
+-| L4 | Костолом | ×1.0 | 3259 | 811 | 13.5 | 2604 |
+-| L5 | Матка | ×1.0 | 3976 | 991 | 16.5 | 3770 |
+-| L6 | Подрывник | ×1.0 | 4536 | 1141 | 19.0 | 4853 |
+-| L7 | Колосс | ×1.0 | 5589 | 1393 | 23.2 | 6119 |
+-| L8 | Жнец | ×1.0 | 7108 | 1777 | 29.6 | 9336 |
+-| L9 | Колосс | ×1.3 | 8477 | 2119 | 35.3 | 11268 |
+-| L10 | Жнец | ×1.3 | 10899 | 2725 | 45.4 | 17020 |
+-
+-**Кошмар**
+-
+-| Уровень | Роль | ×HP | max_hp | ttk, кадры | ttk, с | урон игроку |
+-|---|---|---|---|---|---|---|
+-| L2 | Костолом | ×1.0 | 3427 | 853 | 14.2 | 2118 |
+-| L3 | Матка | ×1.0 | 4275 | 1069 | 17.8 | 3216 |
+-| L4 | Подрывник | ×1.0 | 5112 | 1284 | 21.4 | 4430 |
+-| L5 | Колосс | ×1.0 | 6417 | 1603 | 26.7 | 5580 |
+-| L6 | Жнец | ×1.0 | 8165 | 2041 | 34.0 | 8792 |
+-| L7 | Матка | ×1.3 | 8003 | 1999 | 33.3 | 10947 |
+-| L8 | Подрывник | ×1.3 | 9126 | 2281 | 38.0 | 12412 |
+-| L9 | Колосс | ×1.3 | 11302 | 2821 | 47.0 | 15445 |
+-| L10 | Жнец | ×1.5 | 16767 | 4189 | 69.8 | 26898 |
+-
+-Замечания к таблице:
+-- Выброс: Кошмар L10 — 4189 кадров (≈70 с), самый долгий бой; Ветеран L10 — 2725 кадров (≈45 с).
+-- Кошмар L7 (Матка ×1.3, 1999) короче Кошмар L6 (Жнец, 2041) — разница ролей, не ошибка.
+-- Максимум HP игрока в симуляции не фиксирован (зависит от класса и прокачки): колонку урона сверяем с HP класса.
+-- Старые `ttk.boss6…10` считаются по базовому профилю без множителя сложности и уровня (`_ttk` не вызывает `_apply_difficulty`), поэтому с новой таблицей не сравнимы (L6: 421 против 709). Они не менялись.
+-
+-## Проверки
+-
+-- `check-e3` (`check_h26e`): 18/18 PASS, EXIT 0, лог `reports/logs/ai_art3_check_e3_h26e.log`. Отклонения без изменений; единственное различие с `check_h26d` — хэш bomber walk0 (ожидаемо).
+-- `selftest_content`: OK, лог `ai_art3_selftest_content_h26.log`.
+-- `run_all --jobs 2`: 95/95 EXIT 0, лог `reports/logs/run_all_h26.log`. Первый прогон 94/95: `test_class_unlock` падал из-за импорта `BOSS_PROFILES` из `levels` — восстановлен реэкспорт, тест не менялся.
+-- Спавн по игровому пути (`LevelRuntime.update`): L2 на Кошмаре выпускает Костолома; L2 и L4 на Рядовом и L1 на всех сложностях — уровень проходится без босса; L9 на Кошмаре — Колосс с множителем 1.3.
++- Ветеран: L4 Костолом, L5 Матка, L6 Подрывник, L7 Колосс, L8 Жнец, L9 Колосс ×1.2, L10 Жнец ×1.2.
++- Кошмар: L2 Костолом, L3 Матка, L4 Подрывник, L5 Колосс, L6 Жнец, L7 Матка ×1.3, L8 Подрывник ×1.3, L9 Колосс ×1.3, L10 Жнец ×1.3.
++
++Решение автора по таблице (первая редакция): повтор роли — ×1.2 на Ветеране, ×1.3 на Кошмаре; финальный Жнец L10 — множитель своей сложности. Ветеран L9/L10 ×1.3→×1.2, Кошмар L10 ×1.5→×1.3. Остальное без изменений. Комментарий про Кошмар L7 vs L6 оставлен.
++
++Что внедрено (рабочее дерево, не закоммичено): `boss_schedule.py` (`SCHEDULE`, `boss_entry`, `boss_levels`, `default_role`, `ROLE_NAME`); `monsters.py` (`ROLE_BOSS_PROFILE` по роли, `BOSS_PROFILES[n]` по `default_role`, L1 — резерв); `levels.py` (`with_difficulty`: босс в финальной волне, `boss_role`/`boss_hp_mult`, `LevelRuntime(idx, diff_idx)` с `boss_profile`; `BOSS_PROFILES` — реэкспорт для тестов); `main.py` (`LevelRuntime(idx, self.diff_idx)`, множитель `boss_hp_mult` в `_apply_difficulty`, сложность бестиария `hud.bestiary_diff_idx = run_diff`); `bestiary.py` (`entries(save, diff_idx)`, боссы по расписанию, `boss:N` = уровень); `hud.py`; `tests/damage_baseline.py` (`_ttk_scheduled`, 21 сценарий `ttk.d*`, сценарии `ttk.boss{1,6..10}`).
++
++Проверки части Б (после восстановления):
++- `test_boss_schedule` 8/8 (новый файл); `test_ai2_bosses` 6/6; `test_ai3_wiring` 14/14; `test_bestiary` OK; `test_boss_kill_reset` 3/3; `test_boss_freeze` 3/3; `test_boss_unstick` PASS; `test_damage_regression` 54/54 (эталон обновлён); `test_class_unlock` OK.
++- Спавн по пути игры (`LevelRuntime.update`): L2 Кошмар — Костолом; L2 и L4 Рядовой — без босса; L1 на Кошмаре — без босса; L4 Ветеран — Костолом; L9 Кошмар — Колосс ×1.3 (полный множитель HP 1.8 × 2.1 × 1.3 = 4.91 к базе).
++- Отрисовка: `g.draw()` с боссом L2 на Кошмаре — OK (спрайт роли `e3_bonebreaker`).
++- check-e3 `check_h26f` 18/18 EXIT 0; selftest_content OK.
++
++Эталон: `tests/golden/damage_baseline.json` — старые ключи не изменились (`changed []`); удалены `ttk.boss2…5` (старая раскладка L2–L5); добавлены 21 ключ `ttk.d0/d1/d2`. Версия сохранения 15 не менялась.
++
++## Таблица симуляции (НА ОК, вторая редакция)
++
++
++Правило множителей (решение автора): повтор роли — ×1.2 на Ветеране, ×1.3 на Кошмаре; финальный Жнец L10 — множитель своей сложности (Ветеран ×1.2, Кошмар ×1.3).
++ttk — кадры до гибели босса (1 кадр = 1 шаг симуляции, ≈ 60 к/с), выстрел каждые 6 кадров, без промахов, игрок стоит. Путь игры: `LevelRuntime(idx, diff)`, `_apply_difficulty`.
++Урон игроку — `player_hp_lost`: сколько получил неуязвимый игрок за бой; не проверка выживаемости. Максимум HP игрока в симуляции не фиксирован (класс, прокачка) — колонку сверяем с HP класса.
++
++| Сложность | Уровень | Роль | Множитель | ttk, с | ttk, кадры | max_hp босса | урон игроку |
++|---|---|---|---|---|---|---|---|
++| Рядовой | L6 | Костолом | ×1.0 | 11.8 | 709 | 2856 | 2728 |
++| Рядовой | L7 | Плевунья-матка | ×1.0 | 14.2 | 853 | 3420 | 3795 |
++| Рядовой | L8 | Подрывник-прототип | ×1.0 | 16.2 | 973 | 3900 | 4742 |
++| Рядовой | L9 | Колосс | ×1.0 | 20.1 | 1207 | 4830 | 5557 |
++| Рядовой | L10 | Пустотный жнец | ×1.0 | 25.8 | 1549 | 6210 | 9505 |
++| Ветеран | L4 | Костолом | ×1.0 | 13.5 | 811 | 3259 | 2604 |
++| Ветеран | L5 | Плевунья-матка | ×1.0 | 16.5 | 991 | 3976 | 3770 |
++| Ветеран | L6 | Подрывник-прототип | ×1.0 | 19.0 | 1141 | 4536 | 4853 |
++| Ветеран | L7 | Колосс | ×1.0 | 23.2 | 1393 | 5589 | 6119 |
++| Ветеран | L8 | Пустотный жнец | ×1.0 | 29.6 | 1777 | 7108 | 9336 |
++| Ветеран | L9 | Колосс | ×1.2 | 32.6 | 1957 | 7825 | 10186 |
++| Ветеран | L10 | Пустотный жнец | ×1.2 | 42.0 | 2520 | 10060 | 15749 |
++| Кошмар | L2 | Костолом | ×1.0 | 14.2 | 853 | 3427 | 2118 |
++| Кошмар | L3 | Плевунья-матка | ×1.0 | 17.8 | 1069 | 4275 | 3216 |
++| Кошмар | L4 | Подрывник-прототип | ×1.0 | 21.4 | 1284 | 5112 | 4430 |
++| Кошмар | L5 | Колосс | ×1.0 | 26.7 | 1603 | 6417 | 5580 |
++| Кошмар | L6 | Пустотный жнец | ×1.0 | 34.0 | 2041 | 8165 | 8792 |
++| Кошмар | L7 | Плевунья-матка | ×1.3 | 33.3 | 1999 | 8003 | 10947 |
++| Кошмар | L8 | Подрывник-прототип | ×1.3 | 38.0 | 2281 | 9126 | 12412 |
++| Кошмар | L9 | Колосс | ×1.3 | 47.0 | 2821 | 11302 | 15445 |
++| Кошмар | L10 | Пустотный жнец | ×1.3 | 60.7 | 3643 | 14531 | 23203 |
++
++### Проверки формы
++- Внутри каждой лестницы ttk растёт, кроме Кошмар L6→L7 (Жнец 2041 → Матка ×1.3 1999 кадров): разница ролей (Матка имеет меньше HP базово, 1900 против 2700). Комментарий оставлен по решению автора.
++- Ориентир автора: ttk финала Кошмара ≈ 60 с — Кошмар L10 = 3643 кадра (≈ 61 с). Симуляция — нижняя граница реального боя (без промахов и уклонения).
++- Старые ключи эталона не менялись (`changed []`); удалены `ttk.boss2…5` (старая раскладка), добавлены 21 ключ `ttk.d0/d1/d2`.
+ 
+ ## Стоп-точка
+ 
+-Нужно ОК автора на таблицу расписания и ttk (стартовые множители). Без ОК часть Б не коммитится. После ОК: эталон уже обновлён и проверен; коммиты код / артефакты / данные; затем пакет «масштаб боссов (ДО/ПОСЛЕ НА ОК)». Поля уровней не подключаются до ОК по масштабу.
++Нужно второе ОК автора на вторую редакцию таблицы (множители по решению). После ОК: коммиты части Б раздельно — код (`boss_schedule`, `monsters`, `levels`, `main`, `bestiary`, `hud`, тесты), эталон (`damage_baseline.json`), артефакты (таблица, отчёт, логи `run_all_h26b.log`, `check_h26f`). Затем пакет «масштаб боссов ДО/ПОСЛЕ НА ОК». Поля уровней не подключаются до ОК по масштабу.
+diff --git a/reports/step30.3/ai3_author/h26_schedule/ttk_table.md b/reports/step30.3/ai3_author/h26_schedule/ttk_table.md
+index af94838..4d67b1e 100644
+--- a/reports/step30.3/ai3_author/h26_schedule/ttk_table.md
++++ b/reports/step30.3/ai3_author/h26_schedule/ttk_table.md
+@@ -1,48 +1,34 @@
+-# Ход 26, часть Б — расписание боссов по сложности и ttk (НА ОК)
+-
+-Стартовые множители, подбираются симуляцией. Порядок ролей — по лестнице, финал — Жнец на L10 на всех сложностях.
+-ttk — кадры до гибели босса (1 кадр = 1 шаг симуляции, ≈ 60 к/с), выстрел каждые 6 кадров, без промахов, игрок стоит.
+-Урон игроку — `player_hp_lost`: сколько получил неуязвимый игрок за бой; это не проверка выживаемости.
+-
+-## Рядовой
+-
+-| Уровень | Роль | Множитель HP | max_hp | ttk, кадры | ttk, с | урон игроку за бой |
+-|---|---|---|---|---|---|---|
+-| L6 | Костолом | ×1.0 | 2856 | 709 | 11.8 | 2728 |
+-| L7 | Матка | ×1.0 | 3420 | 853 | 14.2 | 3795 |
+-| L8 | Подрывник | ×1.0 | 3900 | 973 | 16.2 | 4742 |
+-| L9 | Колосс | ×1.0 | 4830 | 1207 | 20.1 | 5557 |
+-| L10 | Жнец | ×1.0 | 6210 | 1549 | 25.8 | 9505 |
+-
+-## Ветеран
+-
+-| Уровень | Роль | Множитель HP | max_hp | ttk, кадры | ttk, с | урон игроку за бой |
+-|---|---|---|---|---|---|---|
+-| L4 | Костолом | ×1.0 | 3259 | 811 | 13.5 | 2604 |
+-| L5 | Матка | ×1.0 | 3976 | 991 | 16.5 | 3770 |
+-| L6 | Подрывник | ×1.0 | 4536 | 1141 | 19.0 | 4853 |
+-| L7 | Колосс | ×1.0 | 5589 | 1393 | 23.2 | 6119 |
+-| L8 | Жнец | ×1.0 | 7108 | 1777 | 29.6 | 9336 |
+-| L9 | Колосс | ×1.3 | 8477 | 2119 | 35.3 | 11268 |
+-| L10 | Жнец | ×1.3 | 10899 | 2725 | 45.4 | 17020 |
+-
+-## Кошмар
+-
+-| Уровень | Роль | Множитель HP | max_hp | ttk, кадры | ttk, с | урон игроку за бой |
+-|---|---|---|---|---|---|---|
+-| L2 | Костолом | ×1.0 | 3427 | 853 | 14.2 | 2118 |
+-| L3 | Матка | ×1.0 | 4275 | 1069 | 17.8 | 3216 |
+-| L4 | Подрывник | ×1.0 | 5112 | 1284 | 21.4 | 4430 |
+-| L5 | Колосс | ×1.0 | 6417 | 1603 | 26.7 | 5580 |
+-| L6 | Жнец | ×1.0 | 8165 | 2041 | 34.0 | 8792 |
+-| L7 | Матка | ×1.3 | 8003 | 1999 | 33.3 | 10947 |
+-| L8 | Подрывник | ×1.3 | 9126 | 2281 | 38.0 | 12412 |
+-| L9 | Колосс | ×1.3 | 11302 | 2821 | 47.0 | 15445 |
+-| L10 | Жнец | ×1.5 | 16767 | 4189 | 69.8 | 26898 |
+-
+-## Примечания
+-
+-- Максимум HP игрока в симуляции не фиксирован (зависит от класса и прокачки), поэтому колонку урона автор сверяет с HP своего класса.
+-- Старые ключи `ttk.boss6…10` (эталон хода 25) считаются по базовому профилю без множителя сложности и уровня, поэтому с таблицей не сравнимы (у L6 421 кадр против 709 здесь). Они не менялись.
+-- Ключи эталона хода 26: `ttk.d0.boss{6..10}`, `ttk.d1.boss{4..10}`, `ttk.d2.boss{2..10}` — 21 новый ключ; `ttk.boss2…5` удалены вместе с профилями старой раскладки.
+-- Выбросы: Кошмар L10 — 4189 кадров (≈70 с), самый долгий бой; Ветеран L10 — 2725 кадров (≈45 с). Кошмар L7 (Матка ×1.3, 1999 кадров) короче Кошмар L6 (Жнец, 2041) — это разница ролей, не ошибка.
++# Ход 26, часть Б — расписание боссов по сложности и ttk (НА ОК, вторая редакция)
++
++Правило множителей (решение автора): повтор роли — ×1.2 на Ветеране, ×1.3 на Кошмаре; финальный Жнец L10 — множитель своей сложности (Ветеран ×1.2, Кошмар ×1.3).
++ttk — кадры до гибели босса (1 кадр = 1 шаг симуляции, ≈ 60 к/с), выстрел каждые 6 кадров, без промахов, игрок стоит. Путь игры: `LevelRuntime(idx, diff)`, `_apply_difficulty`.
++Урон игроку — `player_hp_lost`: сколько получил неуязвимый игрок за бой; не проверка выживаемости. Максимум HP игрока в симуляции не фиксирован (класс, прокачка) — колонку сверяем с HP класса.
++
++| Сложность | Уровень | Роль | Множитель | ttk, с | ttk, кадры | max_hp босса | урон игроку |
++|---|---|---|---|---|---|---|---|
++| Рядовой | L6 | Костолом | ×1.0 | 11.8 | 709 | 2856 | 2728 |
++| Рядовой | L7 | Плевунья-матка | ×1.0 | 14.2 | 853 | 3420 | 3795 |
++| Рядовой | L8 | Подрывник-прототип | ×1.0 | 16.2 | 973 | 3900 | 4742 |
++| Рядовой | L9 | Колосс | ×1.0 | 20.1 | 1207 | 4830 | 5557 |
++| Рядовой | L10 | Пустотный жнец | ×1.0 | 25.8 | 1549 | 6210 | 9505 |
++| Ветеран | L4 | Костолом | ×1.0 | 13.5 | 811 | 3259 | 2604 |
++| Ветеран | L5 | Плевунья-матка | ×1.0 | 16.5 | 991 | 3976 | 3770 |
++| Ветеран | L6 | Подрывник-прототип | ×1.0 | 19.0 | 1141 | 4536 | 4853 |
++| Ветеран | L7 | Колосс | ×1.0 | 23.2 | 1393 | 5589 | 6119 |
++| Ветеран | L8 | Пустотный жнец | ×1.0 | 29.6 | 1777 | 7108 | 9336 |
++| Ветеран | L9 | Колосс | ×1.2 | 32.6 | 1957 | 7825 | 10186 |
++| Ветеран | L10 | Пустотный жнец | ×1.2 | 42.0 | 2520 | 10060 | 15749 |
++| Кошмар | L2 | Костолом | ×1.0 | 14.2 | 853 | 3427 | 2118 |
++| Кошмар | L3 | Плевунья-матка | ×1.0 | 17.8 | 1069 | 4275 | 3216 |
++| Кошмар | L4 | Подрывник-прототип | ×1.0 | 21.4 | 1284 | 5112 | 4430 |
++| Кошмар | L5 | Колосс | ×1.0 | 26.7 | 1603 | 6417 | 5580 |
++| Кошмар | L6 | Пустотный жнец | ×1.0 | 34.0 | 2041 | 8165 | 8792 |
++| Кошмар | L7 | Плевунья-матка | ×1.3 | 33.3 | 1999 | 8003 | 10947 |
++| Кошмар | L8 | Подрывник-прототип | ×1.3 | 38.0 | 2281 | 9126 | 12412 |
++| Кошмар | L9 | Колосс | ×1.3 | 47.0 | 2821 | 11302 | 15445 |
++| Кошмар | L10 | Пустотный жнец | ×1.3 | 60.7 | 3643 | 14531 | 23203 |
++
++## Проверки формы
++- Внутри каждой лестницы ttk растёт, кроме Кошмар L6→L7 (Жнец 2041 → Матка ×1.3 1999 кадров): разница ролей (Матка имеет меньше HP базово, 1900 против 2700). Комментарий оставлен по решению автора.
++- Ориентир автора: ttk финала Кошмара ≈ 60 с — Кошмар L10 = 3643 кадра (≈ 61 с). Симуляция — нижняя граница реального боя (без промахов и уклонения).
++- Старые ключи эталона не менялись (`changed []`); удалены `ttk.boss2…5` (старая раскладка), добавлены 21 ключ `ttk.d0/d1/d2`.
+diff --git a/tests/damage_baseline.py b/tests/damage_baseline.py
+index 37d064c..dd26fcc 100644
+--- a/tests/damage_baseline.py
++++ b/tests/damage_baseline.py
+@@ -22,6 +22,7 @@ sys.path.insert(0, ROOT)
+ 
+ import pygame  # noqa: E402
+ 
++import boss_schedule  # noqa: E402
+ import main as M  # noqa: E402
+ import juice as _juice  # noqa: E402
+ from monsters import BOSS_PROFILES, MONSTER_SPECS, Monster  # noqa: E402
+@@ -85,6 +86,38 @@ def _ttk(mtype: str, profile=None) -> dict:
+             "player_hp_lost": round(1e9 - g.player.hp, 6)}
+ 
+ 
++def _ttk_scheduled(diff_idx: int, level_num: int) -> dict:
++    """Ход 26: босс уровня на сложности по расписанию — путь игры (уровень с diff_idx, _apply_difficulty)."""
++    random.seed(SEED)
++    g = M.Game()
++    g.start_new_run(level_idx=level_num - 1, diff_idx=diff_idx)
++    g.player.max_hp = 1e9
++    g.player.hp = 1e9
++    g.player.invuln_timer = 0.0
++    g.level_rt.obstacles = []
++    g.puddles = []
++    g.enemy_bullets = []
++    g.player_bullets = []
++    g.player.x, g.player.y = PX, PY
++    g.player.kvx = g.player.kvy = 0.0
++    m = Monster("boss", PX + 320.0, PY, hp_scale=1.0, speed_scale=1.0, elite=False,
++                boss_profile=g.level_rt.boss_profile)
++    g._apply_difficulty(m)
++    g.monsters = [m]
++    shots = 0
++    frames = 0
++    for f in range(7200):
++        if f % 6 == 0 and not m.dead:
++            _shoot(g, m.x, m.y)
++            shots += 1
++        _step(g, 1, [m])
++        frames = f + 1
++        if m.dead:
++            break
++    return {"ttk_frames": frames, "shots": shots, "dead": bool(m.dead),
++            "player_hp_lost": round(1e9 - g.player.hp, 6), "max_hp": round(m.max_hp, 3)}
++
++
+ def _explosion() -> dict:
+     random.seed(SEED + 1)
+     g = _game()
+@@ -239,8 +272,11 @@ def _collect_scenarios() -> dict:
+     out = {}
+     for mtype in REGULAR:
+         out[f"ttk.{mtype}"] = _ttk(mtype)
+-    for lvl in sorted(BOSS_PROFILES):
++    for lvl in (1, 6, 7, 8, 9, 10):  # ход 26: L2–L5 — роли расписания, ключи ttk.boss2…5 сняты; L1 — резерв
+         out[f"ttk.boss{lvl}"] = _ttk("boss", BOSS_PROFILES[lvl])
++    for d in (0, 1, 2):  # ход 26: боссы по расписанию сложности (21 сценарий)
++        for n in boss_schedule.boss_levels(d):
++            out[f"ttk.d{d}.boss{n}"] = _ttk_scheduled(d, n)
+     out["explosion"] = _explosion()
+     out["acid_puddle"] = _acid_puddle()
+     for mtype in REGULAR:
+diff --git a/tests/golden/damage_baseline.json b/tests/golden/damage_baseline.json
+index c69f1f1..1f91abf 100644
+--- a/tests/golden/damage_baseline.json
++++ b/tests/golden/damage_baseline.json
+@@ -159,30 +159,6 @@
+   "shots": 114,
+   "ttk_frames": 679
+  },
+- "ttk.boss2": {
+-  "dead": true,
+-  "player_hp_lost": 620.0,
+-  "shots": 80,
+-  "ttk_frames": 475
+- },
+- "ttk.boss3": {
+-  "dead": true,
+-  "player_hp_lost": 772.0,
+-  "shots": 84,
+-  "ttk_frames": 499
+- },
+- "ttk.boss4": {
+-  "dead": true,
+-  "player_hp_lost": 796.0,
+-  "shots": 96,
+-  "ttk_frames": 571
+- },
+- "ttk.boss5": {
+-  "dead": true,
+-  "player_hp_lost": 1168.0,
+-  "shots": 110,
+-  "ttk_frames": 655
+- },
+  "ttk.boss6": {
+   "dead": true,
+   "player_hp_lost": 488.0,
+@@ -213,6 +189,153 @@
+   "shots": 5,
+   "ttk_frames": 28
+  },
++ "ttk.d0.boss10": {
++  "dead": true,
++  "max_hp": 6210.0,
++  "player_hp_lost": 9504.64,
++  "shots": 259,
++  "ttk_frames": 1549
++ },
++ "ttk.d0.boss6": {
++  "dead": true,
++  "max_hp": 2856.0,
++  "player_hp_lost": 2727.599999,
++  "shots": 119,
++  "ttk_frames": 709
++ },
++ "ttk.d0.boss7": {
++  "dead": true,
++  "max_hp": 3420.0,
++  "player_hp_lost": 3794.960002,
++  "shots": 143,
++  "ttk_frames": 853
++ },
++ "ttk.d0.boss8": {
++  "dead": true,
++  "max_hp": 3900.0,
++  "player_hp_lost": 4741.92,
++  "shots": 163,
++  "ttk_frames": 973
++ },
++ "ttk.d0.boss9": {
++  "dead": true,
++  "max_hp": 4830.0,
++  "player_hp_lost": 5556.800003,
++  "shots": 202,
++  "ttk_frames": 1207
++ },
++ "ttk.d1.boss10": {
++  "dead": true,
++  "max_hp": 10060.2,
++  "player_hp_lost": 15749.280001,
++  "shots": 420,
++  "ttk_frames": 2520
++ },
++ "ttk.d1.boss4": {
++  "dead": true,
++  "max_hp": 3258.9,
++  "player_hp_lost": 2604.399999,
++  "shots": 136,
++  "ttk_frames": 811
++ },
++ "ttk.d1.boss5": {
++  "dead": true,
++  "max_hp": 3975.75,
++  "player_hp_lost": 3770.400001,
++  "shots": 166,
++  "ttk_frames": 991
++ },
++ "ttk.d1.boss6": {
++  "dead": true,
++  "max_hp": 4536.0,
++  "player_hp_lost": 4852.799999,
++  "shots": 191,
++  "ttk_frames": 1141
++ },
++ "ttk.d1.boss7": {
++  "dead": true,
++  "max_hp": 5589.0,
++  "player_hp_lost": 6118.720003,
++  "shots": 233,
++  "ttk_frames": 1393
++ },
++ "ttk.d1.boss8": {
++  "dead": true,
++  "max_hp": 7107.75,
++  "player_hp_lost": 9336.079999,
++  "shots": 297,
++  "ttk_frames": 1777
++ },
++ "ttk.d1.boss9": {
++  "dead": true,
++  "max_hp": 7824.6,
++  "player_hp_lost": 10186.400005,
++  "shots": 327,
++  "ttk_frames": 1957
++ },
++ "ttk.d2.boss10": {
++  "dead": true,
++  "max_hp": 14531.4,
++  "player_hp_lost": 23203.120001,
++  "shots": 608,
++  "ttk_frames": 3643
++ },
++ "ttk.d2.boss2": {
++  "dead": true,
++  "max_hp": 3427.2,
++  "player_hp_lost": 2117.519998,
++  "shots": 143,
++  "ttk_frames": 853
++ },
++ "ttk.d2.boss3": {
++  "dead": true,
++  "max_hp": 4275.0,
++  "player_hp_lost": 3216.000001,
++  "shots": 179,
++  "ttk_frames": 1069
++ },
++ "ttk.d2.boss4": {
++  "dead": true,
++  "max_hp": 5112.0,
++  "player_hp_lost": 4430.399998,
++  "shots": 214,
++  "ttk_frames": 1284
++ },
++ "ttk.d2.boss5": {
++  "dead": true,
++  "max_hp": 6417.0,
++  "player_hp_lost": 5579.520002,
++  "shots": 268,
++  "ttk_frames": 1603
++ },
++ "ttk.d2.boss6": {
++  "dead": true,
++  "max_hp": 8164.8,
++  "player_hp_lost": 8791.599998,
++  "shots": 341,
++  "ttk_frames": 2041
++ },
++ "ttk.d2.boss7": {
++  "dead": true,
++  "max_hp": 8002.8,
++  "player_hp_lost": 10946.560005,
++  "shots": 334,
++  "ttk_frames": 1999
++ },
++ "ttk.d2.boss8": {
++  "dead": true,
++  "max_hp": 9126.0,
++  "player_hp_lost": 12411.599999,
++  "shots": 381,
++  "ttk_frames": 2281
++ },
++ "ttk.d2.boss9": {
++  "dead": true,
++  "max_hp": 11302.2,
++  "player_hp_lost": 15445.440007,
++  "shots": 471,
++  "ttk_frames": 2821
++ },
+  "ttk.shield": {
+   "dead": true,
+   "player_hp_lost": 0.0,
+diff --git a/tests/test_ai2_bosses.py b/tests/test_ai2_bosses.py
+index 77ded9b..80172c7 100644
+--- a/tests/test_ai2_bosses.py
++++ b/tests/test_ai2_bosses.py
+@@ -27,9 +27,9 @@ def test_table_covers_all_levels_and_roles() -> None:
+ 
+ 
+ def test_profiles_carry_role_and_combat_values_unchanged() -> None:
+-    import ai3_monsters as E3  # ИИ3 (ход 24): уровни 6–10 — роли поставки; уровни 1–5 — без босса, роли нет
++    import boss_schedule as BS  # ход 26: роль профиля boss:N — по расписанию (L1 — резерв без роли)
+     for n, p in MO.BOSS_PROFILES.items():
+-        assert p.role == (E3.role_for_level(n) or ""), n
++        assert p.role == (BS.default_role(n) or ""), n
+     # значения боя не менялись: replace() не трогает поля кроме role
+     assert MO.BOSS_PROFILES[1].hp == 1700.0 and MO.BOSS_PROFILES[10].name == "Пустотный жнец"  # ход 25: L10 — роль reaper
+ 
+diff --git a/tests/test_ai3_wiring.py b/tests/test_ai3_wiring.py
+index 350c959..4b9f334 100644
+--- a/tests/test_ai3_wiring.py
++++ b/tests/test_ai3_wiring.py
+@@ -105,8 +105,9 @@ def test_boss_roles_and_phases() -> None:
+         for key in (f"boss_{role}", f"boss_{role}_p2"):
+             assert set(d[key]) == {"right", "left", "up", "down"}, key
+             assert len(d[key]["right"]) == 4 and d[key]["right"][0].get_size() == (128, 128), key
+-    # ход 24: уровни 1–5 — без босса (роли нет); роли ai2 из игры выведены
+-    assert all(MO.BOSS_PROFILES[n].role == "" for n in range(1, 6))
++    # ход 26: L1 — резерв без роли; L2–L5 — роли расписания (по умолчанию); L6–L10 — как прежде
++    assert MO.BOSS_PROFILES[1].role == ""
++    assert all(MO.BOSS_PROFILES[n].role for n in range(2, 11))
+     assert sorted(E3.BOSS_E3_BY_LEVEL) == [6, 7, 8, 9, 10]
+     assert len(set(E3.BOSS_E3_BY_LEVEL.values())) == 5  # повторов ролей нет
+ 
+diff --git a/tests/test_bestiary.py b/tests/test_bestiary.py
+index 4b92ae6..65a3a5d 100644
+--- a/tests/test_bestiary.py
++++ b/tests/test_bestiary.py
+@@ -43,20 +43,25 @@ def _save(name: str, data: dict = None) -> SaveManager:
+ 
+ 
+ def test_entries_shape() -> None:
+-    es = bestiary.entries(_save("shape.json"))
+-    mons = [e for e in es if e.kind == bestiary.KIND_MONSTER]
+-    bosses = [e for e in es if e.kind == bestiary.KIND_BOSS]
+-    assert len(mons) == 12 and len(bosses) == 10, (len(mons), len(bosses))
+-    assert {e.key for e in mons} == set(bestiary.BESTIARY_MONSTERS)
+-    assert [e.key for e in bosses] == [f"boss:{n}" for n in range(1, 11)]
+-    assert all(e.name and e.mechanic for e in es)
+-    assert all(e.status == bestiary.UNMET for e in es), "на чистом сохранении все не встречены"
+-    assert all(mon.BOSS_PROFILES[int(e.key.split(":")[1])].name == e.name for e in bosses)
+-    print("  записи: 12 обычных типов и 10 боссов, ключи boss:1…boss:10")
++    import boss_schedule as BS  # ход 26: боссы бестиария — по сложности; boss:1 не выводится ни на одной
++    for d in (0, 1, 2):
++        es = bestiary.entries(_save("shape.json"), d)
++        mons = [e for e in es if e.kind == bestiary.KIND_MONSTER]
++        bosses = [e for e in es if e.kind == bestiary.KIND_BOSS]
++        assert len(mons) == 12 and len(bosses) == len(BS.boss_levels(d)), (d, len(mons), len(bosses))
++        assert {e.key for e in mons} == set(bestiary.BESTIARY_MONSTERS)
++        assert [e.key for e in bosses] == [f"boss:{n}" for n in BS.boss_levels(d)], d
++        assert all(e.name and e.mechanic for e in es)
++        assert all(e.status == bestiary.UNMET for e in es), "на чистом сохранении все не встречены"
++        for e in bosses:
++            n = int(e.key.split(":")[1])
++            assert e.name == BS.ROLE_NAME[BS.boss_entry(d, n)[0]] == e.boss_profile.name, (d, n)
++        assert "boss:1" not in {e.key for e in es}
++    print("  записи: 12 обычных типов; боссы: Рядовой boss:6–10, Ветеран boss:4–10, Кошмар boss:2–10; boss:1 нет")
+ 
+ 
+ def test_levels_from_waves_and_summons() -> None:
+-    es = {e.key: e for e in bestiary.entries(_save("lv.json"))}
++    es = {e.key: e for e in bestiary.entries(_save("lv.json"), 2)}
+     assert es["zombie"].levels == tuple(range(1, 11)), es["zombie"].levels
+     assert es["tank"].levels[0] == 2, "танк — с уровня 2"
+     assert es["buffer"].levels == (5, 8, 9, 10), es["buffer"].levels
+@@ -122,7 +127,7 @@ def test_status_and_silhouette_draw() -> None:
+     g.save = _save(f"draw_{time.time_ns()}.json")
+     g.save.record_monster_killed("zombie")
+     g.save.record_monster_killed("boss:5")
+-    es = {e.key: e for e in bestiary.entries(g.save)}
++    es = {e.key: e for e in bestiary.entries(g.save, 2)}  # Кошмар: босс уровня 5 есть в расписании
+     assert es["zombie"].status == bestiary.MET and es["boss:5"].status == bestiary.MET
+     assert es["tank"].status == bestiary.UNMET
+     g.state = M.STATE_CODEX
+diff --git a/tests/test_boss_schedule.py b/tests/test_boss_schedule.py
+new file mode 100644
+index 0000000..ae88025
+--- /dev/null
++++ b/tests/test_boss_schedule.py
+@@ -0,0 +1,98 @@
++"""Ход 26 (решение автора): расписание боссов по сложности — пороги, L1 без босса, множители, роли, HP на пути игры."""
++import os
++import sys
++
++os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
++os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
++ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
++sys.path.insert(0, ROOT)
++
++import boss_schedule as BS  # noqa: E402
++import levels as LV  # noqa: E402
++import main as M  # noqa: E402
++import monsters as MO  # noqa: E402
++
++LADDER = [BS.BONEBREAKER, BS.BROODMOTHER, BS.DEMOLISHER, BS.COLOSSUS, BS.REAPER]
++
++
++def test_thresholds_by_difficulty() -> None:
++    assert BS.boss_levels(0) == [6, 7, 8, 9, 10]          # Рядовой — с L6
++    assert min(BS.boss_levels(1)) == 4                     # Ветеран — с L4
++    assert min(BS.boss_levels(2)) == 2                     # Кошмар — с L2
++
++
++def test_level_one_has_no_boss_on_any_difficulty() -> None:
++    for d in range(len(LV.DIFFICULTIES)):
++        assert BS.boss_entry(d, 1) is None
++        eff = LV.with_difficulty(LV.LEVELS[0], d)
++        assert eff.boss_role == "" and not any(w.has_boss for w in eff.waves)
++        assert LV.LevelRuntime(0, d).boss_profile is None
++    assert MO.BOSS_PROFILES[1].role == ""  # резерв: профиль без роли
++
++
++def test_final_boss_is_reaper_on_level_ten() -> None:
++    for d in BS.SCHEDULE:
++        assert BS.boss_entry(d, 10)[0] == BS.REAPER, d
++
++
++def test_ladder_order_is_kept() -> None:
++    for d in BS.SCHEDULE:
++        roles = [BS.boss_entry(d, n)[0] for n in BS.boss_levels(d)]
++        first_seen = [r for i, r in enumerate(roles) if r not in roles[:i]]
++        assert first_seen == [r for r in LADDER if r in first_seen], (d, first_seen)
++
++
++def test_multipliers_match_decision() -> None:
++    # решение автора (ход 26, по таблице): повтор роли — ×1.2 на Ветеране, ×1.3 на Кошмаре;
++    # финальный Жнец L10 — множитель своей сложности
++    mults = {d: {n: BS.boss_entry(d, n)[1] for n in BS.boss_levels(d)} for d in BS.SCHEDULE}
++    assert all(v == 1.0 for v in mults[0].values())
++    assert mults[1] == {4: 1.0, 5: 1.0, 6: 1.0, 7: 1.0, 8: 1.0, 9: 1.2, 10: 1.2}
++    assert mults[2] == {2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0, 6: 1.0, 7: 1.3, 8: 1.3, 9: 1.3, 10: 1.3}
++
++
++def test_effective_levels_flag_exactly_the_scheduled_boss_waves() -> None:
++    for d in range(len(LV.DIFFICULTIES)):
++        for lvl in LV.LEVELS:
++            n = lvl.level_num
++            eff = LV.with_difficulty(lvl, d)
++            flags = sum(1 for w in eff.waves if w.has_boss)
++            entry = BS.boss_entry(d, n)
++            if entry is None:
++                assert flags == 0 and eff.boss_role == "", (d, n)
++            else:
++                assert flags == 1 and eff.waves[-1].has_boss, (d, n, flags)
++                assert eff.boss_role == entry[0] and eff.boss_hp_mult == entry[1]
++
++
++def test_profiles_are_role_profiles_with_role_names() -> None:
++    for role, name in BS.ROLE_NAME.items():
++        assert MO.ROLE_BOSS_PROFILE[role].name == name, role
++        assert MO.ROLE_BOSS_PROFILE[role].role == role
++    for n in range(2, 11):
++        assert MO.BOSS_PROFILES[n].role == BS.default_role(n), n
++
++
++def test_boss_hp_on_game_path_includes_schedule_multiplier() -> None:
++    g = M.Game()
++    for d, n in ((1, 9), (2, 10), (0, 7)):
++        g.start_new_run(level_idx=n - 1, diff_idx=d)
++        m = MO.Monster("boss", 300.0, 300.0, hp_scale=1.0, speed_scale=1.0, elite=False,
++                       boss_profile=g.level_rt.boss_profile)
++        base = m.max_hp
++        g._apply_difficulty(m)
++        want = base * g._diff().hp_mult * g.level_rt.level_def.hp_scale * BS.boss_entry(d, n)[1]
++        assert abs(m.max_hp - want) < 1e-6, (d, n, m.max_hp, want)
++
++
++def main() -> int:
++    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
++    for t in tests:
++        t()
++        print(f"ok  {t.__name__}")
++    print(f"итого: {len(tests)}/{len(tests)} тестов зелёные")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
