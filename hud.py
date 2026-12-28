@@ -356,12 +356,15 @@ BANNER_PAD = 12  # по вертикали: 6 сверху, 2 между стр�
 # полоса — сразу под ink комбо (ink строки КОМБО: y+3..y+23). «КЛАСС» (ink 130–145) и правило Берсерка (ink 148–163) не двигаются.
 # Ход 30, рестайл HUD боя (решения автора): полоса HP — сегменты + красный хвост урона; кольцо отката рывка
 # вокруг героя; компактная панель расходников; полоса босса появляется и исчезает плавно.
-HP_SEGMENTS = 10                 # число сегментов полосы HP
-HP_SEG_GAP = 3                   # зазор между сегментами, px
+HP_SEGMENTS = 10                 # число делений полосы HP (тонкие риски, полоса сплошная)
+HP_DIVIDER_PX = 1                # толщина тёмной риски-разделителя, px
+HP_FILL_COL = (196, 44, 54)      # заливка HP — темнее хвоста (правка автора, ход 30)
 HP_TAIL_S = 0.5                  # хвост урона затухает за 0.5 с
-HP_TAIL_COL = (255, 120, 110)    # хвост урона: светлее основного красного, читается на тёмной подложке
+HP_TAIL_COL = (255, 120, 110)    # хвост урона: ярче основной полосы, читается на сплошной заливке
 HP_TAIL_MIN_PX = 4               # короткий удар всё равно виден
-DASH_RING_R = 40                 # радиус кольца отката вокруг героя (спрайт 68 px, центр — точка героя)
+DASH_RING_R = 18                 # радиус кольца отката: чуть больше хитбокса героя (PLAYER_RADIUS = 15)
+DASH_RING_W = 2                  # толщина дуги отката, px
+DASH_RING_ALPHA = 102            # прозрачность кольца отката ≈ 40 %; рисуется ТОЛЬКО во время отката
 BOSS_FADE_S = 0.3                # появление и исчезновение полосы босса
 COMBO_TEXT_Y = 160           # обычный класс: 145 + 18 = 163 ≤ 160 + 3
 COMBO_TEXT_Y_BERSERK = 178   # Берсерк (правило в строке y=146, ink до 163): 163 + 18 = 181 ≤ 178 + 3
@@ -780,33 +783,34 @@ class HUD:
             surf.blit(atxt, (x + slot_w - atxt.get_width() - 8, sy0 + 27))
 
     def _draw_consumables(self, surf: pygame.Surface, player: Player) -> None:
-        """Панель расходников (шаг 27 D; ход 30 — компактная): четыре строки без заголовка, слева внизу, 216×88 px.
-        Аптечка [H], щит (пассивно), орбитальный удар [Q], замедление [E]. Кулдаун — тонкая полоска под строкой.
-        Неприобретённые — «нет». Арсенал и верхние панели не трогает."""
-        row_h = 20
-        pw, ph = 216, 4 * row_h + 8
+        """Панель расходников (шаг 27 D): аптечка [H], щит (пассивно), орбитальный удар [Q], замедление [E].
+        Кулдауны — из Player (orbital_cd / slowmo_cd); неприобретённые показываются «не куплено».
+        Панель слева внизу, арсенал и верхние панели не трогает."""
+        rows = 4
+        pw, ph = 246, 30 + rows * 24 + 8
         px, py = 14, self.h - 14 - ph
         panel = pygame.Surface((pw, ph), pygame.SRCALPHA)
         panel.fill((14, 16, 22, 185))
         surf.blit(panel, (px, py))
         pygame.draw.rect(surf, (60, 68, 86), (px, py, pw, ph), 2, border_radius=6)
+        surf.blit(HT.render("РАСХОДНИКИ", "xs", HT.GOLD), (px + 10, py + 8))
 
         dim = HT.DIM
         ok = HT.INFO
-        y = py + 4
+        y = py + 30
 
         def row(label: str, value: str, col, bar: float = -1.0) -> None:
             nonlocal y
             vtxt = HT.render(value, "xs", col)
-            # значение не режем; метка подрезается «...», чтобы не наезжать на значение
-            label_max = pw - 16 - vtxt.get_width() - 6
+            # значение не режем; метка подрезается «...», чтобы не наезжать на значение (ширина ui2 ×2)
+            label_max = pw - 20 - vtxt.get_width() - 6
             ltxt = HT.fit(label, "xs", HT.TEXT if col != dim else dim, label_max)
-            surf.blit(ltxt, (px + 8, y))
-            surf.blit(vtxt, (px + pw - vtxt.get_width() - 8, y))
+            surf.blit(ltxt, (px + 10, y))
+            surf.blit(vtxt, (px + pw - vtxt.get_width() - 10, y))
             if bar >= 0.0:  # полоска кулдауна под строкой
-                pygame.draw.rect(surf, (30, 34, 44), (px + 8, y + row_h - 4, pw - 16, 2), border_radius=1)
-                pygame.draw.rect(surf, (120, 170, 220), (px + 8, y + row_h - 4, int((pw - 16) * max(0.0, min(1.0, bar))), 2), border_radius=1)
-            y += row_h
+                pygame.draw.rect(surf, (30, 34, 44), (px + 10, y + 17, pw - 20, 3), border_radius=2)
+                pygame.draw.rect(surf, (120, 170, 220), (px + 10, y + 17, int((pw - 20) * max(0.0, min(1.0, bar))), 3), border_radius=2)
+            y += 24
 
         row("[H] аптечка", f"x{player.medkits}", ok if player.medkits > 0 else dim)
         row("щит (авто)", f"x{player.shield_charges}", ok if player.shield_charges > 0 else dim)
@@ -852,15 +856,11 @@ class HUD:
         return max(0.0, 1.0 - (self._hud_now - self._hp_tail_t) / HP_TAIL_S)
 
     def _draw_hp_segments(self, surf: pygame.Surface, ratio: float) -> None:
+        """Полоса HP (правка автора, ход 30): сплошная заливка как в ДО, деления — тонкие тёмные риски 1 px
+        (без видимых блоков); хвост урона — ярче заливки и затухает за HP_TAIL_S."""
         bx, by, bw, bh = 26, 26, 266, 22
-        n, gap = HP_SEGMENTS, HP_SEG_GAP
-        seg_w = (bw - gap * (n - 1)) / n
         track = (38, 22, 26)
-        fill = (220, 52, 62)
-        for i in range(n):
-            x = round(bx + i * (seg_w + gap))
-            w = round(bx + (i + 1) * seg_w + i * gap) - x
-            pygame.draw.rect(surf, track, (x, by, w, bh), border_radius=2)
+        pygame.draw.rect(surf, track, (bx, by, bw, bh), border_radius=4)
         a = self._hp_tail_alpha()
         if a > 0.0 and self._hp_tail_from > ratio:
             x1 = bx + int(round(bw * ratio))
@@ -868,13 +868,12 @@ class HUD:
             x2 = min(x2, bx + bw)
             col = tuple(int(round(track[k] + (HP_TAIL_COL[k] - track[k]) * a)) for k in range(3))
             pygame.draw.rect(surf, col, (x1, by, x2 - x1, bh))
-        for i in range(n):
-            f = max(0.0, min(1.0, ratio * n - i))
-            if f <= 0.0:
-                continue
-            x = round(bx + i * (seg_w + gap))
-            w = round(bx + (i + 1) * seg_w + i * gap) - x
-            pygame.draw.rect(surf, fill, (x, by, max(1, int(round(w * f))), bh), border_radius=2)
+        fill_w = int(bw * ratio)
+        if fill_w > 0:
+            pygame.draw.rect(surf, HP_FILL_COL, (bx, by, fill_w, bh), border_radius=4)
+        for i in range(1, HP_SEGMENTS):   # тонкие риски-разделители поверх заливки и хвоста
+            x = bx + int(round(bw * i / HP_SEGMENTS))
+            pygame.draw.rect(surf, track, (x, by, HP_DIVIDER_PX, bh))
 
     def _draw_boss_bar(self, surf: pygame.Surface, boss: Optional[Monster]) -> None:
         """Полоса босса (ход 30): появляется и исчезает за BOSS_FADE_S; после смерти — последнее состояние затухает."""
@@ -914,20 +913,23 @@ class HUD:
         surf.blit(tmp, (bx - 4, by - 4))
 
     def draw_dash_ring(self, surf: pygame.Surface, sx: int, sy: int, player: Player) -> None:
-        """Кольцо отката вокруг героя (ход 30): заряды полные — тонкое полное кольцо; идёт откат — дуга заполняется
-        по часовой стрелке от верха до готовности. sx, sy — экранная точка героя (как у таймера на полу)."""
-        r = DASH_RING_R
-        center = (int(sx), int(sy))
-        rect = pygame.Rect(center[0] - r, center[1] - r, 2 * r, 2 * r)
+        """Кольцо отката вокруг героя (правка автора, ход 30): рисуется ТОЛЬКО во время отката; готовый рывок —
+        ничего. Дуга 2 px, прозрачность ≈40 %, радиус чуть больше хитбокса (DASH_RING_R). Заполняется по часовой
+        от верха. sx, sy — экранная точка героя (как у таймера на полу)."""
         if player.dash_charges >= player.max_dash_charges:
-            pygame.draw.circle(surf, HT.INFO, center, r, 1)
             return
         total = max(0.01, player.dash_cd_total)
         progress = max(0.0, min(1.0, 1.0 - player.dash_cd_timer / total))
-        pygame.draw.circle(surf, (30, 34, 44), center, r, 2)  # дорожка отката
-        if progress > 0.0:
-            start = math.pi / 2 - 2 * math.pi * progress
-            pygame.draw.arc(surf, HT.INFO, rect, start, math.pi / 2, 3)
+        if progress <= 0.0:
+            return
+        r = DASH_RING_R
+        size = 2 * r + 4
+        tmp = pygame.Surface((size, size), pygame.SRCALPHA)
+        rect = pygame.Rect(2, 2, 2 * r, 2 * r)
+        start = math.pi / 2 - 2 * math.pi * progress
+        pygame.draw.arc(tmp, tuple(pygame.Color(HT.INFO))[:3] + (255,), rect, start, math.pi / 2, DASH_RING_W)
+        tmp.set_alpha(DASH_RING_ALPHA)
+        surf.blit(tmp, (int(sx) - size // 2, int(sy) - size // 2))
 
     def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int) -> None:
         """Таймер оружия на полу (шаг 27 E, N15 ход 10, вариант «а» — решение автора). Рисуется ПОСЛЕ препятствий

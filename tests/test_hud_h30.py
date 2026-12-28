@@ -95,6 +95,32 @@ def _accepts_xy() -> bool:
     return len(inspect.signature(P.Player.__init__).parameters) >= 3
 
 
+def test_dash_ring_only_during_recharge() -> None:
+    """Кольцо отката (правка автора): во время отката рисуется; готовый рывок — ничего не рисуется."""
+    h = make_hud()
+    pl = P.Player(0.0, 0.0) if _accepts_xy() else P.Player()
+    pl.max_dash_charges = 1
+    pl.dash_charges = 1
+    pl.dash_cd_total = 1.65
+    pl.dash_cd_timer = 0.0
+    surf = pygame.Surface((400, 400))
+    surf.fill((0, 0, 0))
+    h.draw_dash_ring(surf, 200, 200, pl)
+    tobytes = getattr(pygame.image, "tobytes", None) or pygame.image.tostring
+    assert tobytes(surf, "RGB") == bytes(400 * 400 * 3), "кольцо нарисовано у готового рывка"
+    pl.dash_charges = 0
+    pl.dash_cd_timer = 1.65 * 0.6
+    h.draw_dash_ring(surf, 200, 200, pl)
+    changed = sum(1 for x in range(400) for y in range(400) if surf.get_at((x, y))[:3] != (0, 0, 0))
+    assert changed > 0, "кольцо не нарисовано во время отката"
+    # радиус чуть больше хитбокса героя (15 px) и не шире DASH_RING_R + 2
+    xs = [x for x in range(400) for y in range(400) if surf.get_at((x, y))[:3] != (0, 0, 0)]
+    assert max(abs(x - 200) for x in xs) <= H.DASH_RING_R + 2, "кольцо шире заданного радиуса"
+    assert H.DASH_RING_R > P.PLAYER_RADIUS, "кольцо не больше хитбокса"
+    assert H.DASH_RING_ALPHA == 102 and H.DASH_RING_W == 2, "толщина/прозрачность кольца"
+    print("  кольцо отката: только при откате, радиус > хитбокса, 2 px, ~40 %")
+
+
 def main() -> int:
     failed = 0
     for name, fn in [
@@ -102,6 +128,7 @@ def main() -> int:
         ("hp_tail_last_hit_readable_and_heal_clears", test_hp_tail_last_hit_readable_and_heal_clears),
         ("boss_bar_fades_in_and_out", test_boss_bar_fades_in_and_out),
         ("dash_total_is_set_on_dash", test_dash_total_is_set_on_dash),
+        ("dash_ring_only_during_recharge", test_dash_ring_only_during_recharge),
     ]:
         try:
             fn()
