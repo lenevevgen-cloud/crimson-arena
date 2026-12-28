@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#090a08">
+<title>Боевой HUD — превью рестайла</title>
+<style>
+/* =====================================================================
+   ПРЕВЬЮ РЕСТАЙЛА БОЕВОГО HUD. Один файл, без внешних зависимостей.
+   ВАЖНО: все числа, имена, добыча, таймер, фон поля и телеграфы —
+   ЗАГЛУШКИ. Игровая логика не воспроизводится, реальная карта и
+   спрайты не используются. Шрифты — только системные.
+   ===================================================================== */
+
+/* ---------- Токены страницы ---------- */
+:root{
+  --ink:#090a08;
+  --cream:#ecdfc0;
+  --cream-2:#cfc2a1;
+  --text:#c6c1b3;
+  --muted:#8b887c;
+  --line:rgba(236,223,192,.15);
+  --line-2:rgba(236,223,192,.3);
+  --rose:#c8635a;
+  --sage:#a7ae90;
+  --font-head:"Roboto Condensed","Arial Narrow","Liberation Sans Narrow","Nimbus Sans Narrow","Helvetica Neue",Arial,sans-serif;
+  --font-text:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  color:var(--text);
+  font-family:var(--font-text);
+  font-size:15px;
+  line-height:1.45;
+  background-color:var(--ink);
+  background-image:
+    radial-gradient(900px 460px at 50% -6%, rgba(236,223,192,.075), transparent 70%),
+    radial-gradient(760px 520px at 104% 100%, rgba(167,174,144,.05), transparent 72%),
+    repeating-linear-gradient(0deg, rgba(236,223,192,.02) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(90deg, rgba(236,223,192,.02) 0 1px, transparent 1px 56px);
+  background-attachment:fixed;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button{font:inherit;color:inherit}
+p{margin:0}
+
+.page{
+  max-width:1244px;
+  margin:0 auto;
+  padding:clamp(18px,2.6vw,40px) clamp(14px,2.2vw,30px) 36px;
+}
+
+/* ---------- Шапка страницы ---------- */
+.head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:14px 34px;
+  flex-wrap:wrap;
+}
+.kicker{
+  display:block;
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:11px;
+  letter-spacing:.26em;
+  text-transform:uppercase;
+  color:var(--muted);
+  line-height:1.5;
+}
+.head h1{
+  margin:.28em 0 0;
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:clamp(30px,3.6vw,50px);
+  line-height:.95;
+  letter-spacing:.17em;
+  text-transform:uppercase;
+  color:var(--cream);
+  font-stretch:82%;
+}
+.head__note{
+  max-width:39ch;
+  font-size:12.5px;
+  line-height:1.55;
+  color:var(--muted);
+  padding-bottom:.35em;
+}
+.head__note b{color:var(--cream-2);font-weight:600}
+
+/* ---------- Переключатель кадров ---------- */
+.frames{
+  display:flex;
+  margin:22px 0 16px;
+  border-bottom:1px solid var(--line);
+  overflow-x:auto;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(236,223,192,.25) transparent;
+}
+.frames::-webkit-scrollbar{height:6px}
+.frames::-webkit-scrollbar-thumb{background:rgba(236,223,192,.2)}
+.frame{
+  appearance:none;
+  -webkit-appearance:none;
+  flex:1 0 auto;
+  min-width:172px;
+  display:flex;
+  align-items:baseline;
+  gap:11px;
+  padding:12px 14px 11px;
+  text-align:left;
+  background:transparent;
+  border:0;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  cursor:pointer;
+  transition:color .18s ease, background .18s ease, border-color .18s ease;
+}
+.frame + .frame{border-left:1px solid var(--line)}
+.frame__n{
+  flex:0 0 auto;
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:12px;
+  letter-spacing:.14em;
+  color:rgba(236,223,192,.42);
+  transition:color .18s ease;
+}
+.frame__txt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.frame__txt b{
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:14px;
+  letter-spacing:.12em;
+  line-height:1;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.frame__txt i{
+  font-style:normal;
+  font-size:11.5px;
+  line-height:1.1;
+  color:var(--muted);
+  white-space:nowrap;
+}
+.frame:hover{color:var(--cream-2);background:rgba(236,223,192,.04)}
+.frame[aria-selected="true"]{
+  color:var(--cream);
+  border-top-color:var(--cream);
+  background:linear-gradient(180deg, rgba(236,223,192,.09), rgba(236,223,192,0) 88%);
+}
+.frame[aria-selected="true"] .frame__n{color:var(--cream)}
+.frame[aria-selected="true"] .frame__txt i{color:var(--cream-2);opacity:.85}
+.frame:focus-visible{outline:1px solid var(--cream);outline-offset:-3px}
+
+/* ---------- Сцена ---------- */
+.stage-scroll{
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:2px 2px 8px;
+  margin:0 -2px;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(236,223,192,.25) transparent;
+}
+.stage-scroll::-webkit-scrollbar{height:7px}
+.stage-scroll::-webkit-scrollbar-thumb{background:rgba(236,223,192,.2)}
+.stage-wrap{
+  width:100%;
+  max-width:1184px;
+  margin:0 auto;
+  container-type:inline-size;
+}
+.scroll-hint{
+  display:none;
+  margin:0 0 8px;
+  font-size:11.5px;
+  color:var(--muted);
+  letter-spacing:.04em;
+}
+.stage{
+  position:relative;
+  width:100%;
+  aspect-ratio:16 / 9;
+  overflow:hidden;
+  font-size:12px;                /* фолбэк, если cqw не поддержан: та же em-сетка, но мельче */
+  font-size:clamp(9px, 1.16cqw, 15px);
+  background:#0c0d0b;
+  border:1px solid rgba(236,223,192,.14);
+  border-radius:3px;
+  isolation:isolate;
+}
+
+/* Тоны поля-заглушки: тёмный и светлый варианты */
+.stage[data-field="dark"]{
+  --field-bg:#14150f;
+  --field-line:rgba(236,223,192,.045);
+  --b1:rgba(236,223,192,.055);
+  --b2:rgba(0,0,0,.3);
+  --b3:rgba(236,223,192,.028);
+  --scene-glow:rgba(236,223,192,.055);
+  --scene-vig:rgba(0,0,0,.5);
+  --tele:rgba(208,132,116,.6);
+  --tele-dim:rgba(208,132,116,.26);
+  --tele-fill:rgba(208,132,116,.07);
+}
+.stage[data-field="light"]{
+  --field-bg:#c9cac2;
+  --field-line:rgba(22,23,19,.065);
+  --b1:rgba(22,23,19,.1);
+  --b2:rgba(22,23,19,.055);
+  --b3:rgba(255,255,255,.36);
+  --scene-glow:rgba(255,255,255,.3);
+  --scene-vig:rgba(58,56,46,.26);
+  --tele:rgba(146,68,56,.68);
+  --tele-dim:rgba(146,68,56,.34);
+  --tele-fill:rgba(146,68,56,.08);
+}
+
+/* Фон-заглушка: условная сетка и абстрактные плиты (не карта уровня) */
+.scene{position:absolute;inset:0;z-index:0;overflow:hidden;background:var(--field-bg);transition:background .35s ease}
+.scene__grid{
+  position:absolute;
+  inset:-2.4em;
+  background-image:
+    repeating-linear-gradient(0deg, var(--field-line) 0 1px, transparent 1px 2.4em),
+    repeating-linear-gradient(90deg, var(--field-line) 0 1px, transparent 1px 2.4em);
+}
+.scene__tiles{position:absolute;inset:0}
+.tile{position:absolute;background:var(--b1)}
+.tile.t1{background:var(--b2)}
+.tile.t2{background:var(--b3)}
+.scene__shade{
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:
+    radial-gradient(58% 56% at 52% 46%, var(--scene-glow), transparent 72%),
+    radial-gradient(115% 100% at 50% 46%, transparent 46%, var(--scene-vig) 100%);
+}
+
+/* Телеграфы — ФОН сцены-заглушка. Рестайл HUD их не меняет. */
+.tele--ring{
+  position:absolute;left:51.2em;top:19.7em;width:12.6em;height:12.6em;border-radius:50%;
+  border:1px solid var(--tele-dim);
+  background:radial-gradient(circle, transparent 52%, var(--tele-fill) 60%, transparent 72%);
+}
+.tele--ring::before,.tele--ring::after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  border:.16em solid var(--tele);
+  animation:converge 2.8s cubic-bezier(.4,0,.6,1) infinite;
+}
+.tele--ring::after{animation-delay:-1.4s}
+.tele--mark{
+  position:absolute;left:55.9em;top:14.3em;width:3.2em;height:3.2em;
+  display:grid;place-items:center;border-radius:50%;
+  border:.15em solid var(--tele);color:var(--tele);opacity:.85;
+  animation:telePulse 2.8s ease-in-out infinite;
+}
+.tele--mark span{
+  font-family:var(--font-head);font-weight:700;font-size:2em;line-height:1;
+  transform:translateY(-.03em);
+}
+.tele--arrow{
+  position:absolute;left:62em;top:11em;width:15.5em;height:4.2em;
+  color:var(--tele);opacity:.7;transform:rotate(9deg);
+  transform-origin:50% 50%;
+  animation:telePulse 2.8s ease-in-out infinite;
+}
+@keyframes converge{
+  0%{transform:scale(1.16);opacity:0}
+  16%{opacity:.85}
+  100%{transform:scale(.2);opacity:.12}
+}
+@keyframes telePulse{
+  0%,100%{filter:brightness(1)}
+  50%{filter:brightness(1.28)}
+}
+
+/* Винетка критического состояния — поверх сцены, под HUD */
+.vignette{
+  position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;
+  transition:opacity .45s ease;
+  background:radial-gradient(100% 100% at 50% 50%, transparent 50%, rgba(190,80,72,.3) 86%, rgba(190,80,72,.48) 100%);
+}
+.stage[data-hpstate="crit"] .vignette{opacity:1;animation:vigPulse 1.15s ease-in-out infinite}
+@keyframes vigPulse{
+  0%,100%{opacity:.72}
+  50%{opacity:1}
+}
+
+/* ---------- HUD ---------- */
+.hud{
+  position:absolute;inset:0;z-index:3;
+  pointer-events:none;
+  font-family:var(--font-head);
+  font-weight:600;
+  color:var(--text);
+}
+
+/* Карточки: тонкая рамка + скошенные углы (срез сверху слева и снизу справа) */
+.panel{
+  --cut:1.05em;
+  --edge:rgba(236,223,192,.2);
+  --panel-bg:linear-gradient(180deg, rgba(32,33,26,.95) 0%, rgba(14,15,12,.95) 100%);
+  position:relative;
+  display:flex;
+  padding:1px;
+  background:var(--edge);
+  clip-path:polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  filter:drop-shadow(0 .25em .7em rgba(0,0,0,.35));
+  transition:background .25s ease;
+}
+.panel__in{
+  --cut:calc(1.05em - 1px);
+  flex:1 1 auto;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  min-width:0;
+  padding:.95em 1.1em;
+  background:var(--panel-bg);
+  clip-path:polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  transition:background .25s ease, box-shadow .25s ease;
+}
+
+.eyebrow{
+  display:block;
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:.68em;
+  line-height:1.18;
+  letter-spacing:.22em;
+  text-transform:uppercase;
+  color:var(--muted);
+  white-space:nowrap;
+}
+.slash{
+  font-size:.95em;line-height:1;color:var(--muted);
+  margin:0 .16em;align-self:center;
+}
+.tnum{
+  display:inline-block;
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+  text-align:right;
+}
+.keycap{
+  display:inline-flex;align-items:center;justify-content:center;
+  font-family:var(--font-head);font-weight:700;font-size:.62em;line-height:1;
+  letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;
+  color:var(--cream-2);
+  padding:.36em .55em .32em;
+  background:rgba(0,0,0,.35);
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+
+/* Сетка HUD: верхняя и нижняя полосы */
+.hud__top{
+  position:absolute;top:1.5em;left:1.5em;right:1.5em;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:1.3em;
+  align-items:stretch;
+}
+.hud__bottom{
+  position:absolute;left:1.5em;right:1.5em;bottom:1.5em;
+  display:flex;align-items:flex-end;justify-content:space-between;gap:1.2em;
+}
+
+/* ---------- Здоровье героя ---------- */
+.hp{width:24.6em;justify-self:start;--hp-fill:linear-gradient(90deg,#e2d4ae,#f0e5c8)}
+.hp .panel__in{justify-content:center;gap:.62em}
+.hp[data-hpstate="hurt"]{--hp-fill:linear-gradient(90deg,#c9b380,#d9c493)}
+.hp[data-hpstate="crit"]{--hp-fill:linear-gradient(90deg,#b85048,#d0746b);--edge:rgba(200,99,90,.58)}
+
+.hp__head{display:flex;align-items:center;gap:.85em}
+.emblem{
+  flex:0 0 auto;width:2.9em;height:2.9em;display:grid;place-items:center;
+  background:linear-gradient(160deg, rgba(236,223,192,.16), rgba(236,223,192,.02));
+  clip-path:polygon(.6em 0, 100% 0, 100% calc(100% - .6em), calc(100% - .6em) 100%, 0 100%, 0 .6em);
+}
+.emblem i{
+  display:block;width:.9em;height:.9em;transform:rotate(45deg);
+  background:var(--cream);
+  box-shadow:0 0 0 .2em rgba(236,223,192,.16), 0 0 0 .38em rgba(236,223,192,.06);
+}
+.hp__who{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.36em}
+.hero-name{
+  font-family:var(--font-head);font-weight:700;font-size:1.22em;line-height:1;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--cream);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.hp__nums{
+  flex:0 0 auto;display:flex;align-items:baseline;
+  font-family:var(--font-head);font-weight:700;line-height:1;
+}
+.hp__nums b{font-size:1.55em;letter-spacing:.03em;color:var(--cream);min-width:3.1ch}
+.hp__max{font-size:.95em;letter-spacing:.05em;color:var(--muted);min-width:3.1ch}
+.hp[data-hpstate="crit"] .hp__nums b{color:#eaaea6}
+
+.hpbar{
+  position:relative;height:1.05em;overflow:hidden;
+  background:rgba(0,0,0,.55);
+  box-shadow:inset 0 0 0 1px rgba(236,223,192,.13);
+  clip-path:polygon(0 0, 100% 0, calc(100% - .5em) 100%, 0 100%);
+}
+.hpbar__ghost,.hpbar__fill{position:absolute;left:0;top:0;bottom:0;width:100%}
+.hpbar__ghost{background:rgba(200,99,90,.58);transition:width .9s cubic-bezier(.22,.7,.2,1)}
+.hpbar__fill{background:var(--hp-fill);transition:width .3s cubic-bezier(.25,.8,.25,1)}
+.hpbar__fill::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg, rgba(255,255,255,.22), transparent 52%, rgba(0,0,0,.2));
+}
+.hpbar__ticks{
+  position:absolute;inset:0;pointer-events:none;
+  background-image:repeating-linear-gradient(90deg,
+    transparent 0, transparent calc(100% / 16 - 1px),
+    rgba(8,9,7,.55) calc(100% / 16 - 1px), rgba(8,9,7,.55) calc(100% / 16));
+}
+.hp[data-hpstate="crit"] .hpbar__fill{animation:hpPulse 1.15s ease-in-out infinite}
+@keyframes hpPulse{
+  0%,100%{filter:brightness(1);box-shadow:0 0 0 0 rgba(200,99,90,0)}
+  50%{filter:brightness(1.22);box-shadow:0 0 .8em 0 rgba(200,99,90,.6)}
+}
+.stage.boot .hpbar__fill,.stage.boot .hpbar__ghost{transition:none}
+
+.hp__foot{display:flex;align-items:center;justify-content:space-between;gap:1em}
+.state-tag{
+  display:inline-flex;align-items:center;gap:.5em;
+  font-family:var(--font-head);font-weight:700;font-size:.72em;line-height:1;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--cream-2);
+  white-space:nowrap;
+}
+.state-tag .dot{
+  display:inline-block;flex:0 0 auto;width:.46em;height:.46em;
+  background:currentColor;transform:rotate(45deg);
+}
+.hp[data-hpstate="hurt"] .state-tag{color:#e2d3ac}
+.hp[data-hpstate="crit"] .state-tag{color:#e9a79f}
+.hp[data-hpstate="crit"] .state-tag .dot{animation:dotBlink 1.15s steps(2,end) infinite}
+@keyframes dotBlink{0%,100%{opacity:1}50%{opacity:.25}}
+.hp__pct{
+  font-family:var(--font-head);font-weight:700;font-size:.78em;line-height:1;
+  letter-spacing:.12em;color:var(--muted);
+}
+
+/* ---------- Зачистка зала и добыча ---------- */
+.obj{width:28.8em}
+.obj__cols{
+  display:grid;
+  grid-template-columns:minmax(0,1.15fr) 1px minmax(0,1fr);
+  gap:0 .9em;
+  align-items:center;
+}
+.obj__col{display:flex;flex-direction:column;gap:.5em;min-width:0}
+.obj__rule{
+  width:1px;height:3.8em;align-self:center;
+  background:linear-gradient(180deg, transparent, var(--line-2), transparent);
+}
+.obj__row{display:flex;align-items:center;justify-content:space-between;gap:.6em}
+.room{
+  font-family:var(--font-head);font-weight:700;font-size:.62em;line-height:1;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--cream-2);
+  opacity:.7;white-space:nowrap;
+}
+.obj__kills{
+  display:flex;align-items:baseline;
+  font-family:var(--font-head);font-weight:700;line-height:1;
+}
+.obj__kills b{font-size:1.95em;letter-spacing:.03em;color:var(--cream);min-width:2.1ch}
+.obj__tot{font-size:1.05em;letter-spacing:.06em;color:var(--muted);min-width:2.1ch}
+.obj.is-clear .obj__kills b{text-shadow:0 0 .7em rgba(236,223,192,.35)}
+
+.pips{display:flex;align-items:center;gap:.14em;flex-wrap:nowrap}
+.pip{
+  flex:0 0 auto;
+  width:.5em;height:.28em;
+  background:rgba(236,223,192,.13);
+  transition:background .2s ease;
+}
+.pip.is-on{background:var(--cream)}
+
+.obj__status{
+  font-family:var(--font-head);font-weight:700;font-size:.64em;line-height:1.2;
+  letter-spacing:.18em;text-transform:uppercase;color:var(--muted);
+  white-space:nowrap;
+}
+.obj.is-clear .obj__status{color:var(--cream)}
+
+.loot{display:flex;align-items:center;gap:.42em}
+.loot__chip{
+  display:inline-flex;align-items:center;gap:.4em;
+  padding:.36em .5em .3em;
+  background:rgba(236,223,192,.055);
+  box-shadow:inset 0 0 0 1px rgba(236,223,192,.1);
+  line-height:1;
+}
+.loot__chip b{
+  font-family:var(--font-head);font-weight:700;font-style:normal;
+  font-size:.92em;letter-spacing:.05em;color:var(--cream);min-width:1.35ch;
+}
+.ic{display:inline-block;flex:0 0 auto;width:.52em;height:.52em}
+.ic--shard{background:var(--cream);transform:rotate(45deg)}
+.ic--dust{background:var(--sage);border-radius:50%}
+.ic--core{background:#c8a29d;clip-path:polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)}
+
+/* ---------- Очки умений ---------- */
+.skills{width:24.6em;justify-self:end;--edge:rgba(236,223,192,.2)}
+.skills .panel__in{justify-content:center;gap:.6em}
+.skill__head{display:flex;align-items:center;justify-content:space-between;gap:.8em}
+.skill__body{display:flex;align-items:flex-end;justify-content:space-between;gap:.8em;min-width:0}
+.skill__num{
+  flex:0 0 auto;
+  font-family:var(--font-head);font-weight:700;font-size:2.3em;line-height:1;
+  letter-spacing:.02em;color:var(--muted);min-width:1.1ch;
+  transition:color .25s ease;
+}
+.skill__label{
+  font-family:var(--font-head);font-weight:700;font-size:.68em;line-height:1.25;
+  letter-spacing:.18em;text-transform:uppercase;color:var(--muted);
+  white-space:nowrap;text-align:right;padding-bottom:.24em;
+  transition:color .25s ease;
+}
+.skill__scale{position:relative;display:flex;height:.42em}
+.pips--skill{display:flex;width:100%;height:100%;gap:0}
+.pips--skill .pip{
+  flex:0 0 20%;width:20%;height:100%;margin:0;padding-right:.28em;
+  background:rgba(236,223,192,.13);background-clip:content-box;
+  transition:background .2s ease;
+}
+.pips--skill .pip:last-child{padding-right:0}
+.pips--skill .pip.is-on{background:var(--cream);background-clip:content-box}
+/* Отметка порога «хватает очков умений»: 3 из 5 сегментов = 60% шкалы */
+.skill__tick{
+  position:absolute;left:calc(60% - .14em);top:-.44em;bottom:-.26em;width:1px;
+  background:var(--line-2);opacity:.9;pointer-events:none;
+}
+.skills[data-ready="true"] .skill__tick{background:var(--cream);opacity:.8}
+.skills[data-ready="true"]{
+  --edge:rgba(236,223,192,.82);
+  --panel-bg:linear-gradient(180deg, rgba(46,43,32,.96) 0%, rgba(22,21,15,.96) 100%);
+}
+.skills[data-ready="true"] .panel__in{box-shadow:inset 0 0 2.2em rgba(236,223,192,.075)}
+.skills[data-ready="true"] .skill__num{color:var(--cream);animation:ptsPulse 1.9s ease-in-out infinite}
+.skills[data-ready="true"] .skill__label{color:var(--cream)}
+.skills[data-ready="true"] .skill__label::before{
+  content:"";display:inline-block;width:.42em;height:.42em;margin-right:.55em;
+  background:currentColor;transform:rotate(45deg);vertical-align:.06em;
+}
+@keyframes ptsPulse{
+  0%,100%{opacity:1}
+  50%{opacity:.84}
+}
+
+/* ---------- Рывок ---------- */
+.dash{width:12.4em;--edge:rgba(236,223,192,.2)}
+.dash .panel__in{flex-direction:row;align-items:center;gap:.95em}
+.dash__ring{
+  position:relative;flex:0 0 auto;width:4em;height:4em;
+  display:grid;place-items:center;
+}
+.dash__ring svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:rotate(-90deg)}
+.ring-track{stroke:rgba(236,223,192,.13);stroke-width:2}
+.ring-arc{stroke:var(--cream);stroke-width:3.2;stroke-linecap:butt;stroke-dasharray:119.38;stroke-dashoffset:0}
+.dash__center{
+  position:relative;
+  font-family:var(--font-head);font-weight:700;font-size:1.5em;line-height:1;
+  letter-spacing:0;color:var(--cream);
+}
+.dash[data-dash="cool"] .ring-arc{stroke:rgba(236,223,192,.5)}
+.dash[data-dash="cool"] .dash__center{font-size:.95em;letter-spacing:.04em;color:var(--cream-2)}
+.dash[data-dash="cool"]{--edge:rgba(236,223,192,.28)}
+.dash__text{display:flex;flex-direction:column;align-items:flex-start;gap:.42em;min-width:0}
+.dash__state{
+  font-family:var(--font-head);font-weight:700;font-size:1.12em;line-height:1;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--cream-2);
+  white-space:nowrap;transition:color .2s ease;
+}
+.dash[data-dash="ready"] .dash__state{color:var(--cream)}
+.dash.is-flash .ring-arc{animation:ringFlash .65s ease-out}
+@keyframes ringFlash{
+  0%{stroke-width:6;stroke:rgba(255,248,230,.95)}
+  100%{stroke-width:3.2;stroke:var(--cream)}
+}
+
+/* ---------- Серия и время ---------- */
+.meta{width:14em}
+.meta .panel__in{flex-direction:row;align-items:center;justify-content:space-between;gap:.9em}
+.meta__item{display:flex;flex-direction:column;gap:.42em;min-width:0}
+.meta__item b{
+  font-family:var(--font-head);font-weight:700;font-size:1.25em;line-height:1;
+  letter-spacing:.06em;color:var(--cream);white-space:nowrap;
+}
+.meta__rule{width:1px;align-self:stretch;background:linear-gradient(180deg, transparent, var(--line-2), transparent);margin:.15em 0}
+
+/* ---------- Демо-кнопки ---------- */
+.controls{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:11px 22px;
+  margin-top:16px;
+  padding-top:16px;
+  border-top:1px solid var(--line);
+}
+.ctl{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ctl--end{margin-left:auto}
+.ctl__label{
+  font-family:var(--font-head);font-weight:700;font-size:10px;line-height:1.4;
+  letter-spacing:.22em;text-transform:uppercase;color:var(--muted);
+  margin-right:3px;white-space:nowrap;
+}
+.btn{
+  appearance:none;-webkit-appearance:none;
+  font-family:var(--font-head);font-weight:700;font-size:11.5px;line-height:1.2;
+  letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;
+  color:var(--cream-2);
+  background:#111210;
+  border:0;
+  padding:9px 12px 8px;
+  cursor:pointer;
+  clip-path:polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  box-shadow:inset 0 0 0 1px var(--line);
+  transition:background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.btn:hover{color:var(--cream);background:#181913;box-shadow:inset 0 0 0 1px var(--line-2)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+.btn[disabled]{opacity:.32;cursor:not-allowed}
+.btn[disabled]:hover{color:var(--cream-2);background:#111210;box-shadow:inset 0 0 0 1px var(--line);transform:none}
+.btn--ghost{background:transparent;color:var(--muted)}
+
+/* ---------- Подвал / примечания ---------- */
+.foot{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:10px 30px;
+  margin-top:20px;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+  font-size:11.5px;
+  line-height:1.65;
+  color:var(--muted);
+}
+.foot__note{max-width:62ch}
+.foot__note b{color:var(--cream-2);font-weight:600}
+.foot__keys{max-width:44ch}
+.kbd{
+  display:inline-block;
+  font-family:var(--font-head);font-weight:700;font-size:10.5px;line-height:1.2;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--cream-2);
+  padding:2px 6px 1.5px;margin:0 1px;
+  border:1px solid var(--line);background:rgba(0,0,0,.3);
+}
+
+/* ---------- Адаптив и доступность ---------- */
+@media (max-width:1000px){
+  .stage-wrap{min-width:960px}
+  .scroll-hint{display:block}
+}
+@media (prefers-reduced-motion:reduce){
+  .tele--ring::before,.tele--ring::after,.tele--arrow,.tele--mark,
+  .stage[data-hpstate="crit"] .vignette,
+  .hp[data-hpstate="crit"] .hpbar__fill,
+  .hp[data-hpstate="crit"] .state-tag .dot,
+  .skills[data-ready="true"] .skill__num,
+  .dash.is-flash .ring-arc{animation:none !important}
+  .hpbar__fill,.hpbar__ghost{transition-duration:.01s !important}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="head">
+    <div>
+      <span class="kicker">Превью рестайла · интерфейс боя</span>
+      <h1>Боевой HUD</h1>
+    </div>
+    <p class="head__note"><b>Демо-стенд.</b> Числа, имя героя, добыча, очки умений и фон сцены — заглушки. Игровая логика не воспроизводится.</p>
+  </header>
+
+  <nav class="frames" role="tablist" aria-label="Кадры сцены">
+    <button class="frame" type="button" role="tab" id="ftab1" aria-selected="true" aria-controls="stage" data-frame="0" tabindex="0">
+      <span class="frame__n">01</span>
+      <span class="frame__txt"><b>Тёмное поле</b><i>полное HP</i></span>
+    </button>
+    <button class="frame" type="button" role="tab" id="ftab2" aria-selected="false" aria-controls="stage" data-frame="1" tabindex="-1">
+      <span class="frame__n">02</span>
+      <span class="frame__txt"><b>Светлое поле</b><i>полное HP</i></span>
+    </button>
+    <button class="frame" type="button" role="tab" id="ftab3" aria-selected="false" aria-controls="stage" data-frame="2" tabindex="-1">
+      <span class="frame__n">03</span>
+      <span class="frame__txt"><b>Ранен</b><i>HP ~60%</i></span>
+    </button>
+    <button class="frame" type="button" role="tab" id="ftab4" aria-selected="false" aria-controls="stage" data-frame="3" tabindex="-1">
+      <span class="frame__n">04</span>
+      <span class="frame__txt"><b>Критическое</b><i>низкое HP</i></span>
+    </button>
+    <button class="frame" type="button" role="tab" id="ftab5" aria-selected="false" aria-controls="stage" data-frame="4" tabindex="-1">
+      <span class="frame__n">05</span>
+      <span class="frame__txt"><b>Очки умений</b><i>хватает на трату</i></span>
+    </button>
+  </nav>
+
+  <p class="scroll-hint">Сцена шире экрана — прокрутите по горизонтали, чтобы увидеть HUD целиком.</p>
+
+  <div class="stage-scroll">
+    <div class="stage-wrap">
+      <div class="stage boot" id="stage" role="tabpanel" aria-labelledby="ftab1" aria-label="Сцена боевого HUD: макет интерфейса" data-field="dark" data-hpstate="full">
+
+        <!-- ФОН-ЗАГЛУШКА: условное поле и телеграфы. Рестайл HUD их не трогает. -->
+        <div class="scene" aria-hidden="true">
+          <div class="scene__grid"></div>
+          <div class="scene__tiles" id="fieldTiles"></div>
+          <div class="tele tele--ring"></div>
+          <div class="tele tele--mark"><span>!</span></div>
+          <svg class="tele tele--arrow" viewBox="0 0 160 44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true">
+            <path d="M152 22 H18" stroke-dasharray="10 7"></path>
+            <path d="M36 5 L13 22 L36 39"></path>
+          </svg>
+        </div>
+        <div class="scene__shade" aria-hidden="true"></div>
+        <div class="vignette" aria-hidden="true"></div>
+
+        <div class="hud">
+
+          <!-- ВЕРХНЯЯ ПОЛОСА -->
+          <div class="hud__top">
+
+            <!-- Здоровье героя -->
+            <section class="panel cut hp" id="hpCard" data-hpstate="full" aria-label="Здоровье героя">
+              <div class="panel__in">
+                <div class="hp__head">
+                  <div class="emblem" aria-hidden="true"><i></i></div>
+                  <div class="hp__who">
+                    <span class="eyebrow">Герой</span>
+                    <!-- Заглушка: имя героя -->
+                    <span class="hero-name">Странник</span>
+                  </div>
+                  <div class="hp__nums" aria-hidden="true">
+                    <b class="tnum" id="hpNow">120</b><span class="slash">/</span><span class="hp__max tnum" id="hpMax">120</span>
+                  </div>
+                </div>
+                <div class="hpbar" id="hpBar" role="progressbar" aria-label="Полоса здоровья" aria-valuemin="0" aria-valuemax="120" aria-valuenow="120">
+                  <div class="hpbar__ghost" id="hpGhost"></div>
+                  <div class="hpbar__fill" id="hpFill"></div>
+                  <div class="hpbar__ticks" aria-hidden="true"></div>
+                </div>
+                <div class="hp__foot">
+                  <span class="state-tag" id="hpTag"><i class="dot" aria-hidden="true"></i><span id="hpTagText">ЦЕЛ</span></span>
+                  <span class="hp__pct" id="hpPct" aria-hidden="true">100%</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- Зачистка зала и добыча -->
+            <section class="panel cut obj" id="objCard" aria-label="Зачистка зала и найденная добыча">
+              <div class="panel__in">
+                <div class="obj__cols">
+                  <div class="obj__col">
+                    <div class="obj__row">
+                      <span class="eyebrow">Зачистка зала</span>
+                      <!-- Заглушка: номер зала -->
+                      <span class="room">Зал 03 / 07</span>
+                    </div>
+                    <div class="obj__kills" aria-hidden="true">
+                      <b class="tnum" id="killsNow">9</b><span class="slash">/</span><span class="obj__tot tnum" id="killsTotal">16</span>
+                    </div>
+                    <div class="pips" id="killPips" aria-hidden="true"></div>
+                    <div class="obj__status" id="objStatus">В зале ещё 7</div>
+                  </div>
+                  <div class="obj__rule" aria-hidden="true"></div>
+                  <div class="obj__col obj__col--loot">
+                    <span class="eyebrow">Добыча</span>
+                    <div class="loot">
+                      <!-- Заглушки: названия и количество добычи -->
+                      <span class="loot__chip" title="Осколки — заглушка"><i class="ic ic--shard" aria-hidden="true"></i><b class="tnum" id="loot0">4</b></span>
+                      <span class="loot__chip" title="Пыльца — заглушка"><i class="ic ic--dust" aria-hidden="true"></i><b class="tnum" id="loot1">7</b></span>
+                      <span class="loot__chip" title="Ядро — заглушка"><i class="ic ic--core" aria-hidden="true"></i><b class="tnum" id="loot2">1</b></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Очки умений -->
+            <section class="panel cut skills" id="skillsCard" data-ready="false" aria-label="Очки умений: 0 из 5">
+              <div class="panel__in">
+                <div class="skill__head">
+                  <span class="eyebrow">Очки умений</span>
+                  <!-- Заглушка подсказки клавиши -->
+                  <span class="keycap" aria-hidden="true">E</span>
+                </div>
+                <div class="skill__body">
+                  <b class="skill__num tnum" id="ptsNow" aria-hidden="true">0</b>
+                  <span class="skill__label" id="ptsLabel">НЕТ ОЧКОВ</span>
+                </div>
+                <!-- Заглушка шкалы очков: 5 сегментов, отметка порога на 3 -->
+                <div class="skill__scale" aria-hidden="true">
+                  <div class="pips pips--skill" id="ptsPips"></div>
+                  <i class="skill__tick"></i>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- НИЖНЯЯ ПОЛОСА -->
+          <div class="hud__bottom">
+
+            <!-- Рывок: индикатор отката (заглушка) -->
+            <section class="panel cut dash" id="dashCard" data-dash="ready" aria-label="Рывок: готов">
+              <div class="panel__in">
+                <div class="dash__ring" aria-hidden="true">
+                  <svg viewBox="0 0 44 44" fill="none">
+                    <circle class="ring-track" cx="22" cy="22" r="19"></circle>
+                    <circle class="ring-arc" id="dashArc" cx="22" cy="22" r="19"></circle>
+                  </svg>
+                  <span class="dash__center" id="dashCenter">»</span>
+                </div>
+                <div class="dash__text">
+                  <span class="eyebrow">Рывок</span>
+                  <b class="dash__state" id="dashState">ГОТОВ</b>
+                  <!-- Заглушка подсказки клавиши -->
+                  <span class="keycap" aria-hidden="true">Shift</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- Серия и время (дополнительные элементы) -->
+            <section class="panel cut meta" id="metaCard" aria-label="Серия и время">
+              <div class="panel__in">
+                <div class="meta__item">
+                  <span class="eyebrow">Серия</span>
+                  <!-- Заглушка: серия убийств -->
+                  <b class="tnum">×<span id="streakNow">4</span></b>
+                </div>
+                <div class="meta__rule" aria-hidden="true"></div>
+                <div class="meta__item">
+                  <span class="eyebrow">Время</span>
+                  <!-- Заглушка: таймер боя -->
+                  <b class="tnum" id="timerNow">02:41</b>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="controls" aria-label="Живой интерактив: демо-кнопки">
+    <div class="ctl">
+      <span class="ctl__label">Здоровье</span>
+      <button class="btn" type="button" data-act="dmg">−12 HP</button>
+      <button class="btn" type="button" data-act="heal">+12 HP</button>
+      <button class="btn" type="button" data-act="crit">Критическое</button>
+      <button class="btn" type="button" data-act="full">Полное</button>
+    </div>
+    <div class="ctl">
+      <span class="ctl__label">Зачистка</span>
+      <button class="btn" type="button" id="btnKill" data-act="kill">+1 убийство</button>
+      <button class="btn" type="button" id="btnLoot" data-act="loot">+1 добыча</button>
+    </div>
+    <div class="ctl">
+      <span class="ctl__label">Умения</span>
+      <button class="btn" type="button" id="btnPtPlus" data-act="pt+">+1 очко</button>
+      <button class="btn" type="button" id="btnPtMinus" data-act="pt-">−1 очко</button>
+    </div>
+    <div class="ctl">
+      <span class="ctl__label">Рывок</span>
+      <button class="btn" type="button" id="btnDash" data-act="dash">Использовать</button>
+    </div>
+    <div class="ctl ctl--end">
+      <button class="btn btn--ghost" type="button" data-act="reset">Сбросить кадр</button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p class="foot__note"><b>Данные — заглушки.</b> Числа, имя героя, добыча, очки умений, откат рывка, серия, таймер, а также фон поля — условные заглушки для показа вида HUD. Реальная карта и спрайты не используются, игровая логика не воспроизводится.</p>
+    <p class="foot__keys"><span class="kbd">1–5</span> кадры · <span class="kbd">Shift</span> рывок · <span class="kbd">E</span> потратить очко<br>Телеграфы на фоне («кольцо», «стрелка», «!») — часть сцены-заглушки, рестайл их не меняет.</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ===================================================================
+     ВСЕ ЗНАЧЕНИЯ НИЖЕ — ЗАГЛУШКИ ДЛЯ ПРЕВЬЮ ВИДА HUD.
+     Никакой игровой логики: только отображение и демо-переключатели.
+     =================================================================== */
+  var MAX_HP      = 120;   /* заглушка: максимум здоровья */
+  var TOTAL_ENEMIES = 16;  /* заглушка: всего врагов в зале */
+  var PTS_POOL    = 5;     /* заглушка: шкала очков умений */
+  var PTS_ENOUGH  = 3;     /* заглушка: порог «хватает очков умений» */
+  var DASH_CD     = 1600;  /* заглушка: откат рывка, мс */
+  var HP_STEP     = 12;    /* заглушка: шаг демо-кнопок здоровья */
+  var HP_CRIT     = 18;    /* заглушка: «критическое» значение для демо */
+  var RING_C      = 2 * Math.PI * 19; /* длина окружности кольца рывка (r = 19 в SVG) */
+
+  /* Кадры-заглушки: поле, здоровье, зачистка, добыча, очки, остаток откатa, серия, время */
+  var FRAMES = [
+    { field:'dark',  hp:120, kills:9,  loot:[4,7,1],  points:0, dash:0,   streak:4,  time:161, title:'Тёмное поле · полное HP' },
+    { field:'light', hp:120, kills:9,  loot:[4,7,1],  points:0, dash:0,   streak:4,  time:161, title:'Светлое поле · полное HP' },
+    { field:'dark',  hp:72,  kills:12, loot:[6,9,1],  points:1, dash:0,   streak:7,  time:204, title:'Ранен · HP около 60%' },
+    { field:'dark',  hp:24,  kills:14, loot:[8,11,2], points:1, dash:900, streak:9,  time:236, title:'Критическое HP' },
+    { field:'light', hp:94,  kills:16, loot:[9,12,2], points:3, dash:0,   streak:12, time:288, title:'Хватает очков умений' }
+  ];
+
+  var reduce = false;
+  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){}
+
+  function $(id){ return document.getElementById(id); }
+
+  /* ---------- Ссылки на элементы ---------- */
+  var stage = $('stage');
+  var hpCard = $('hpCard'), hpFill = $('hpFill'), hpGhost = $('hpGhost'),
+      hpNow = $('hpNow'), hpPct = $('hpPct'), hpTagText = $('hpTagText'), hpBar = $('hpBar');
+  var objCard = $('objCard'), killsNow = $('killsNow'), killsTotal = $('killsTotal'),
+      killPips = $('killPips'), objStatus = $('objStatus');
+  var lootEls = [$('loot0'), $('loot1'), $('loot2')];
+  var skillsCard = $('skillsCard'), ptsNow = $('ptsNow'), ptsLabel = $('ptsLabel'), ptsPips = $('ptsPips');
+  var dashCard = $('dashCard'), dashArc = $('dashArc'), dashCenter = $('dashCenter'), dashState = $('dashState');
+  var streakNow = $('streakNow'), timerNow = $('timerNow');
+  var btnDash = $('btnDash'), btnKill = $('btnKill'), btnPtMinus = $('btnPtMinus'), btnPtPlus = $('btnPtPlus');
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.frame'));
+  var framesEl = document.querySelector('.frames');
+  var controlsEl = document.querySelector('.controls');
+
+  /* ---------- Состояние предпросмотра (заглушки) ---------- */
+  var state = {
+    frame:0, field:'dark', hp:MAX_HP, kills:0, loot:[0,0,0],
+    points:0, streak:0, time:0, dashEndAt:0
+  };
+
+  /* ---------- Пипсы: зачистка и очки умений ---------- */
+  (function buildPips(){
+    var i, el;
+    for (i = 0; i < TOTAL_ENEMIES; i++){
+      el = document.createElement('span');
+      el.className = 'pip';
+      killPips.appendChild(el);
+    }
+    for (i = 0; i < PTS_POOL; i++){
+      el = document.createElement('span');
+      el.className = 'pip';
+      ptsPips.appendChild(el);
+    }
+    killsTotal.textContent = String(TOTAL_ENEMIES);
+    $('hpMax').textContent = String(MAX_HP);
+    hpBar.setAttribute('aria-valuemax', String(MAX_HP));
+  })();
+
+  /* ---------- Абстрактный фон-заглушка: плиты по условной сетке ---------- */
+  (function buildField(){
+    var wrap = $('fieldTiles');
+    var CELL = 2.4;            /* em, шаг условной сетки */
+    var COLS = 37, ROWS = 22;  /* покрывает сцену 86.2 x 48.5 em */
+    var seed = 20260214;       /* фиксированный seed — заглушка поля стабильна */
+    function rnd(){
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    }
+    var frag = document.createDocumentFragment();
+    var made = 0, guard = 0;
+    while (made < 56 && guard < 4000){
+      guard++;
+      var big = rnd() < 0.16;
+      var w = 1 + Math.floor(rnd() * (big ? 5 : 3));
+      var h = 1 + Math.floor(rnd() * (big ? 4 : 2));
+      var x = Math.floor(rnd() * (COLS - w));
+      var y = Math.floor(rnd() * (ROWS - h));
+      var d = document.createElement('i');
+      d.className = 'tile t' + Math.floor(rnd() * 3);
+      d.style.left = (x * CELL) + 'em';
+      d.style.top  = (y * CELL + 0.15) + 'em';
+      d.style.width  = (w * CELL - 0.3) + 'em';
+      d.style.height = (h * CELL - 0.3) + 'em';
+      frag.appendChild(d);
+      made++;
+    }
+    wrap.appendChild(frag);
+  })();
+
+  /* ---------- Числа: плавная смена значения (только отображение) ---------- */
+  function setNumber(el, to, instant){
+    if (!el) return;
+    var from = (typeof el._shown === 'number') ? el._shown : to;
+    el._shown = to;
+    if (el._raf) cancelAnimationFrame(el._raf);
+    var fmt = el._fmt || function(v){ return String(v); };
+    if (instant || reduce || from === to){
+      el.textContent = fmt(to);
+      return;
+    }
+    var t0 = performance.now(), dur = 380;
+    var step = function(t){
+      var k = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(Math.round(from + (to - from) * e));
+      if (k < 1){ el._raf = requestAnimationFrame(step); }
+      else { el._raf = 0; el.textContent = fmt(to); }
+    };
+    el._raf = requestAnimationFrame(step);
+  }
+  hpPct._fmt = function(v){ return v + '%'; };
+
+  /* ---------- Здоровье ---------- */
+  function hpStateOf(hp){
+    var pct = hp / MAX_HP;
+    if (pct <= 0.3) return 'crit';     /* критическое состояние */
+    if (pct >= 0.999) return 'full';   /* полное */
+    return 'hurt';                     /* ранен (в т.ч. ~60%) */
+  }
+
+  function renderHp(instant){
+    var pct = Math.max(0, Math.min(1, state.hp / MAX_HP));
+    var st = hpStateOf(state.hp);
+    hpCard.dataset.hpstate = st;
+    stage.dataset.hpstate = st;
+    hpFill.style.width = (pct * 100) + '%';
+    hpGhost.style.width = (pct * 100) + '%';   /* медленный след показывает недавнюю потерю */
+    setNumber(hpNow, state.hp, instant);
+    setNumber(hpPct, Math.round(pct * 100), instant);
+    hpTagText.textContent = (st === 'full') ? 'ЦЕЛ' : (st === 'hurt') ? 'РАНЕН' : 'КРИТИЧЕСКОЕ';
+    hpBar.setAttribute('aria-valuenow', String(state.hp));
+  }
+
+  /* ---------- Зачистка и добыча ---------- */
+  function renderKills(instant){
+    setNumber(killsNow, state.kills, instant);
+    var pips = killPips.children, i;
+    for (i = 0; i < pips.length; i++) pips[i].classList.toggle('is-on', i < state.kills);
+    var left = Math.max(0, TOTAL_ENEMIES - state.kills);
+    var clear = (left === 0);
+    objCard.classList.toggle('is-clear', clear);
+    objStatus.textContent = clear ? 'ЗАЛ ЗАЧИЩЕН' : ('В ЗАЛЕ ЕЩЁ ' + left);
+    setNumber(streakNow, state.streak, instant);
+  }
+
+  function renderLoot(instant){
+    lootEls.forEach(function(el, i){ setNumber(el, state.loot[i], instant); });
+  }
+
+  /* ---------- Очки умений ---------- */
+  function renderSkills(instant){
+    setNumber(ptsNow, state.points, instant);
+    var pips = ptsPips.children, i;
+    for (i = 0; i < pips.length; i++) pips[i].classList.toggle('is-on', i < state.points);
+    var ready = state.points >= PTS_ENOUGH;
+    skillsCard.dataset.ready = String(ready);
+    ptsLabel.textContent = ready ? 'ХВАТАЕТ НА УМЕНИЕ'
+                          : (state.points > 0 ? 'НЕ ХВАТАЕТ ОЧКОВ' : 'НЕТ ОЧКОВ');
+    skillsCard.setAttribute('aria-label',
+      'Очки умений: ' + state.points + ' из ' + PTS_POOL + (ready ? ', хватает на умение' : ''));
+  }
+
+  /* ---------- Рывок и откат ---------- */
+  var dashRaf = 0;
+
+  function renderDash(remain){
+    var r = Math.max(0, Math.min(DASH_CD, remain));
+    var ready = r <= 0;
+    dashCard.dataset.dash = ready ? 'ready' : 'cool';
+    dashArc.style.strokeDashoffset = (RING_C * (r / DASH_CD)).toFixed(2);
+    if (ready){
+      dashCenter.textContent = '»';
+      dashState.textContent = 'ГОТОВ';
+    } else {
+      dashCenter.textContent = (r / 1000).toFixed(1);
+      dashState.textContent = 'ОТКАТ';
+    }
+    dashCard.setAttribute('aria-label', ready ? 'Рывок: готов' : 'Рывок: откат');
+  }
+
+  function dashTick(now){
+    var remain = Math.max(0, state.dashEndAt - now);
+    renderDash(remain);
+    if (remain > 0){
+      dashRaf = requestAnimationFrame(dashTick);
+    } else {
+      dashRaf = 0;
+      updateControls();
+      flash(dashCard, 'is-flash', 680);   /* короткая вспышка «готов» */
+    }
+  }
+
+  function startDash(ms){
+    if (dashRaf){ cancelAnimationFrame(dashRaf); dashRaf = 0; }
+    state.dashEndAt = performance.now() + Math.max(0, ms);
+    renderDash(Math.max(0, ms));
+    if (ms > 0){ dashRaf = requestAnimationFrame(dashTick); }
+    updateControls();
+  }
+
+  function flash(el, cls, ms){
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    clearTimeout(el._ft);
+    el._ft = setTimeout(function(){ el.classList.remove(cls); }, ms);
+  }
+
+  /* ---------- Таймер (заглушка) ---------- */
+  function fmtTime(sec){
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function renderTime(){ timerNow.textContent = fmtTime(state.time); }
+
+  /* ---------- Демо-кнопки ---------- */
+  function updateControls(){
+    var cooling = performance.now() < state.dashEndAt;
+    btnDash.disabled = cooling;
+    btnKill.disabled = state.kills >= TOTAL_ENEMIES;
+    btnPtMinus.disabled = state.points <= 0;
+    btnPtPlus.disabled = state.points >= PTS_POOL;
+  }
+
+  function applyAction(act){
+    switch (act){
+      case 'dmg':
+        state.hp = Math.max(0, state.hp - HP_STEP);
+        renderHp(false);
+        break;
+      case 'heal':
+        state.hp = Math.min(MAX_HP, state.hp + HP_STEP);
+        renderHp(false);
+        break;
+      case 'crit':
+        state.hp = HP_CRIT;
+        renderHp(false);
+        break;
+      case 'full':
+        state.hp = MAX_HP;
+        renderHp(false);
+        break;
+      case 'kill':
+        if (state.kills < TOTAL_ENEMIES){ state.kills++; state.streak++; }
+        renderKills(false);
+        break;
+      case 'loot':
+        state.loot[0]++;
+        renderLoot(false);
+        break;
+      case 'pt+':
+        state.points = Math.min(PTS_POOL, state.points + 1);
+        renderSkills(false);
+        break;
+      case 'pt-':
+        state.points = Math.max(0, state.points - 1);
+        renderSkills(false);
+        break;
+      case 'dash':
+        if (performance.now() >= state.dashEndAt) startDash(DASH_CD);
+        break;
+      case 'reset':
+        loadFrame(state.frame);
+        break;
+    }
+    updateControls();
+  }
+
+  /* ---------- Загрузка кадра-заглушки ---------- */
+  function loadFrame(index){
+    var f = FRAMES[index];
+    if (!f) return;
+    state.frame = index;
+    state.field = f.field;
+    state.hp = f.hp;
+    state.kills = f.kills;
+    state.loot = f.loot.slice(0);
+    state.points = f.points;
+    state.streak = f.streak;
+    state.time = f.time;
+
+    stage.dataset.field = f.field;
+    stage.setAttribute('aria-labelledby', tabs[index].id);
+
+    tabs.forEach(function(t, k){
+      var on = (k === index);
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+    });
+
+    renderHp(true);
+    renderKills(true);
+    renderLoot(true);
+    renderSkills(true);
+    renderTime();
+
+    startDash(f.dash);
+    updateControls();
+  }
+
+  /* ---------- События ---------- */
+  framesEl.addEventListener('click', function(e){
+    var btn = e.target.closest ? e.target.closest('.frame') : null;
+    if (!btn) return;
+    loadFrame(parseInt(btn.dataset.frame, 10));
+  });
+
+  framesEl.addEventListener('keydown', function(e){
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    var dir = (e.key === 'ArrowRight') ? 1 : -1;
+    var next = (state.frame + dir + FRAMES.length) % FRAMES.length;
+    loadFrame(next);
+    tabs[next].focus();
+  });
+
+  controlsEl.addEventListener('click', function(e){
+    var btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+    if (!btn || btn.disabled) return;
+    applyAction(btn.dataset.act);
+  });
+
+  document.addEventListener('keydown', function(e){
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    var t = e.target || {};
+    var tag = (t.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    if (!e.shiftKey && e.key >= '1' && e.key <= '5'){
+      loadFrame(parseInt(e.key, 10) - 1);
+      return;
+    }
+    if (e.key === 'Shift'){
+      applyAction('dash');
+      return;
+    }
+    if (e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У'){
+      applyAction('pt-');
+    }
+  });
+
+  /* ---------- Старт ---------- */
+  loadFrame(0);
+  setInterval(function(){ state.time++; renderTime(); }, 1000);
+
+  /* Снимаем запрет переходов после первой отрисовки — чтобы старт был без «доезда» полосы */
+  requestAnimationFrame(function(){
+    requestAnimationFrame(function(){ stage.classList.remove('boot'); });
+  });
+})();
+</script>
+</body>
+</html>
