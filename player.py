@@ -206,6 +206,7 @@ class Player:
         self.dash_charges = 1
         self.max_dash_charges = 1
         self.dash_cd_timer = 0.0
+        self.dash_cd_total = 0.0       # полное время текущего отката (для кольца в HUD, ход 30)
         self.medkits = 0           # аптечки из магазина (клавиша H), на весь забег
         self.shield_charges = 0    # заряды «Щита» из магазина, на весь забег
 
@@ -370,6 +371,7 @@ class Player:
             self.dash_cd_timer = 0.25
         else:
             self.dash_cd_timer = DASH_COOLDOWN * self.upgrades.dash_cd_mult()
+        self.dash_cd_total = self.dash_cd_timer
         self.invuln_timer = max(self.invuln_timer, DASH_TIME + 0.05)
         return True
 
@@ -415,6 +417,7 @@ class Player:
                 self.dash_charges += 1
                 if self.dash_charges < self.max_dash_charges:
                     self.dash_cd_timer = DASH_COOLDOWN * self.upgrades.dash_cd_mult()
+                    self.dash_cd_total = self.dash_cd_timer
 
         # Регенерация HP
         regen = self.upgrades.regen_per_sec()

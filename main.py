@@ -3178,6 +3178,7 @@ class Game:
         self.particles.draw_dash_under_player(self.screen, cx, cy)  # след рывка (частица + силуэты) до игрока (п.7)
         self.player.draw(self.screen, cx, cy, self._player_frames(),
                          self.assets["weapons"], self.assets["muzzle"])
+        self.hud.draw_dash_ring(self.screen, int(self.player.x - cx), int(self.player.y - cy), self.player)  # ход 30: кольцо отката
         # W1.3, решение автора (вариант А): маркер смерти поверх тела героя; препятствия не перекрывает (3e)
         self._draw_death_marker_on_player(cx, cy, aw, ah)
 

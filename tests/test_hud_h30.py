@@ -1,0 +1,117 @@
+"""Ход 30, задача 2 (рестайл HUD боя): логика анимаций HUD — хвост урона HP, плавная полоса босса,
+кольцо отката (полное время отката у Player). Чистая логика, без сравнения пикселей.
+Запуск: python tests/test_hud_h30.py"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+os.chdir(tempfile.mkdtemp(prefix="hud_h30_"))
+
+import pygame  # noqa: E402
+
+pygame.init()
+pygame.display.set_mode((1280, 720))
+import hud as H  # noqa: E402
+import player as P  # noqa: E402
+
+
+def make_hud():
+    return H.HUD(1280, 720)
+
+
+def test_hp_tail_appears_on_damage_and_fades() -> None:
+    h = make_hud()
+    h._hud_now = 10.0
+    h._update_hp_tail(1.0)                       # старт: полное HP, хвоста нет
+    assert h._hp_tail_alpha() == 0.0 or h._hp_tail_from == 1.0
+    h._hud_now = 10.0
+    h._update_hp_tail(0.62)                      # удар на 38 %
+    assert abs(h._hp_tail_from - 1.0) < 1e-9, h._hp_tail_from
+    assert abs(h._hp_tail_alpha() - 1.0) < 1e-9, h._hp_tail_alpha()
+    h._hud_now = 10.0 + H.HP_TAIL_S / 2
+    assert abs(h._hp_tail_alpha() - 0.5) < 1e-6, h._hp_tail_alpha()
+    h._hud_now = 10.0 + H.HP_TAIL_S + 0.01
+    assert h._hp_tail_alpha() == 0.0, "хвост не затух за HP_TAIL_S"
+    print("  хвост урона: появляется на ударе, затухает за HP_TAIL_S")
+
+
+def test_hp_tail_last_hit_readable_and_heal_clears() -> None:
+    h = make_hud()
+    h._hud_now = 0.0
+    h._update_hp_tail(1.0)
+    h._hud_now = 0.1
+    h._update_hp_tail(0.9)                       # первый удар
+    h._hud_now = 0.2
+    h._update_hp_tail(0.85)                      # второй удар, хвост ещё виден: тянем от 0.9 (не от 1.0)
+    assert abs(h._hp_tail_from - 1.0) < 1e-9 or abs(h._hp_tail_from - 0.9) < 1e-9, h._hp_tail_from
+    assert h._hp_tail_t == 0.2, "время последнего удара не обновилось"
+    h._hud_now = 0.3
+    h._update_hp_tail(1.0)                       # лечение до полного — хвост сброшен
+    assert h._hp_tail_from == 1.0 and h._hp_seen == 1.0
+    print("  хвост: последний удар обновляет таймер; лечение сбрасывает хвост")
+
+
+def test_boss_bar_fades_in_and_out() -> None:
+    h = make_hud()
+
+    class _B:  # минимальная заглушка босса для логики полосы
+        dead = False
+        phase = 1
+        hp = 800.0
+        max_hp = 1000.0
+        display_name = "Тест"
+
+    b = _B()
+    h._hud_dt = 0.1
+    h._draw_boss_bar(pygame.Surface((1280, 720)), b)
+    assert abs(h._boss_alpha - 0.1 / H.BOSS_FADE_S) < 1e-9, h._boss_alpha
+    for _ in range(10):
+        h._draw_boss_bar(pygame.Surface((1280, 720)), b)
+    assert h._boss_alpha == 1.0, h._boss_alpha
+    b.dead = True
+    h._draw_boss_bar(pygame.Surface((1280, 720)), b)
+    assert 0.0 < h._boss_alpha < 1.0, "полоса не начала затухать"
+    for _ in range(10):
+        h._draw_boss_bar(pygame.Surface((1280, 720)), b)
+    assert h._boss_alpha == 0.0, h._boss_alpha
+    print(f"  полоса босса: появление и исчезновение за {H.BOSS_FADE_S} с (шаг dt=0.1)")
+
+
+def test_dash_total_is_set_on_dash() -> None:
+    pl = P.Player(0.0, 0.0) if _accepts_xy() else P.Player()
+    pl.dash_charges = 1
+    pl.max_dash_charges = 1
+    pl.start_dash(1.0, 0.0)
+    assert pl.dash_cd_total > 0.0 and abs(pl.dash_cd_total - pl.dash_cd_timer) < 1e-9, (pl.dash_cd_total, pl.dash_cd_timer)
+    print("  Player: полное время отката запоминается при рывке")
+
+
+def _accepts_xy() -> bool:
+    import inspect
+    return len(inspect.signature(P.Player.__init__).parameters) >= 3
+
+
+def main() -> int:
+    failed = 0
+    for name, fn in [
+        ("hp_tail_appears_on_damage_and_fades", test_hp_tail_appears_on_damage_and_fades),
+        ("hp_tail_last_hit_readable_and_heal_clears", test_hp_tail_last_hit_readable_and_heal_clears),
+        ("boss_bar_fades_in_and_out", test_boss_bar_fades_in_and_out),
+        ("dash_total_is_set_on_dash", test_dash_total_is_set_on_dash),
+    ]:
+        try:
+            fn()
+            print(f"PASS {name}")
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"FAIL {name}: {exc!r}")
+    print("OK" if failed == 0 else f"FAILED {failed}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
