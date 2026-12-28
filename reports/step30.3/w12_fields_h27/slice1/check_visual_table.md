@@ -141,12 +141,12 @@
 | L08 | tank | 1366 | 60 | 39 | 2.27 | PASS | нет |
 | L08 | buffer | 955 | 45 | 39 | 1.07 | FAIL | нет |
 | L08 | zombie | 914 | 45 | 41 | 2.97 | PASS | нет |
-| L09 | shield | 1541 | 53 | 51 | 1.79 | FAIL | нет |
-| L09 | spitter | 859 | 45 | 34 | 1.25 | FAIL | нет |
-| L09 | toxic | 1091 | 45 | 40 | 2.23 | PASS | нет |
-| L09 | tank | 1368 | 60 | 39 | 1.65 | FAIL | нет |
-| L09 | buffer | 960 | 45 | 39 | 2.22 | PASS | нет |
-| L09 | zombie | 913 | 45 | 41 | 2.01 | PASS | нет |
+| L09 | shield | 1539 | 53 | 51 | 1.79 | FAIL | нет |
+| L09 | spitter | 862 | 45 | 34 | 1.72 | FAIL | нет |
+| L09 | toxic | 1092 | 45 | 40 | 2.16 | PASS | нет |
+| L09 | tank | 1369 | 60 | 39 | 2.4 | PASS | нет |
+| L09 | buffer | 956 | 45 | 39 | 1.07 | FAIL | нет |
+| L09 | zombie | 914 | 45 | 41 | 3.0 | PASS | нет |
 | L10 | shield | 1539 | 53 | 51 | 1.95 | FAIL | нет |
 | L10 | spitter | 861 | 45 | 34 | 1.8 | FAIL | нет |
 | L10 | toxic | 1092 | 45 | 40 | 2.26 | PASS | нет |
@@ -292,12 +292,12 @@
 | L08 | resonator | 2.26 | PASS | 1.0 | 18 | PASS |
 | L08 | summon | 1.18 | FAIL | 1.0 | 18 | FAIL |
 | L08 | wasp | 1.05 | FAIL | 1.0 | 24 | FAIL |
-| L09 | burrower | 1.96 | FAIL | 1.0 | 24 | FAIL |
-| L09 | charge | 1.49 | FAIL | 0.834 | 72 | FAIL |
-| L09 | nova | 1.67 | FAIL | 1.0 | 18 | FAIL |
-| L09 | resonator | 2.99 | PASS | 1.0 | 18 | PASS |
-| L09 | summon | 1.63 | FAIL | 1.0 | 18 | FAIL |
-| L09 | wasp | 1.55 | FAIL | 1.0 | 24 | FAIL |
+| L09 | burrower | 1.32 | FAIL | 1.0 | 24 | FAIL |
+| L09 | charge | 1.0 | FAIL | 0.835 | 72 | FAIL |
+| L09 | nova | 1.03 | FAIL | 1.0 | 18 | FAIL |
+| L09 | resonator | 2.34 | PASS | 1.0 | 18 | PASS |
+| L09 | summon | 1.3 | FAIL | 1.0 | 18 | FAIL |
+| L09 | wasp | 1.02 | FAIL | 1.0 | 24 | FAIL |
 | L10 | burrower | 1.28 | FAIL | 1.0 | 24 | FAIL |
 | L10 | charge | 1.05 | FAIL | 0.834 | 72 | FAIL |
 | L10 | nova | 1.29 | FAIL | 1.0 | 18 | FAIL |
