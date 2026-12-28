@@ -1,0 +1,25 @@
+{
+ "target_body_h": 83,
+ "heights_before": {
+  "e3_bonebreaker": 88,
+  "e3_broodmother": 73,
+  "e3_demolisher": 89,
+  "e3_colossus": 77,
+  "e3_reaper": 89
+ },
+ "factors": {
+  "e3_bonebreaker": 0.9432,
+  "e3_broodmother": 1.137,
+  "e3_demolisher": 0.9326,
+  "e3_colossus": 1.0779,
+  "e3_reaper": 0.9326
+ },
+ "heights_after": {
+  "e3_bonebreaker": 84,
+  "e3_broodmother": 85,
+  "e3_demolisher": 84,
+  "e3_colossus": 84,
+  "e3_reaper": 83
+ },
+ "note": "превью; игра не менялась; тень — текущая таблица BOSS_SHADOW"
+}
