@@ -27,6 +27,7 @@ from juice import GUILLO_FLASH_S  # вспышка импульса Гильот
 import juice as juice_fx  # VISUAL_JUICE читается в момент попадания: харнесс выключает его на ходу (шаг 30.1)
 
 import skilltree
+import fields as arena_fields  # ход 27: авторские поля — фон арены (коллизии не меняются)
 from appdir import data_path
 from assets import (
     FLOOR_CLEAN_VARIANTS,
@@ -644,8 +645,21 @@ class Game:
         tiles = level_tileset(self.assets, lvl)
         rows, cols = len(self.floor_map), len(self.floor_map[0])
         self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
+        self._apply_level_field(lvl)
         self.particles.floor_sink = self._stamp_floor
         self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl)  # фон биома, сид — номер уровня
+
+    def _apply_level_field(self, lvl: int) -> None:
+        """Ход 27: авторское поле — фон арены поверх процедурного пола. Коллизии, препятствия и волны не меняются.
+        Поле покрывает арену (кроп/кратный масштаб); непокрытая полоса остаётся процедурной (см. fields.py)."""
+        if not arena_fields.ENABLED:  # решение автора: поля выключены до решения по правилу покоя R120
+            return
+        assert self.level_rt is not None and self.floor_surf is not None
+        layers = arena_fields.level_field_layers(lvl, self.level_rt.level_def.arena_w, self.level_rt.level_def.arena_h)
+        if layers is None:
+            return
+        surf, rect = layers
+        self.floor_surf.blit(surf, (0, 0), area=rect)
 
     def _stamp_floor(self, x: float, y: float, radius: float, kind: str) -> None:
         """Штамп декали в пререндеренный пол (кровь, кислота, воронка)."""
