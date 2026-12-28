@@ -28,6 +28,7 @@ import juice as juice_fx  # VISUAL_JUICE читается в момент поп
 
 import skilltree
 import fields as arena_fields  # ход 27: авторские поля — фон арены (коллизии не меняются)
+import obstacles  # ход 28: маски препятствий (данные и отладочная отрисовка; коллизии — levels.py)
 from appdir import data_path
 from assets import (
     FLOOR_CLEAN_VARIANTS,
@@ -646,8 +647,17 @@ class Game:
         rows, cols = len(self.floor_map), len(self.floor_map[0])
         self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
         self._apply_level_field(lvl)
+        self._apply_obstacle_debug(lvl)  # ход 28: отладка масок; OBSTACLE_DEBUG = none — не рисует
         self.particles.floor_sink = self._stamp_floor
         self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl)  # фон биома, сид — номер уровня
+
+    def _apply_obstacle_debug(self, lvl: int) -> None:
+        """Ход 28: отладочный слой клеток масок поверх пола. По умолчанию (none) — ничего не делает;
+        маски для логики не используются (препятствия — levels.py)."""
+        if obstacles.OBSTACLE_DEBUG == "none" or self.floor_surf is None or self.level_rt is None:
+            return
+        grid = obstacles.grid_for_level(lvl, self.level_rt.level_def.arena_w, self.level_rt.level_def.arena_h)
+        obstacles.draw_debug(self.floor_surf, grid, obstacles.OBSTACLE_DEBUG)
 
     def _apply_level_field(self, lvl: int) -> None:
         """Ход 27: авторское поле — фон арены поверх процедурного пола. Коллизии, препятствия и волны не меняются.
