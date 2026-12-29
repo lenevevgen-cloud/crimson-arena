@@ -287,11 +287,13 @@ AI3_BODY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "classes
 # Кадр = корпус и голени (строки 0..53) без изменений + стопы (строки 54..63) сдвинуты вверх по фазе.
 # (сдвиг левой, сдвиг правой стопы), px. Четыре различных кадра ходьбы; 0 — исходное тело.
 AI3_FOOT_TOP = 54
-AI3_WALK_LIFTS = ((0, 0), (-2, 0), (0, -2), (-1, -1))
+# Ход 30, задача 4 (замечание автора: ноги дёргаются): 8 полушагов одного цикла — подъём стопы по синусоиде
+# (левая стопа: 0→-2→0, правая: 0→-2→0 со сдвигом полцикла). Соседние кадры различны; вариант 4 кадров — отклонён.
+AI3_WALK_LIFTS = ((0, 0), (-1, 0), (-2, 0), (-1, 0), (0, 0), (0, -1), (0, -2), (0, -1))
 
 
 def _ai3_walk_cycle(src: pygame.Surface) -> List[pygame.Surface]:
-    """4 кадра ходьбы 64×64 из одного тела ИИ3: стопы поднимаются попеременно."""
+    """8 кадров ходьбы 64×64 из одного тела ИИ3 (полушаги): стопы поднимаются попеременно."""
     frames: List[pygame.Surface] = []
     for lift_l, lift_r in AI3_WALK_LIFTS:
         f = pygame.Surface((64, 64), pygame.SRCALPHA)
@@ -304,7 +306,7 @@ def _ai3_walk_cycle(src: pygame.Surface) -> List[pygame.Surface]:
 
 def _ai3_body_frames(cid: str) -> Dict[str, List[pygame.Surface]]:
     """{направление: 8 кадров} для классов ИИ3 в бою: тело 68×68 (смещение (2, 4)), влево — зеркало, вверх/вниз — боковой кадр.
-    Кадры 0..3 — ходьба (pick_frame: moving → frames[anim % 4]); 4..7 — покой и выстрел — исходное тело (N1)."""
+    Кадры 0..7 — ходьба (pick_frame: moving → frames[int(anim) % 8], anim — по пути); 8..11 — покой и выстрел — исходное тело."""
     src = pygame.image.load(os.path.join(AI3_BODY_DIR, AI3_CLASS_FILE[cid] + ".png")).convert_alpha()
     if src.get_size() != (64, 64):
         raise ValueError(f"{cid}: тело ИИ3 {src.get_size()}, ожидалось 64×64")

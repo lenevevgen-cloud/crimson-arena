@@ -158,6 +158,45 @@ def test_start_button_opens_level_select_at_first_available():
     assert g._level_focus == 1
 
 
+def test_routes_only_to_selected_area():
+    """Замечание автора (ход 30, задача 4): пунктир — только к выбранной области; без выбора — ни одной линии,
+    у остальных областей — отсутствует полностью. Проверка: подменяем _dashed_line и считаем вызовы."""
+    import hud as HUD
+    import level_map as LM
+    g, _ = _select_game(unlocked=3)
+    calls = []
+    orig = HUD._dashed_line
+
+    def rec(surf, color, a, b, width=2, dash=10.0, gap=7.0):
+        calls.append((tuple(color), a, b))
+        return orig(surf, color, a, b, width, dash, gap)
+
+    HUD._dashed_line = rec
+    try:
+        g.hud._open_biome = None
+        g.draw()
+        assert calls == [], f"без выбора пунктиров быть не должно: {len(calls)}"
+        g.hud.open_level_panel_for(g.save, 0)
+        sel = g.hud._open_biome
+        assert sel is not None, "панель выбранной области открыта"
+        calls.clear()
+        g.draw()
+        assert len(calls) == 1, f"пунктир только к выбранной области: {len(calls)} линий"
+        _, a, b = calls[0]
+        cx, cy = g.hud._biome_screen_xy(sel)
+        assert abs(b[0] - cx) <= HUD.LEVEL_MARKER_R + 10 and abs(b[1] - cy) <= HUD.LEVEL_MARKER_R + 10, \
+            "линия должна заканчиваться у маркера выбранной области"
+        for other in LM.BIOMES:
+            if other is sel:
+                continue
+            ox, oy = g.hud._biome_screen_xy(other)
+            assert not (abs(b[0] - ox) <= HUD.LEVEL_MARKER_R and abs(b[1] - oy) <= HUD.LEVEL_MARKER_R), \
+                "конец линии попадает в маркер другой области"
+    finally:
+        HUD._dashed_line = orig
+    print("  пунктир: без выбора — 0 линий; с выбором — 1, к маркеру выбранной области")
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     fails = 0

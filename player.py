@@ -25,6 +25,8 @@ from weapons import SHOP_HOMING_TURN, WEAPONS, WEAPON_ORDER, Bullet, make_bullet
 # --- Числа контрольного проекта (истина по балансу) ---
 BASE_SPEED = 245.0
 DASH_SPEED = 720.0
+# Шаг ходьбы (ход 30, задача 4): кадр анимации ног меняется каждые WALK_STEP_PX пройденных px, а не по времени
+WALK_STEP_PX = 30.0
 DASH_TIME = 0.16
 DASH_COOLDOWN = 1.65
 PLAYER_RADIUS = 15.0
@@ -228,6 +230,7 @@ class Player:
         self.shop_ranks: Dict[str, int] = {}
 
         self.anim_timer = 0.0
+        self.walk_dist = 0.0          # пройденный путь при ходьбе (фаза анимации = walk_dist / WALK_STEP_PX)
         self.moving = False
         self.facing = "down"
 
@@ -465,12 +468,8 @@ class Player:
                 vx, vy = 0.0, 0.0
                 self.moving = False
 
-        if self.moving:
-            self.anim_timer += dt * 10.0
-        else:
-            self.anim_timer = 0.0
-
         # Движение + отбрасывание с затуханием
+        x_prev, y_prev = self.x, self.y
         self.x += (vx + self.kvx) * dt
         self.y += (vy + self.kvy) * dt
         damp = max(0.0, 1.0 - 10.0 * dt)
@@ -497,6 +496,11 @@ class Player:
         # Жёсткий клип последним шагом (баг 9.1): выталкивание от препятствий у края могло вывести игрока за арену.
         self.x = max(ARENA_INSET, min(aw - ARENA_INSET, self.x))
         self.y = max(ARENA_INSET, min(ah - ARENA_INSET, self.y))
+
+        # Фаза ходьбы — по фактически пройденному пути (у стены, без смещения, ноги не бегут на месте)
+        if self.moving:
+            self.walk_dist += math.hypot(self.x - x_prev, self.y - y_prev)
+        self.anim_timer = self.walk_dist / WALK_STEP_PX
 
         return is_dashing, dx, dy
 

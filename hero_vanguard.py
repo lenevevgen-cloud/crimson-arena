@@ -160,12 +160,16 @@ def frames_for(skin: Optional[Dict[str, Tuple[int, int, int]]] = None) -> Dict[s
 
 def pick_frame(frames: List[pygame.Surface], anim_t: float, moving: bool, shooting: bool,
                recoil: float = 0.0) -> pygame.Surface:
-    """Кадр по состоянию. 4 кадра (старый набор) — прежняя логика шага."""
+    """Кадр по состоянию. Раскладка: [кадры ходьбы…, покой ×2, выстрел ×2]; ходьба — walk_n = len − 4
+    (базовый набор 4, класс ИИ3 — 8 полушагов; ход 30, задача 4). Фаза anim_t — по пути (player.walk_dist)."""
     if len(frames) < 8:
         return frames[int(anim_t) % len(frames)]
+    walk_n = len(frames) - 4
+    idle_slot = walk_n
+    shoot_slot = walk_n + 2
     if shooting:
-        return frames[SHOOT_SLOT if recoil > 0.5 else SHOOT_SLOT + 1]
+        return frames[shoot_slot if recoil > 0.5 else shoot_slot + 1]
     if moving:
-        return frames[int(anim_t) % 4]
+        return frames[int(anim_t) % walk_n]
     ticks = pygame.time.get_ticks() if pygame.get_init() else 0
-    return frames[IDLE_SLOT + (ticks // 500) % 2]
+    return frames[idle_slot + (ticks // 500) % 2]

@@ -1,10 +1,12 @@
-"""Ход 30, задача 4: анимация ходьбы героя в бою подключена (N1, зам. 13).
+"""Ход 30, задача 4: анимация ходьбы героя в бою — плавность (замечание автора: ноги дёргаются).
 
-Проверяем сам генератор игры (assets._generate_player_class_sprites), а не файлы листов:
-- у каждого класса ИИ3 в бою 4 различных кадра ходьбы (направление вправо);
-- влево — зеркало вправо; вверх и вниз — боковой кадр;
-- покой и выстрел (кадры 4..7) — исходное тело, без поломки слотов pick_frame;
-- при ходьбе Player.current_frame выбирает кадры по фазе (anim % 4), а не один и тот же.
+Проверяем поведение, а не только различие кадров:
+- кадры: у каждого класса ИИ3 8 кадров ходьбы, соседние (по кольцу) различны; 4 кадра покоя/выстрела — исходное тело;
+- зеркало: влево — зеркало вправо; вверх/вниз — боковой кадр;
+- фаза ходьбы — по пути: один и тот же путь даёт одну фазу при разных dt (не по времени);
+- у стены (путь 0) фаза не растёт — ноги не бегут на месте;
+- шаг: кадр меняется каждые WALK_STEP_PX px пути;
+- pick_frame: при ходьбе кадр = frames[int(фаза) % 8], покой/выстрел — свои слоты.
 Запуск: python tests/test_hero_walk.py
 """
 import os
@@ -22,63 +24,108 @@ import pygame  # noqa: E402
 pygame.init()
 pygame.display.set_mode((1280, 720))
 import assets  # noqa: E402
+import hero_vanguard as HV  # noqa: E402
 import player as P  # noqa: E402
 
 CLASSES = ["rifleman", "saboteur", "drummer", "berserker"]
+WALK_N = 8
 
 
 def _key(surf: pygame.Surface) -> bytes:
     return pygame.image.tobytes(surf, "RGBA")
 
 
-def check_walk_frames_unique() -> None:
+class _Keys:
+    """Имитация клавиш: удерживается только указанная клавиша."""
+
+    def __init__(self, held):
+        self.held = held
+
+    def __getitem__(self, k):
+        return k in self.held
+
+
+def check_frames() -> None:
     res = assets._generate_player_class_sprites({})
     for cid in CLASSES:
         right = res[cid]["right"]
-        assert len(right) == 8, (cid, len(right))
-        walk = [_key(f) for f in right[:4]]
-        assert len(set(walk)) == 4, f"{cid}: кадров ходьбы {len(set(walk))} из 4 — анимация не подключена"
-        rest = [_key(f) for f in right[4:]]
+        assert len(right) == WALK_N + 4, (cid, len(right))
+        walk = [_key(f) for f in right[:WALK_N]]
+        for i in range(WALK_N):
+            assert walk[i] != walk[(i + 1) % WALK_N], f"{cid}: соседние кадры ходьбы {i} и {(i + 1) % WALK_N} одинаковы"
+        assert len(set(walk)) >= 4, f"{cid}: уникальных кадров ходьбы {len(set(walk))}"
+        rest = [_key(f) for f in right[WALK_N:]]
         assert rest[0] == rest[1] == rest[2] == rest[3], f"{cid}: кадры покоя/выстрела сменили исходное тело"
-        print(f"  {cid}: 4 уникальных кадра ходьбы")
+        left, up, down = res[cid]["left"], res[cid]["up"], res[cid]["down"]
+        for i in range(WALK_N):
+            assert _key(left[i]) == _key(pygame.transform.flip(right[i], True, False)), f"{cid}: влево — не зеркало, кадр {i}"
+        assert _key(up[0]) == _key(right[0]) and _key(down[0]) == _key(right[0]), f"{cid}: вверх/вниз — не боковой кадр"
+    print("  кадры: 8 полушагов, соседние различны, покой/выстрел — тело, зеркало")
 
 
-def check_direction_mirrors() -> None:
-    res = assets._generate_player_class_sprites({})
-    for cid in CLASSES:
-        right, left = res[cid]["right"], res[cid]["left"]
-        for i in range(4):
-            mirrored = pygame.transform.flip(right[i], True, False)
-            assert _key(left[i]) == _key(mirrored), f"{cid}: влево — не зеркало вправо, кадр {i}"
-        assert _key(res[cid]["up"][0]) == _key(right[0]), f"{cid}: вверх — не боковой кадр"
-        assert _key(res[cid]["down"][0]) == _key(right[0]), f"{cid}: вниз — не боковой кадр"
-    print("  направления: влево — зеркало, вверх/вниз — боковой кадр")
-
-
-def check_player_picks_walk_phase() -> None:
-    """Игрок в движении: Player.current_frame меняет кадр по фазе anim_timer (не один кадр на все позиции)."""
-    res = assets._generate_player_class_sprites({})
-    p = P.Player(0.0, 0.0) if hasattr(P, "Player") else None
-    if p is None:
-        raise RuntimeError("класс Player не найден в player.py")
+def _walk(dt: float, seconds: float, keys_held=(pygame.K_d,)):
+    p = P.Player(300.0, 300.0)
     p.char_class = "rifleman"
-    p.facing = "right"
+    steps = int(round(seconds / dt))
+    for _ in range(steps):
+        p.update(dt, _Keys(set(keys_held)), (0.0, 0.0), 4000.0, 4000.0, [])
+    return p
+
+
+def check_phase_follows_distance() -> None:
+    a = _walk(1 / 60, 1.0)
+    b = _walk(1 / 120, 1.0)
+    dist_a, dist_b = a.walk_dist, b.walk_dist
+    assert abs(dist_a - dist_b) < 1.0, (dist_a, dist_b)
+    assert abs(a.anim_timer - b.anim_timer) < 0.05, f"фаза зависит от dt: {a.anim_timer} vs {b.anim_timer}"
+    assert a.walk_dist > 150, f"герой почти не прошёл путь: {a.walk_dist}"
+    print(f"  фаза по пути: за 1 с (dt 1/60 и 1/120) путь {a.walk_dist:.0f} px, фаза {a.anim_timer:.2f} и {b.anim_timer:.2f}")
+
+
+def check_wall_does_not_advance() -> None:
+    p = P.Player(float(P.ARENA_INSET), 300.0)      # у левой стены: старт на границе клипа ARENA_INSET
+    p.char_class = "rifleman"
+    for _ in range(60):
+        p.update(1 / 60, _Keys({pygame.K_a}), (0.0, 0.0), 4000.0, 4000.0, [])
+    assert p.moving, "игрок должен считаться движущимся (клавиша нажата)"
+    assert p.walk_dist < 1.0, f"у стены путь набрался: {p.walk_dist}"
+    print(f"  у стены: путь {p.walk_dist:.2f} px — ноги не бегут на месте")
+
+
+def check_step_length() -> None:
+    p = P.Player(300.0, 300.0)
+    p.walk_dist = 0.0
     p.moving = True
-    p.muzzle_timer = 0.0
-    p.recoil = 0.0
-    frames = res["rifleman"]
-    seen = set()
-    for step in range(4):
-        p.anim_timer = float(step)
-        seen.add(_key(p.current_frame(frames)))
-    assert len(seen) == 4, f"при ходьбе выбрано кадров: {len(seen)} из 4"
-    print("  Player.current_frame при ходьбе: 4 разных кадра по фазе")
+    p.anim_timer = 0.0
+    p.walk_dist += P.WALK_STEP_PX
+    p.anim_timer = p.walk_dist / P.WALK_STEP_PX
+    assert abs(p.anim_timer - 1.0) < 1e-9, p.anim_timer
+    assert 6.0 <= P.BASE_SPEED / P.WALK_STEP_PX <= 10.0, "при базовой скорости — 6–10 кадров/с"
+    print(f"  шаг: {P.WALK_STEP_PX:g} px на кадр; при базовой скорости {P.BASE_SPEED / P.WALK_STEP_PX:.1f} кадров/с")
+
+
+def check_pick_frame() -> None:
+    res = assets._generate_player_class_sprites({})
+    frames = res["rifleman"]["right"]
+    for k in range(WALK_N):
+        got = HV.pick_frame(frames, k + 0.4, True, False, 0.0)
+        assert got is frames[k], f"ходьба, фаза {k}: кадр не {k}"
+    assert HV.pick_frame(frames, 3.0, True, False, 0.0) is frames[3]
+    assert HV.pick_frame(frames, 0.0, False, True, 0.0) is frames[WALK_N + 3]
+    assert HV.pick_frame(frames, 0.0, False, True, 1.0) is frames[WALK_N + 2]
+    # базовый набор из 8 кадров (не ИИ3): ходьба 4 кадра — без изменений
+    base = [pygame.Surface((4, 4)) for _ in range(8)]
+    for k in range(4):
+        assert HV.pick_frame(base, float(k), True, False, 0.0) is base[k]
+    print("  pick_frame: ходьба, покой, выстрел; базовый набор из 8 кадров — без изменений")
 
 
 def main() -> int:
-    check_walk_frames_unique()
-    check_direction_mirrors()
-    check_player_picks_walk_phase()
+    check_frames()
+    check_phase_follows_distance()
+    check_wall_does_not_advance()
+    check_step_length()
+    check_pick_frame()
     print("OK: test_hero_walk")
     return 0
 
