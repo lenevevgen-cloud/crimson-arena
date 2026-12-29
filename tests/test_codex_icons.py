@@ -119,14 +119,28 @@ def test_weapon_icons_fill_contain_box() -> None:
         assert any(img.get_at((x, y)).a > 0 for x in range(CI.BOX) for y in range(CI.BOX)), f"{wid}: пустой спрайт"
 
 
-def test_class_badges_one_template_distinct_colour_and_detail() -> None:
-    icons = _game().assets["icons"]
-    cids = list(CHARACTER_CLASSES)
+CI_CLASS_IDS = ("rifleman", "saboteur", "drummer", "berserker")  # = assets.AI3_CLASS_IDS
+
+
+def test_class_icons_are_class_sprites_not_drawn_badges() -> None:
+    """Ход 30, п.2: значок класса — кадр класса из генератора (тот же, что в бою), не нарисованный шестиугольник.
+    Проверка: значок = обрезка кадра покоя (индекс 8) без масштабирования; классы различаются; тело целиком в боксе."""
+    g = _game()
+    icons = g.assets["icons"]
+    pc = g.assets["player_classes"]
+    cids = list(CI_CLASS_IDS)
     datas = [pygame.image.tobytes(icons[f"cls:{c}"], "RGBA") for c in cids]
-    assert len(set(datas)) == len(cids), "бейджи классов различаются"
-    cols = [CI.CLASS_BADGE_SPEC[c][0] for c in cids]
-    dets = [CI.CLASS_BADGE_SPEC[c][1] for c in cids]
-    assert len(set(cols)) == len(cids) and len(set(dets)) == len(cids), (cols, dets)
+    assert len(set(datas)) == len(cids), "значки классов не различаются"
+    for c in cids:
+        img = icons[f"cls:{c}"]
+        assert img.get_size() == (CI.CLASS_ICON_BOX, CI.CLASS_ICON_BOX), (c, img.get_size())
+        frame = pc[c]["down"][8]
+        r = frame.get_bounding_rect()
+        expect = CI.make_class_icon(frame)
+        assert pygame.image.tobytes(expect, "RGBA") == datas[cids.index(c)], f"{c}: значок не равен кадру класса"
+        body = img.get_bounding_rect()
+        assert body.w == r.w and body.h == r.h, f"{c}: масштаб не 1:1 ({body.size} против {r.size})"
+        assert body.w <= CI.CLASS_ICON_BOX - 2 * CI.CLASS_ICON_PAD and body.h <= CI.CLASS_ICON_BOX - 2 * CI.CLASS_ICON_PAD, c
 
 
 def test_upgrade_card_lines_fit_or_are_listed() -> None:

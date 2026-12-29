@@ -1827,8 +1827,8 @@ class AssetBuild:
             ic.update(_generate_evolution_icons(ic, p["weapons"]))  # шаг 30.1, п.3в
             for wid, spr in p["weapons"].items():
                 ic[f"wpn:{wid}"] = codex_icons.make_weapon_icon(spr)
-            for cid in codex_icons.CLASS_BADGE_SPEC:
-                ic[f"cls:{cid}"] = codex_icons.make_class_badge(cid)
+            for cid in AI3_CLASS_IDS:  # ход 30, п.2: значок = кадр класса из генератора (как в бою)
+                ic[f"cls:{cid}"] = codex_icons.make_class_icon(p["player_classes"][cid]["down"][8])
             p["icons"] = ic
 
         def items() -> None:

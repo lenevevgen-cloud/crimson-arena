@@ -359,40 +359,10 @@ def build_upgrade_icons(uids) -> Dict[str, pygame.Surface]:
 
 
 # ----------------------------------------------------------------------
-# Бейджи классов (шаг 30.1, п.4в): один шаблон (шестиугольник), разные цвет и деталь.
-CLASS_BADGE_SPEC: Dict[str, Tuple[Tuple[int, int, int], str]] = {
-    "rifleman": ((110, 170, 255), "bullet"),
-    "saboteur": ((120, 230, 150), "bolt"),
-    "drummer": ((255, 170, 90), "drum"),
-    "berserker": ((235, 80, 80), "claws"),
-}
-
-
-def _badge_detail(surf: pygame.Surface, det: str, c: Tuple[int, int, int]) -> None:
-    d = pygame.draw
-    if det == "bullet":
-        d.rect(surf, c, (17, 12, 6, 16))
-        d.polygon(surf, c, [(17, 12), (23, 12), (20, 6)])
-    elif det == "bolt":
-        d.polygon(surf, c, [(22, 9), (14, 22), (19, 22), (17, 31), (26, 17), (21, 17)])
-    elif det == "drum":
-        d.circle(surf, c, CENTER, 9, 3)
-        d.circle(surf, c, CENTER, 3)
-    elif det == "claws":
-        for x in (14, 20, 26):
-            d.line(surf, c, (x, 9), (x - 4, 31), 3)
-    else:
-        raise KeyError(f"нет детали {det!r}")
-
-
-def make_class_badge(cid: str) -> pygame.Surface:
-    col, det = CLASS_BADGE_SPEC[cid]  # KeyError: нет класса — ошибка сборки
-    surf = pygame.Surface((BOX, BOX), pygame.SRCALPHA)
-    hexa = [(20 + 18 * math.cos(math.pi / 3 * k + math.pi / 6), 20 + 18 * math.sin(math.pi / 3 * k + math.pi / 6)) for k in range(6)]
-    pygame.draw.polygon(surf, (24, 28, 38), hexa)
-    pygame.draw.polygon(surf, col, hexa, 2)
-    _badge_detail(surf, det, col)
-    return surf
+# Значки классов (ход 30, пункт 2): кадр класса из генератора assets (тот же спрайт, что в бою),
+# без своего рисунка. Раньше — нарисованный шестиугольник с деталью (CLASS_BADGE_SPEC) — отклонено автором.
+CLASS_ICON_BOX = 68  # холст героя и бестиарий (BEST_ICON_BOX); тело класса до 63 px (ход 30, п.2)
+CLASS_ICON_PAD = 2
 
 
 ICON_PAD = 3  # N4 (зам. 3): поле от края коробки — контур ствола не упирается в край карточки
@@ -409,4 +379,20 @@ def make_weapon_icon(sprite: pygame.Surface, box: int = BOX) -> pygame.Surface:
     scaled = pygame.transform.scale(src, (w * k, h * k))  # nearest, целый масштаб
     out = pygame.Surface((box, box), pygame.SRCALPHA)
     out.blit(scaled, scaled.get_rect(center=(box // 2, box // 2)))
+    return out
+
+
+def make_class_icon(frame: pygame.Surface, box: int = CLASS_ICON_BOX) -> pygame.Surface:
+    """Значок класса: кадр класса (как в бою) — обрезка по содержимому, поле ICON_PAD, без масштабирования.
+    Тело, не влезающее в бокс, — исключение, а не сжатие (пиксель-арт не пережимаем)."""
+    r = frame.get_bounding_rect()
+    if r.w == 0 or r.h == 0:
+        raise ValueError("кадр класса пуст")
+    src = frame.subsurface(r).copy()
+    w, h = src.get_size()
+    inner = box - 2 * CLASS_ICON_PAD
+    if w > inner or h > inner:
+        raise ValueError(f"тело класса {w}×{h} не вмещается в {inner} px без нецелого масштаба")
+    out = pygame.Surface((box, box), pygame.SRCALPHA)
+    out.blit(src, src.get_rect(center=(box // 2, box // 2)))
     return out
