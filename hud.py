@@ -2155,6 +2155,10 @@ class HUD:
         N5: если есть роль ai2 — кадр ai2 без оттенка (в бою ai2 по роли не окрашивается)."""
         cache = self._bestiary_sprites
         if entry.key not in cache:
+            ov = bestiary.load_override(entry.key)  # ход 30, п.4: авторская иконка, если есть
+            if ov is not None:
+                cache[entry.key] = self._icon_contain(ov, BEST_ICON_BOX)
+                return cache[entry.key]
             role_frame = self._role_frame(entry, sprites)
             if role_frame is not None:
                 cache[entry.key] = self._icon_contain(role_frame, BEST_ICON_BOX)
@@ -2192,6 +2196,11 @@ class HUD:
         Встреченный вид — цветной, неизвестный — силуэт (тот же серый фильтр, что у старых карточек)."""
         cache = self._new_icons
         if mtype not in cache:
+            ov = bestiary.load_override(mtype)  # ход 30, п.4: авторская иконка, если есть
+            if ov is not None:
+                cache[mtype] = self._icon_contain(ov, BEST_ICON_BOX)
+                img = cache[mtype]
+                return img if met else self._codex_silhouette(img)
             m = bestiary.make_icon_monster(mtype)
             canvas = pygame.Surface((120, 120), pygame.SRCALPHA)
             m.draw(canvas, m.x - 60, m.y - 60, {})  # монстр в центре холста

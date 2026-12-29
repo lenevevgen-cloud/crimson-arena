@@ -118,6 +118,38 @@ def test_menu_has_no_records_button_or_best_line() -> None:
     assert "skills" not in menu_fx.MENU_ORDER, "«ДЕРЕВО УМЕНИЙ» переехало из меню в лагерь (решение автора)"
 
 
+def test_authored_bestiary_icon_override_replaces_card_art() -> None:
+    """Ход 30, п.4: механизм подмены. Файл bestiary_icons/<вид>.png меняет карточку (старая и новая); без файла — прежняя отрисовка.
+    Значки самих монстров не меняются. Проверяем пиксели: с подменой ≠ без подмены; для вида без файла — равно."""
+    old_dir = B.BESTIARY_ICON_DIR
+    tmp = tempfile.mkdtemp(prefix="best_ov_")
+    try:
+        art = pygame.Surface((40, 40), pygame.SRCALPHA)
+        art.fill((255, 0, 255, 255))
+        pygame.image.save(art, os.path.join(tmp, "zombie.png"))
+        pygame.image.save(art, os.path.join(tmp, "burrower.png"))
+        B.BESTIARY_ICON_DIR = os.path.join(tmp, "none_here")  # без подмены
+        g0 = _game_all_met()
+        es = {e.mtype: e for e in B.entries(g0.save)}
+        base_old = pygame.image.tobytes(g0.hud._bestiary_sprite(es["zombie"], g0.assets["monsters"]), "RGBA")
+        base_new = pygame.image.tobytes(g0.hud._new_icon("burrower", True), "RGBA")
+        base_other = pygame.image.tobytes(g0.hud._bestiary_sprite(es["sprinter"], g0.assets["monsters"]), "RGBA")
+        B.BESTIARY_ICON_DIR = tmp  # с подменой
+        g1 = _game_all_met()
+        es1 = {e.mtype: e for e in B.entries(g1.save)}
+        ov_old = pygame.image.tobytes(g1.hud._bestiary_sprite(es1["zombie"], g1.assets["monsters"]), "RGBA")
+        ov_new = pygame.image.tobytes(g1.hud._new_icon("burrower", True), "RGBA")
+        ov_other = pygame.image.tobytes(g1.hud._bestiary_sprite(es1["sprinter"], g1.assets["monsters"]), "RGBA")
+        assert ov_old != base_old, "подмена не применилась к старой карточке"
+        assert ov_new != base_new, "подмена не применилась к новой карточке"
+        assert ov_other == base_other, "вид без файла изменился"
+        ov = B.load_override("zombie")
+        assert ov is not None and ov.get_size() == (40, 40)
+        assert B.override_path("boss:6") is None  # нет файла — None, без исключения
+    finally:
+        B.BESTIARY_ICON_DIR = old_dir
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:

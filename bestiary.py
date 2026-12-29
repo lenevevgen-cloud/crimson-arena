@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Callable, Dict, Optional, Tuple
 
@@ -91,6 +92,27 @@ def numbers_text(mtype: str) -> str:
         return (f"HP {_ru(MN.COLLECTOR_HP)} · {_ru(MN.COLLECTOR_SPEED)} px/с · "
                 f"канал подбора {_ru(MN.COLLECTOR_CHANNEL_S)} с · без контакта")
     raise KeyError(mtype)
+
+
+# Ход 30, пункт 4: подмена иконок бестиария авторскими картинками (значки «мыло» — решение автора).
+# Файл bestiary_icons/<ключ>.png (ключ: тип монстра, для боссов «boss_N» вместо «boss:N») — заменяет
+# отрисовку в карточке; нет файла — прежний путь. Картинка проходит тот же contain в BEST_ICON_BOX.
+BESTIARY_ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bestiary_icons")
+
+
+def override_path(key: str) -> Optional[str]:
+    """Путь к авторской иконке вида или None. Ключ с «:» (boss:N) сохраняется в имени файла как «boss_N»."""
+    path = os.path.join(BESTIARY_ICON_DIR, key.replace(":", "_") + ".png")
+    return path if os.path.isfile(path) else None
+
+
+def load_override(key: str):
+    """Поверхность авторской иконки или None. Загрузка — без кэша здесь (кэшируют карточки в hud)."""
+    path = override_path(key)
+    if path is None:
+        return None
+    import pygame
+    return pygame.image.load(path).convert_alpha()
 
 
 def make_icon_monster(mtype: str) -> "mon.Monster":
