@@ -358,8 +358,12 @@ BANNER_PAD = 12  # по вертикали: 6 сверху, 2 между стр�
 # вокруг героя; компактная панель расходников; полоса босса появляется и исчезает плавно.
 HP_FILL_COL = (196, 44, 54)      # заливка HP — темнее хвоста (правка автора, ход 30)
 HP_TAIL_S = 0.5                  # хвост урона затухает за 0.5 с
-HP_TAIL_ALPHA_START = 0.40       # хвост урона — призрак потерянного HP: цвет заливки, непрозрачность 40 % у стыка
-HP_TAIL_ALPHA_END = 0.12         # и плавно до 12 % у правого края полосы (правка автора: 35–45 % → 10–15 %)
+HP_TRACK_COL = (38, 22, 26)         # подложка полосы HP
+HP_TAIL_COL = (170, 40, 48)      # цвет хвоста урона — заливка, чуть приглушённая (темнее заливки на красном канале, заметно светлее трека)
+HP_TAIL_ALPHA_START = 0.70       # хвост урона: непрозрачность 70 % у стыка с текущим HP …
+HP_TAIL_ALPHA_END = 0.20         # … плавно до 20 % у правого края полосы (правка автора 5: удар должен читаться сразу)
+HP_TAIL_JOIN_PX = 3              # мини-градиент на стыке заливки и хвоста, 3 px — без резкой границы
+HP_EDGE_COL = (240, 120, 120)    # кайма 1 px по правому краю заливки — светло-красная (правка автора 5)
 HP_TAIL_MIN_PX = 4               # короткий удар всё равно виден
 DASH_RING_R = 18                 # радиус кольца отката: чуть больше хитбокса героя (PLAYER_RADIUS = 15)
 DASH_RING_W = 2                  # толщина дуги отката, px
@@ -858,20 +862,23 @@ class HUD:
         """Полоса HP (правка автора, ход 30): сплошная полоса без делений; хвост урона — полупрозрачный призрак
         потерянного HP внутри полосы (темнее заливки), гаснет за HP_TAIL_S. Рамка и текст HP — прежние."""
         bx, by, bw, bh = 26, 26, 266, 22
-        track = (38, 22, 26)
+        track = HP_TRACK_COL
         pygame.draw.rect(surf, track, (bx, by, bw, bh), border_radius=4)
         self._draw_hp_tail(surf, ratio, self._hp_tail_alpha(), bx, by, bw, bh)
         fill_w = int(bw * ratio)
         if fill_w > 0:
             pygame.draw.rect(surf, HP_FILL_COL, (bx, by, fill_w, bh), border_radius=4)
+        if 0 < fill_w < bw:   # кайма по правому краю заливки (правка автора 5): край читается как оформление, не обрыв
+            ex = bx + fill_w - 1
+            pygame.draw.line(surf, HP_EDGE_COL, (ex, by + 4), (ex, by + bh - 5))
 
     def _draw_hp_tail(self, surf: pygame.Surface, ratio: float, a: float, bx: int, by: int, bw: int, bh: int) -> None:
-        """Хвост урона (правка автора, третий круг): ПОЛУПРОЗРАЧНЫЙ призрак потерянного HP — тот же цвет, что заливка,
-        непрозрачность ≈40 % у стыка с текущим HP и плавно ≈12 % у правого края полосы; темнее и спокойнее заливки.
-        Гаснет за HP_TAIL_S (множитель a). Внутри полосы, без отдельного блока; углы — как у подложки (маска)."""
+        """Хвост урона (правка автора 5): полупрозрачный призрак потерянного HP — цвет HP_TAIL_COL (темнее заливки),
+        непрозрачность 70 % у стыка с текущим HP и плавно 20 % у правого края. На стыке — мини-градиент HP_TAIL_JOIN_PX
+        от заливки к хвосту, без резкой границы. Гаснет за HP_TAIL_S (множитель a). Внутри полосы; углы — как у подложки."""
         if a <= 0.0 or self._hp_tail_from <= ratio:
             return
-        x1 = int(round(bw * ratio))
+        x1 = int(bw * ratio)                       # первый пиксель потерянного HP — ровно за заливкой (как fill_w)
         x2 = min(bw, max(int(round(bw * self._hp_tail_from)), x1 + HP_TAIL_MIN_PX))
         if x2 <= x1:
             return
@@ -880,7 +887,15 @@ class HUD:
         for xi in range(x1, x2):
             frac = (xi - x1) / span
             k = a * (HP_TAIL_ALPHA_START + (HP_TAIL_ALPHA_END - HP_TAIL_ALPHA_START) * frac)
-            pygame.draw.line(tail, HP_FILL_COL + (int(round(255 * k)),), (xi, 0), (xi, bh - 1))
+            j = xi - x1
+            if j < HP_TAIL_JOIN_PX:
+                # стык: opaque-пиксель, смесь заливки и хвоста над треком (без резкой границы)
+                t = (j + 1) / (HP_TAIL_JOIN_PX + 1)
+                over = tuple(int(round(track_c + k * (tail_c - track_c))) for track_c, tail_c in zip(HP_TRACK_COL, HP_TAIL_COL))
+                rgb = tuple(int(round(f + (o - f) * t)) for f, o in zip(HP_FILL_COL, over))
+                pygame.draw.line(tail, rgb + (255,), (xi, 0), (xi, bh - 1))
+            else:
+                pygame.draw.line(tail, HP_TAIL_COL + (int(round(255 * k)),), (xi, 0), (xi, bh - 1))
         mask = pygame.Surface((bw, bh), pygame.SRCALPHA)
         pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, bw, bh), border_radius=4)
         tail.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)   # углы полосы — как у подложки

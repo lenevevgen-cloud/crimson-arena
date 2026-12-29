@@ -122,18 +122,20 @@ def test_dash_ring_only_during_recharge() -> None:
 
 
 def test_hp_bar_is_solid_and_tail_is_translucent_ghost() -> None:
-    """Полоса HP (правка автора, третий круг): сплошная (без делений); хвост — полупрозрачный призрак цвета заливки:
-    непрозрачность 35–45 % у стыка и 10–15 % у правого края, темнее заливки, без резких границ; внутри полосы;
-    гаснет за HP_TAIL_S."""
+    """Полоса HP (правка автора 5): сплошная (без делений); хвост — полупрозрачный призрак HP_TAIL_COL:
+    непрозрачность 70 % у стыка и 20 % у правого края, темнее заливки, заметно светлее трека, мини-градиент
+    на стыке без резкой границы, внутри полосы, гаснет за HP_TAIL_S. Кайма 1 px по правому краю заливки
+    есть и в эталоне (после гашения хвоста)."""
     h = make_hud()
     bx, by, bw, bh = 26, 26, 266, 22
     y = by + bh // 2
-    track = (38, 22, 26)
+    track = H.HP_TRACK_COL
     fill = H.HP_FILL_COL
-    h._hud_now = 5.0
-    h._update_hp_tail(1.0)
+    tail_c = H.HP_TAIL_COL
     surf = pygame.Surface((1280, 720))
     surf.fill((0, 0, 0))
+    h._hud_now = 5.0
+    h._update_hp_tail(1.0)
     h._draw_hp_segments(surf, 1.0)
     row = [tuple(surf.get_at((x, y)))[:3] for x in range(bx, bx + bw)]
     assert all(c == fill for c in row[6:-6]), "внутри полосы есть деления или разрывы"
@@ -143,33 +145,42 @@ def test_hp_bar_is_solid_and_tail_is_translucent_ghost() -> None:
     h._update_hp_tail(0.62)
     surf.fill((0, 0, 0))
     h._draw_hp_segments(surf, 0.62)
-    x1 = bx + int(round(bw * 0.62))
-    span = bx + bw - x1
+    fill_w = int(bw * 0.62)
+    x1 = bx + fill_w
+    assert tuple(surf.get_at((x1 - 2, y)))[:3] == fill, "заливка до текущего HP испорчена"
     assert tuple(surf.get_at((bx + bw + 2, y)))[:3] == (0, 0, 0), "хвост вышел за правый край полосы"
-    assert tuple(surf.get_at((x1 - 3, y)))[:3] == fill, "заливка до текущего HP испорчена"
+    assert tuple(surf.get_at((x1 + 8, y)))[:3] != track, "хвост не виден"
 
     def opacity(x: int) -> float:
         r = tuple(surf.get_at((x, y)))[0]
-        return (r - track[0]) / (fill[0] - track[0])   # доля заливки поверх подложки = непрозрачность призрака
+        return (r - track[0]) / (tail_c[0] - track[0])   # непрозрачность хвоста над треком (по красному каналу)
 
-    near = opacity(x1 + 1)
+    near = opacity(x1 + H.HP_TAIL_JOIN_PX + 1)
     far = opacity(bx + bw - 3)
-    assert 0.35 <= near <= 0.45, f"непрозрачность у стыка {near:.2f} вне 35–45 %"
-    assert 0.10 <= far <= 0.15, f"непрозрачность у края {far:.2f} вне 10–15 %"
-    tail_px = [tuple(surf.get_at((x, y)))[:3] for x in range(x1 + 1, bx + bw - 2)]
-    assert all(max(c) <= max(fill) for c in tail_px), "хвост ярче заливки"
-    reds = [c[0] for c in tail_px]
+    assert 0.65 <= near <= 0.75, f"непрозрачность у стыка {near:.2f} вне 0.70 ±0.05"
+    assert 0.15 <= far <= 0.25, f"непрозрачность у края {far:.2f} вне 0.20 ±0.05"
+    body = [tuple(surf.get_at((x, y)))[:3] for x in range(x1 + H.HP_TAIL_JOIN_PX + 1, bx + bw - 2)]
+    assert all(c[0] < fill[0] for c in body), "хвост не темнее заливки"
+    lum = lambda c: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+    assert body[0][0] - track[0] >= 40, "хвост у стыка не читается на треке"
+    assert body[-1][0] - track[0] >= 15, "хвост у края не заметно светлее трека"
+    reds = [c[0] for c in body]
     jumps = [abs(reds[i + 1] - reds[i]) for i in range(len(reds) - 1)]
     assert max(jumps) <= 3, f"резкая граница внутри хвоста: перепад {max(jumps)}"
-    assert all(opacity(x1 + 1 + i) >= opacity(x1 + 1 + i + 8) - 1e-6 for i in range(0, span - 9, 8)), "не монотонный спад"
+    # мини-градиент на стыке: от заливки к хвосту за HP_TAIL_JOIN_PX px, без скачка
+    join = [tuple(surf.get_at((x1 + j, y)))[0] for j in range(H.HP_TAIL_JOIN_PX + 1)]
+    assert join[0] < fill[0] and join[0] > body[0][0] - 1, f"стык не плавный: {join}"
+    assert max(abs(join[i + 1] - join[i]) for i in range(len(join) - 1)) <= 40, f"скачок на стыке: {join}"
     # скругление: угол полосы у правого края не закрашен хвостом
     assert tuple(surf.get_at((bx + bw - 1, by)))[:3] == (0, 0, 0), "хвост закрасил угол полосы"
-    # через HP_TAIL_S хвост погас: справа от заливки — только подложка
+    # кайма 1 px по правому краю заливки — есть на эталоне (после гашения хвоста)
     h._hud_now = 5.0 + H.HP_TAIL_S + 0.01
     surf.fill((0, 0, 0))
     h._draw_hp_segments(surf, 0.62)
-    assert all(tuple(surf.get_at((x, y)))[:3] == track for x in range(x1 + 2, bx + bw - 6)), "хвост не погас за HP_TAIL_S"
-    print(f"  хвост: непрозрачность {near:.2f} у стыка, {far:.2f} у края; темнее заливки; гаснет за 0.5 с")
+    assert tuple(surf.get_at((x1 - 1, y)))[:3] == H.HP_EDGE_COL, "кайма по правому краю заливки отсутствует"
+    assert tuple(surf.get_at((x1 - 2, y)))[:3] == fill, "кайма затронула заливку глубже 1 px"
+    assert all(tuple(surf.get_at((x, y)))[:3] == track for x in range(x1 + 1, bx + bw - 6)), "хвост не погас за HP_TAIL_S"
+    print(f"  хвост: непрозрачность {near:.2f} у стыка, {far:.2f} у края; темнее заливки; кайма на эталоне")
 
 
 def main() -> int:
