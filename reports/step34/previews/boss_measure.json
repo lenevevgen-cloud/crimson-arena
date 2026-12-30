@@ -1,0 +1,93 @@
+{
+  "before": {
+    "bonebreaker": {
+      "frame": [
+        128,
+        128
+      ],
+      "body_h": 88,
+      "body_w": 82
+    },
+    "broodmother": {
+      "frame": [
+        128,
+        128
+      ],
+      "body_h": 73,
+      "body_w": 76
+    },
+    "demolisher": {
+      "frame": [
+        128,
+        128
+      ],
+      "body_h": 89,
+      "body_w": 84
+    },
+    "colossus": {
+      "frame": [
+        128,
+        128
+      ],
+      "body_h": 77,
+      "body_w": 71
+    },
+    "reaper": {
+      "frame": [
+        128,
+        128
+      ],
+      "body_h": 89,
+      "body_w": 76
+    }
+  },
+  "after": {
+    "bonebreaker": {
+      "frame": [
+        192,
+        192
+      ],
+      "body_h": 132,
+      "body_w": 123
+    },
+    "broodmother": {
+      "frame": [
+        192,
+        192
+      ],
+      "body_h": 110,
+      "body_w": 114
+    },
+    "demolisher": {
+      "frame": [
+        192,
+        192
+      ],
+      "body_h": 133,
+      "body_w": 126
+    },
+    "colossus": {
+      "frame": [
+        192,
+        192
+      ],
+      "body_h": 115,
+      "body_w": 107
+    },
+    "reaper": {
+      "frame": [
+        192,
+        192
+      ],
+      "body_h": 133,
+      "body_w": 114
+    }
+  },
+  "previews": [
+    "reports/step34/previews/boss_bonebreaker_x2.png",
+    "reports/step34/previews/boss_broodmother_x2.png",
+    "reports/step34/previews/boss_demolisher_x2.png",
+    "reports/step34/previews/boss_colossus_x2.png",
+    "reports/step34/previews/boss_reaper_x2.png"
+  ]
+}
