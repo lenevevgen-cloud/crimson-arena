@@ -63,6 +63,91 @@ DUP_AMMO_SHARE = 0.70
 DUP_COIN_SHARE = 0.30
 
 
+def push_out_of_rect(x: float, y: float, rect, r: float) -> tuple:
+    """Выталкивание круга (центр x, y, радиус r) из прямоугольника — ход 34.
+
+    Снаружи: вдоль нормали от ближайшей точки прямоугольника до радиуса r (как раньше).
+    Центр ВНУТРИ (тонкая ячейка или рывок перескочил стенку): выталкивание по ближайшей стороне,
+    раньше направление было нулевым и центр застревал внутри."""
+    cx = max(rect.left, min(x, rect.right))
+    cy = max(rect.top, min(y, rect.bottom))
+    ox = x - cx
+    oy = y - cy
+    d2 = ox * ox + oy * oy
+    if d2 >= r * r:
+        return x, y
+    if d2 > 0.0:
+        d = math.sqrt(d2)
+        push = r - d
+        return x + (ox / d) * push, y + (oy / d) * push
+    options = (
+        (x - rect.left, (rect.left - r, y)),
+        (rect.right - x, (rect.right + r, y)),
+        (y - rect.top, (x, rect.top - r)),
+        (rect.bottom - y, (x, rect.bottom + r)),
+    )
+    return min(options, key=lambda o: o[0])[1]
+
+
+def resolve_rects(x: float, y: float, rects, r: float, passes: int = 3, bounds=None) -> tuple:
+    """Выталкивание круга из набора прямоугольников (ход 34): до passes проходов, пока есть сдвиг.
+
+    Один проход не разрешает кластер тонких полосок (кромка видимой части спрайта): выталкивание
+    из одной полоски уводит центр в соседнюю. Грубый отсев по bbox — чтобы не считать дальние.
+    bounds = (x0, y0, x1, y1) — центр не выводится за арену: точки выхода за границами пропускаются
+    (иначе запасной выход уводил бы монстра за край арены, где маски нет)."""
+    ox0, oy0 = x, y
+    for _ in range(passes):
+        moved = False
+        for rect in rects:
+            if x < rect.left - r or x > rect.right + r or y < rect.top - r or y > rect.bottom + r:
+                continue
+            nx, ny = push_out_of_rect(x, y, rect, r)
+            if nx != x or ny != y:
+                x, y, moved = nx, ny, True
+        if not moved:
+            break
+    if not _overlaps(x, y, rects, r) and _inside(x, y, bounds):
+        return x, y
+    # Кластер (ступенчатая кромка): выталкивание из отдельных прямоугольников не выводит из объединения.
+    # Ищем ближайшую точку выхода — по сторонам всех пересекающих прямоугольников — свободную от всех.
+    near = [q for q in rects if ox0 - r * 3 <= q.right and q.left <= ox0 + r * 3
+            and oy0 - r * 3 <= q.bottom and q.top <= oy0 + r * 3]
+    cands = []
+    for q in near:
+        cands += [(q.left - r, y), (q.right + r, y), (x, q.top - r), (x, q.bottom + r)]
+    for q in near:
+        cands += [(q.left - r, oy0), (q.right + r, oy0), (ox0, q.top - r), (ox0, q.bottom + r)]
+    best = None
+    for cx, cy in cands:
+        if not _inside(cx, cy, bounds) or _overlaps(cx, cy, near, r):
+            continue
+        dd = (cx - ox0) ** 2 + (cy - oy0) ** 2
+        if best is None or dd < best[0]:
+            best = (dd, cx, cy)
+    if best is not None:
+        return best[1], best[2]
+    return x, y
+
+
+def _inside(x: float, y: float, bounds) -> bool:
+    """Центр в пределах bounds (x0, y0, x1, y1); bounds=None — без ограничения."""
+    if bounds is None:
+        return True
+    x0, y0, x1, y1 = bounds
+    return x0 <= x <= x1 and y0 <= y <= y1
+
+
+def _overlaps(x: float, y: float, rects, r: float) -> bool:
+    """Круг (x, y, r) пересекает хотя бы один прямоугольник (с запасом 0.01 px)."""
+    for q in rects:
+        cx = max(q.left, min(x, q.right))
+        cy = max(q.top, min(y, q.bottom))
+        if (x - cx) ** 2 + (y - cy) ** 2 < (r - 0.01) ** 2:
+            return True
+    return False
+
+
 @dataclass(frozen=True)
 class CharacterClass:
     """Класс персонажа: стартовые статы и правила на весь забег."""
@@ -481,17 +566,7 @@ class Player:
         self.y = max(ARENA_INSET, min(ah - ARENA_INSET, self.y))
 
         # Столкновения с препятствиями (круг-прямоугольник)
-        for rect in obstacles:
-            cx = max(rect.left, min(self.x, rect.right))
-            cy = max(rect.top, min(self.y, rect.bottom))
-            ox = self.x - cx
-            oy = self.y - cy
-            d2 = ox * ox + oy * oy
-            if d2 < self.radius * self.radius:
-                d = math.sqrt(d2) or 0.001
-                push = self.radius - d
-                self.x += (ox / d) * push
-                self.y += (oy / d) * push
+        self.x, self.y = resolve_rects(self.x, self.y, obstacles, self.radius)  # ход 34: несколько проходов, и изнутри rect
 
         # Жёсткий клип последним шагом (баг 9.1): выталкивание от препятствий у края могло вывести игрока за арену.
         self.x = max(ARENA_INSET, min(aw - ARENA_INSET, self.x))

@@ -9,8 +9,9 @@
   v2  (набор лаборатории, ход 32; схема "lab-placements/v2"): {"schema": "lab-placements/v2",
         "canvas": {"width": 1280, "height": 720},
         "placements": [{"file": "sprites/x.png", "x": 100, "y": 200, "w": .., "h": .., ...}]}
-        Поля layer/collide в v2 НЕТ. Решение автора (ход 32): все v2-спрайты — decor, коллизии нет,
-        пока автор не даст разметку. Если разметка появится, она переопределит layer/collide здесь.
+        Поля layer/collide в v2 — необязательные. Без них все v2-спрайты — decor, коллизии нет (решение автора
+        хода 32). С полями (ход 34, разметка автора): layer = "decor" | "obstacle", collide = true | false.
+        Поставка набора (placements.json от ИИ) не переписывается: разметка лежит в игровой копии.
 
 Общее для обеих схем:
   <папка>/arena.png   — полный кадр 1280×720. В v1 спрайты печатаются поверх фона (composed=False).
@@ -23,6 +24,9 @@
 Правила:
   - непроходимая часть маски → прямоугольники коллизии (cover_rects); клэмп по арене остаётся;
   - коллизия спрайта — только layer = "obstacle" и collide = true; decor коллизии не даёт;
+  - коллизия спрайта — по ВИДИМОЙ части (альфа), а не по прямоугольнику кадра (ход 34): сетка
+    ячеек VISIBLE_CELL px, ячейка блокирует, если непрозрачна на >= VISIBLE_MIN_COVER; дальше точное
+    покрытие, как у маски. Тонкие цепи и разреженные элементы почти не блокируют;
   - старт — ближайшая проходимая точка к центру.
 """
 from __future__ import annotations
@@ -42,6 +46,9 @@ SCHEMA_V2 = "lab-placements/v2"
 MASK_NAME = "mask.png"
 MASK_THRESHOLD = 128        # яркость ≥ 128 — НЕПРОХОДИМО (белое = стены, решение автора хода 32)
 MAX_MASK_RECTS = 1500       # предохранитель: слишком дробная маска — ошибка, а не тормоз в бою
+VISIBLE_CELL = 8            # ход 34: ячейка сетки видимой части спрайта, px
+VISIBLE_MIN_COVER = 0.5     # ячейка блокирует, если непрозрачна хотя бы на эту долю
+VISIBLE_ALPHA = 128         # пиксель считается видимым при альфе >= 128
 
 
 class ArenaImportError(ValueError):
@@ -79,8 +86,12 @@ class ArenaImport:
     start: Tuple[int, int] = (ARENA_W // 2, ARENA_H // 2)                       # ближайшая проходимая точка к центру
 
     def collision_rects(self) -> List[Tuple[int, int, int, int]]:
-        """Коллизии спрайтов: только layer = obstacle и collide = true."""
-        return [p.rect() for p in self.placements if p.collide and p.layer == "obstacle"]
+        """Коллизии спрайтов: только layer = obstacle и collide = true; по видимой части (ход 34)."""
+        out: List[Tuple[int, int, int, int]] = []
+        for p in self.placements:
+            if p.collide and p.layer == "obstacle":
+                out.extend(visible_rects(os.path.join(self.folder, p.sprite), p.x, p.y))
+        return out
 
     def all_collision_rects(self) -> List[Tuple[int, int, int, int]]:
         """Всё, во что упирается игрок и монстры: спрайты-препятствия и непроходимая часть маски (периметр)."""
@@ -176,6 +187,11 @@ def problems(folder: str) -> List[str]:
                 out.append(f"{tag} ({sprite}): layer {it.get('layer')!r}, допустимо {LAYERS}")
             if not isinstance(it.get("collide"), bool):
                 out.append(f"{tag} ({sprite}): collide — true/false")
+        elif "layer" in it or "collide" in it:  # v2 с разметкой (ход 34): поля необязательны, но если есть — валидны
+            if it.get("layer", "decor") not in LAYERS:
+                out.append(f"{tag} ({sprite}): layer {it.get('layer')!r}, допустимо {LAYERS}")
+            if not isinstance(it.get("collide", False), bool):
+                out.append(f"{tag} ({sprite}): collide — true/false")
         sp_problems, ssize = _sprite_problems(folder, sprite)
         out.extend(f"{tag}: {p}" for p in sp_problems)
         if ssize is not None:
@@ -200,8 +216,8 @@ def load(folder: str) -> ArenaImport:
             w, h = im.size
         if schema == "v1":
             layer, collide = it["layer"], it["collide"]
-        else:
-            layer, collide = "decor", False   # v2: разметки нет — все спрайты декор (решение автора, ход 32)
+        else:  # v2: без разметки — декор без коллизий (решение автора, ход 32); с разметкой — как v1 (ход 34)
+            layer, collide = it.get("layer", "decor"), it.get("collide", False)
         result.placements.append(Placement(
             sprite=it[key], x=it["x"], y=it["y"], layer=layer, collide=collide, w=w, h=h,
         ))
@@ -261,6 +277,84 @@ def cover_rects(walk: bytes, w: int, h: int) -> List[Tuple[int, int, int, int]]:
             if key not in open_:
                 open_[key] = y
     return out
+
+
+_VISIBLE_CACHE: dict = {}
+VISIBLE_CLOSE = True        # закрытие сетки видимой части (см. visible_rects)
+
+
+def _close_grid(bits: bytearray, cols: int, rows: int) -> bytearray:
+    """Морфологическое закрытие 3×3 (dilate, затем erode) на сетке 0/1; края — как 0."""
+    def dil(src: bytearray) -> bytearray:
+        out = bytearray(cols * rows)
+        for y in range(rows):
+            for x in range(cols):
+                if src[y * cols + x]:
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            yy, xx = y + dy, x + dx
+                            if 0 <= yy < rows and 0 <= xx < cols:
+                                out[yy * cols + xx] = 1
+        return out
+
+    def ero(src: bytearray) -> bytearray:
+        out = bytearray(cols * rows)
+        for y in range(rows):
+            for x in range(cols):
+                ok = 1
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        yy, xx = y + dy, x + dx
+                        if not (0 <= yy < rows and 0 <= xx < cols) or not src[yy * cols + xx]:
+                            ok = 0
+                            break
+                    if not ok:
+                        break
+                out[y * cols + x] = ok
+        return out
+
+    return ero(dil(bits))
+
+
+def visible_rects(sprite_path: str, x: int, y: int) -> List[Tuple[int, int, int, int]]:
+    """Коллизии по видимой части спрайта (ход 34): прямоугольники в координатах арены (сдвиг x, y).
+
+    Сетка VISIBLE_CELL px: ячейка «видима», если её непрозрачных пикселей (альфа ≥ VISIBLE_ALPHA)
+    не меньше VISIBLE_MIN_COVER; видимые ячейки покрываются прямоугольниками точно (cover_rects).
+    Пустой или полностью прозрачный спрайт — пустой список."""
+    key = (os.path.abspath(sprite_path), x, y)
+    if key in _VISIBLE_CACHE:
+        return list(_VISIBLE_CACHE[key])
+    with Image.open(sprite_path) as im:
+        alpha = im.convert("RGBA").getchannel("A")
+    w, h = alpha.size
+    c = VISIBLE_CELL
+    cols, rows = -(-w // c), -(-h // c)
+    px = alpha.tobytes()
+    cell_bits = bytearray(cols * rows)  # 1 — видимая ячейка (блокирует)
+    for cy in range(rows):
+        for cx in range(cols):
+            x0, y0 = cx * c, cy * c
+            x1, y1 = min(w, x0 + c), min(h, y0 + c)
+            n = 0
+            for yy in range(y0, y1):
+                row = px[yy * w + x0: yy * w + x1]
+                n += sum(1 for v in row if v >= VISIBLE_ALPHA)
+            area = (x1 - x0) * (y1 - y0)
+            if area and n >= VISIBLE_MIN_COVER * area:
+                cell_bits[cy * cols + cx] = 1
+    # сглаживание сетки: закрытие 3×3 (заполняет мелкие щели по краю, меньше ступенек и мелких блоков)
+    if VISIBLE_CLOSE:
+        cell_bits = _close_grid(cell_bits, cols, rows)
+    # cover_rects считает нулями непроходимое: инвертируем (видимое = 0 → покрыть)
+    grid = bytes(0 if b else 1 for b in cell_bits)
+    rects = []
+    for (gx, gy, gw, gh) in cover_rects(grid, cols, rows):
+        rx, ry = gx * c, gy * c
+        rw, rh = min(w, (gx + gw) * c) - rx, min(h, (gy + gh) * c) - ry
+        rects.append((x + rx, y + ry, rw, rh))
+    _VISIBLE_CACHE[key] = tuple(rects)
+    return rects
 
 
 def find_start(walk: bytes, w: int, h: int) -> Tuple[int, int]:

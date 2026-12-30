@@ -364,6 +364,11 @@ class LevelRuntime:
     def obstacle_rects(self) -> List[pygame.Rect]:
         return [r for r, _ in self.obstacles] + self.import_rects
 
+    def wall_rects(self) -> List[pygame.Rect]:
+        """Периметр маски (непроходимое по маске) — жёсткая граница для ВСЕХ монстров, включая летающих
+        и подземных (ход 34, решение автора). Пустой список — на процедурных аренах."""
+        return [pygame.Rect(*r) for r in self.pack.mask_rects] if self.pack is not None else []
+
     def start_point(self) -> Tuple[float, float]:
         """Старт игрока: центр арены, а на импортной арене — ближайшая проходимая точка по маске."""
         if self.pack is not None:
@@ -408,7 +413,8 @@ class LevelRuntime:
         self._fill_queue(k)
 
     def _pick_edge_spawn(
-        self, cam_x: float, cam_y: float, screen_w: int, screen_h: int, player_x: float, player_y: float
+        self, cam_x: float, cam_y: float, screen_w: int, screen_h: int, player_x: float, player_y: float,
+        body_r: float | None = None,
     ) -> Tuple[float, float]:
         """Точка спавна на краю видимого экрана: вне препятствий и не рядом с игроком."""
         aw, ah = self.level_def.arena_w, self.level_def.arena_h
@@ -429,11 +435,13 @@ class LevelRuntime:
             else:
                 pt = (right, random.uniform(top, bottom))
             fallback = pt
-            if math.hypot(pt[0] - player_x, pt[1] - player_y) < MIN_SPAWN_DIST_TO_PLAYER:
+            # ход 34: запас от игрока и препятствий — по радиусу вида (босс крупнее обычных)
+            extra = max(0.0, (body_r if body_r is not None else MAX_REGULAR_RADIUS) - MAX_REGULAR_RADIUS)
+            if math.hypot(pt[0] - player_x, pt[1] - player_y) < MIN_SPAWN_DIST_TO_PLAYER + extra:
                 continue
             blocked = False
             # ход 33, 9.2: тело обычного вида ×2 — запас от препятствий = радиус самого большого тела (щит)
-            grow = (SPAWN_CLEAR_RADIUS + MAX_REGULAR_RADIUS) * 2
+            grow = (SPAWN_CLEAR_RADIUS + (body_r if body_r is not None else MAX_REGULAR_RADIUS)) * 2
             for rect in self.obstacle_rects:
                 zone = rect.inflate(grow, grow)
                 if zone.collidepoint(pt):
@@ -541,7 +549,10 @@ class LevelRuntime:
         cur_wave = self.level_def.waves[self.wave_idx] if self.released > 0 else None
         if cur_wave is not None and cur_wave.has_boss and not self.boss_spawned:
             self.boss_spawned = True
-            bx, by = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y)
+            from monsters import BOSS_RADIUS_34  # ход 34: спавн босса — с его радиусом
+            _role = self.boss_profile.role if self.boss_profile is not None else ""
+            bx, by = self._pick_edge_spawn(cam_x, cam_y, screen_w, screen_h, player_x, player_y,
+                                           body_r=BOSS_RADIUS_34.get(_role))
             boss = Monster(
                 "boss", bx, by, hp_scale=1.0, speed_scale=1.0,
                 boss_profile=self.boss_profile,

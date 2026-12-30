@@ -661,6 +661,30 @@ def _scale_regular_monster_sprites(result: Dict[str, object], factor: Optional[i
             result[key] = {d: [_up(f) for f in frames] for d, frames in val.items()}
         else:
             result[key] = [_up(f) for f in val]
+    _scale_boss_sprites(result)
+
+
+# ход 34 (решение автора, 9.2 п.4): боссы ×1.5 к текущему размеру — дробный nearest, исходные кадры не трогаются
+BOSS_BODY_SCALE = 1.5
+
+
+def _scale_boss_sprites(result: Dict[str, object], factor: Optional[float] = None) -> None:
+    """Все ключи «boss…» (роли ИИ3, фаза II, базовый «boss») × factor, nearest. Кадры — новые поверхности."""
+    k = BOSS_BODY_SCALE if factor is None else factor
+    if k == 1:
+        return
+
+    def _f(f: pygame.Surface) -> pygame.Surface:
+        return pygame.transform.scale(f, (max(1, round(f.get_width() * k)), max(1, round(f.get_height() * k))))
+
+    for key in list(result):
+        if not key.startswith("boss"):
+            continue
+        val = result[key]
+        if isinstance(val, dict):
+            result[key] = {d: [_f(f) for f in frames] for d, frames in val.items()}
+        else:
+            result[key] = [_f(f) for f in val]
 
 
 # ---------------------------------------------------------------------------

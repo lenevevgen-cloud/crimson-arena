@@ -5,254 +5,14 @@
     "height": 720
   },
   "generatedAt": "2026-12-29T18:14:24.710Z",
+  "markup": "h34: s01–s18 obstacle, collide=true (коллизия по видимой части); s19–s24 удалены из игры",
   "placements": [
-    {
-      "id": "s07",
-      "type": 4,
-      "variant": "a",
-      "name": "Обломок колонны (упавшая)",
-      "file": "sprites/s07-column-fragment-a.png",
-      "silhouette": "silhouettes/s07-column-fragment-a.png",
-      "x": 80,
-      "y": 128,
-      "w": 168,
-      "h": 86,
-      "group": "g1",
-      "footprint": {
-        "cx": 164,
-        "cy": 199,
-        "rx": 71,
-        "ry": 17
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s17",
-      "type": 9,
-      "variant": "a",
-      "name": "Каменный обломок со мхом",
-      "file": "sprites/s17-moss-stone-a.png",
-      "silhouette": "silhouettes/s17-moss-stone-a.png",
-      "x": 92,
-      "y": 216,
-      "w": 84,
-      "h": 68,
-      "group": "g1",
-      "footprint": {
-        "cx": 134,
-        "cy": 272,
-        "rx": 35,
-        "ry": 14
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s13",
-      "type": 7,
-      "variant": "a",
-      "name": "Груда цепей с крюком",
-      "file": "sprites/s13-chains-hook-a.png",
-      "silhouette": "silhouettes/s13-chains-hook-a.png",
-      "x": 180,
-      "y": 218,
-      "w": 92,
-      "h": 88,
-      "group": "g1",
-      "footprint": {
-        "cx": 226,
-        "cy": 290,
-        "rx": 39,
-        "ry": 18
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s05",
-      "type": 3,
-      "variant": "a",
-      "name": "Железная клеть (квадратная)",
-      "file": "sprites/s05-iron-cage-a.png",
-      "silhouette": "silhouettes/s05-iron-cage-a.png",
-      "x": 86,
-      "y": 330,
-      "w": 118,
-      "h": 118,
-      "group": "g2",
-      "footprint": {
-        "cx": 145,
-        "cy": 427,
-        "rx": 50,
-        "ry": 24
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s18",
-      "type": 9,
-      "variant": "b",
-      "name": "Груда камней с мхом и корнями",
-      "file": "sprites/s18-moss-stone-b.png",
-      "silhouette": "silhouettes/s18-moss-stone-b.png",
-      "x": 210,
-      "y": 346,
-      "w": 64,
-      "h": 64,
-      "group": "g2",
-      "footprint": {
-        "cx": 242,
-        "cy": 398,
-        "rx": 27,
-        "ry": 13
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s09",
-      "type": 5,
-      "variant": "a",
-      "name": "Деревянный ящик (кованый)",
-      "file": "sprites/s09-wooden-crate-a.png",
-      "silhouette": "silhouettes/s09-wooden-crate-a.png",
-      "x": 150,
-      "y": 452,
-      "w": 88,
-      "h": 82,
-      "group": "g2",
-      "footprint": {
-        "cx": 194,
-        "cy": 519,
-        "rx": 37,
-        "ry": 16
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s06",
-      "type": 3,
-      "variant": "b",
-      "name": "Обрушенная круглая клеть с цепью",
-      "file": "sprites/s06-iron-cage-b.png",
-      "silhouette": "silhouettes/s06-iron-cage-b.png",
-      "x": 80,
-      "y": 550,
-      "w": 138,
-      "h": 94,
-      "group": "g3",
-      "footprint": {
-        "cx": 149,
-        "cy": 627,
-        "rx": 58,
-        "ry": 19
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s19",
-      "type": 10,
-      "variant": "a",
-      "name": "Дубовая бочка с обручами",
-      "file": "sprites/s19-barrel-tub-a.png",
-      "silhouette": "silhouettes/s19-barrel-tub-a.png",
-      "x": 222,
-      "y": 554,
-      "w": 66,
-      "h": 86,
-      "group": "g3",
-      "footprint": {
-        "cx": 255,
-        "cy": 625,
-        "rx": 28,
-        "ry": 17
-      },
-      "source": "procedural-fallback"
-    },
-    {
-      "id": "s02",
-      "type": 1,
-      "variant": "b",
-      "name": "Треснувший резервуар на стойке",
-      "file": "sprites/s02-reservoir-broken-b.png",
-      "silhouette": "silhouettes/s02-reservoir-broken-b.png",
-      "x": 1064,
-      "y": 78,
-      "w": 120,
-      "h": 146,
-      "group": "g6",
-      "footprint": {
-        "cx": 1124,
-        "cy": 198,
-        "rx": 50,
-        "ry": 29
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s03",
-      "type": 2,
-      "variant": "a",
-      "name": "Лабораторный стол с инструментами",
-      "file": "sprites/s03-lab-table-a.png",
-      "silhouette": "silhouettes/s03-lab-table-a.png",
-      "x": 1036,
-      "y": 232,
-      "w": 164,
-      "h": 112,
-      "group": "g6",
-      "footprint": {
-        "cx": 1118,
-        "cy": 324,
-        "rx": 69,
-        "ry": 22
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s21",
-      "type": 11,
-      "variant": "a",
-      "name": "Лампа на стойке с тёплым огнём",
-      "file": "sprites/s21-stand-lamp-a.png",
-      "silhouette": "silhouettes/s21-stand-lamp-a.png",
-      "x": 1010,
-      "y": 356,
-      "w": 60,
-      "h": 92,
-      "group": "g7",
-      "footprint": {
-        "cx": 1040,
-        "cy": 431,
-        "rx": 25,
-        "ry": 18
-      },
-      "source": "procedural-fallback"
-    },
-    {
-      "id": "s15",
-      "type": 8,
-      "variant": "a",
-      "name": "Тренога с ретортой над огнём",
-      "file": "sprites/s15-tripod-retort-fire-a.png",
-      "silhouette": "silhouettes/s15-tripod-retort-fire-a.png",
-      "x": 1076,
-      "y": 352,
-      "w": 100,
-      "h": 118,
-      "group": "g7",
-      "footprint": {
-        "cx": 1126,
-        "cy": 449,
-        "rx": 42,
-        "ry": 24
-      },
-      "source": "ai-cut"
-    },
     {
       "id": "s01",
       "type": 1,
       "variant": "a",
       "name": "Разбитая колба-резервуар (рухнувший)",
       "file": "sprites/s01-reservoir-broken-a.png",
-      "silhouette": "silhouettes/s01-reservoir-broken-a.png",
       "x": 1038,
       "y": 486,
       "w": 158,
@@ -264,87 +24,51 @@
         "rx": 66,
         "ry": 26
       },
-      "source": "ai-cut"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     },
     {
-      "id": "s12",
-      "type": 6,
+      "id": "s02",
+      "type": 1,
       "variant": "b",
-      "name": "Опрокинутый стеллаж с бутылями",
-      "file": "sprites/s12-bottle-rack-b.png",
-      "silhouette": "silhouettes/s12-bottle-rack-b.png",
-      "x": 300,
-      "y": 86,
-      "w": 132,
-      "h": 92,
-      "group": "g4",
-      "footprint": {
-        "cx": 366,
-        "cy": 161,
-        "rx": 55,
-        "ry": 18
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s08",
-      "type": 4,
-      "variant": "b",
-      "name": "Стоящий обломок колонны",
-      "file": "sprites/s08-column-fragment-b.png",
-      "silhouette": "silhouettes/s08-column-fragment-b.png",
-      "x": 452,
-      "y": 80,
-      "w": 104,
-      "h": 98,
-      "group": "g4",
-      "footprint": {
-        "cx": 504,
-        "cy": 160,
-        "rx": 44,
-        "ry": 20
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s24",
-      "type": 12,
-      "variant": "b",
-      "name": "Настенный узел труб и вентилей",
-      "file": "sprites/s24-mechanism-stand-b.png",
-      "silhouette": "silhouettes/s24-mechanism-stand-b.png",
-      "x": 576,
+      "name": "Треснувший резервуар на стойке",
+      "file": "sprites/s02-reservoir-broken-b.png",
+      "x": 1064,
       "y": 78,
-      "w": 138,
-      "h": 100,
-      "group": "g5",
+      "w": 120,
+      "h": 146,
+      "group": "g6",
       "footprint": {
-        "cx": 645,
-        "cy": 160,
-        "rx": 58,
-        "ry": 20
+        "cx": 1124,
+        "cy": 198,
+        "rx": 50,
+        "ry": 29
       },
-      "source": "procedural-fallback"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     },
     {
-      "id": "s22",
-      "type": 11,
-      "variant": "b",
-      "name": "Кованый фонарь на стойке",
-      "file": "sprites/s22-stand-lamp-b.png",
-      "silhouette": "silhouettes/s22-stand-lamp-b.png",
-      "x": 734,
-      "y": 80,
-      "w": 74,
-      "h": 98,
-      "group": "g5",
+      "id": "s03",
+      "type": 2,
+      "variant": "a",
+      "name": "Лабораторный стол с инструментами",
+      "file": "sprites/s03-lab-table-a.png",
+      "x": 1036,
+      "y": 232,
+      "w": 164,
+      "h": 112,
+      "group": "g6",
       "footprint": {
-        "cx": 771,
-        "cy": 160,
-        "rx": 31,
-        "ry": 20
+        "cx": 1118,
+        "cy": 324,
+        "rx": 69,
+        "ry": 22
       },
-      "source": "procedural-fallback"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     },
     {
       "id": "s04",
@@ -352,7 +76,6 @@
       "variant": "b",
       "name": "Повреждённый алхимический верстак",
       "file": "sprites/s04-lab-table-b.png",
-      "silhouette": "silhouettes/s04-lab-table-b.png",
       "x": 828,
       "y": 82,
       "w": 142,
@@ -364,107 +87,114 @@
         "rx": 60,
         "ry": 19
       },
-      "source": "ai-cut"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     },
     {
-      "id": "s11",
-      "type": 6,
+      "id": "s05",
+      "type": 3,
       "variant": "a",
-      "name": "Штатив с бутылями (стоячий)",
-      "file": "sprites/s11-bottle-rack-a.png",
-      "silhouette": "silhouettes/s11-bottle-rack-a.png",
-      "x": 292,
-      "y": 544,
-      "w": 86,
-      "h": 100,
-      "group": "g8",
+      "name": "Железная клеть (квадратная)",
+      "file": "sprites/s05-iron-cage-a.png",
+      "x": 86,
+      "y": 330,
+      "w": 118,
+      "h": 118,
+      "group": "g2",
       "footprint": {
-        "cx": 335,
-        "cy": 626,
-        "rx": 36,
-        "ry": 20
+        "cx": 145,
+        "cy": 427,
+        "rx": 50,
+        "ry": 24
       },
-      "source": "ai-cut"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     },
     {
-      "id": "s14",
-      "type": 7,
+      "id": "s06",
+      "type": 3,
       "variant": "b",
-      "name": "Цепь с якорем и оковами",
-      "file": "sprites/s14-chains-hook-b.png",
-      "silhouette": "silhouettes/s14-chains-hook-b.png",
-      "x": 392,
-      "y": 548,
-      "w": 92,
-      "h": 96,
-      "group": "g8",
+      "name": "Обрушенная круглая клеть с цепью",
+      "file": "sprites/s06-iron-cage-b.png",
+      "x": 80,
+      "y": 550,
+      "w": 138,
+      "h": 94,
+      "group": "g3",
       "footprint": {
-        "cx": 438,
+        "cx": 149,
         "cy": 627,
-        "rx": 39,
+        "rx": 58,
         "ry": 19
       },
-      "source": "ai-cut"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     },
     {
-      "id": "s20",
-      "type": 10,
-      "variant": "b",
-      "name": "Кадка с светящейся жижей",
-      "file": "sprites/s20-barrel-tub-b.png",
-      "silhouette": "silhouettes/s20-barrel-tub-b.png",
-      "x": 498,
-      "y": 552,
-      "w": 102,
-      "h": 92,
-      "group": "g8",
-      "footprint": {
-        "cx": 549,
-        "cy": 627,
-        "rx": 43,
-        "ry": 18
-      },
-      "source": "procedural-fallback"
-    },
-    {
-      "id": "s16",
-      "type": 8,
-      "variant": "b",
-      "name": "Погнутая тренога с дымящей ретортой",
-      "file": "sprites/s16-tripod-retort-fire-b.png",
-      "silhouette": "silhouettes/s16-tripod-retort-fire-b.png",
-      "x": 614,
-      "y": 546,
-      "w": 120,
-      "h": 98,
-      "group": "g9",
-      "footprint": {
-        "cx": 674,
-        "cy": 626,
-        "rx": 50,
-        "ry": 20
-      },
-      "source": "ai-cut"
-    },
-    {
-      "id": "s23",
-      "type": 12,
+      "id": "s07",
+      "type": 4,
       "variant": "a",
-      "name": "Стойка с механизмами и трубами",
-      "file": "sprites/s23-mechanism-stand-a.png",
-      "silhouette": "silhouettes/s23-mechanism-stand-a.png",
-      "x": 748,
-      "y": 542,
-      "w": 124,
-      "h": 102,
-      "group": "g9",
+      "name": "Обломок колонны (упавшая)",
+      "file": "sprites/s07-column-fragment-a.png",
+      "x": 80,
+      "y": 128,
+      "w": 168,
+      "h": 86,
+      "group": "g1",
       "footprint": {
-        "cx": 810,
-        "cy": 626,
-        "rx": 52,
+        "cx": 164,
+        "cy": 199,
+        "rx": 71,
+        "ry": 17
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s08",
+      "type": 4,
+      "variant": "b",
+      "name": "Стоящий обломок колонны",
+      "file": "sprites/s08-column-fragment-b.png",
+      "x": 452,
+      "y": 80,
+      "w": 104,
+      "h": 98,
+      "group": "g4",
+      "footprint": {
+        "cx": 504,
+        "cy": 160,
+        "rx": 44,
         "ry": 20
       },
-      "source": "procedural-fallback"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s09",
+      "type": 5,
+      "variant": "a",
+      "name": "Деревянный ящик (кованый)",
+      "file": "sprites/s09-wooden-crate-a.png",
+      "x": 150,
+      "y": 452,
+      "w": 88,
+      "h": 82,
+      "group": "g2",
+      "footprint": {
+        "cx": 194,
+        "cy": 519,
+        "rx": 37,
+        "ry": 16
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     },
     {
       "id": "s10",
@@ -472,7 +202,6 @@
       "variant": "b",
       "name": "Разбитый ящик с бутылями",
       "file": "sprites/s10-wooden-crate-b.png",
-      "silhouette": "silhouettes/s10-wooden-crate-b.png",
       "x": 886,
       "y": 556,
       "w": 96,
@@ -484,7 +213,177 @@
         "rx": 40,
         "ry": 18
       },
-      "source": "ai-cut"
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s11",
+      "type": 6,
+      "variant": "a",
+      "name": "Штатив с бутылями (стоячий)",
+      "file": "sprites/s11-bottle-rack-a.png",
+      "x": 292,
+      "y": 544,
+      "w": 86,
+      "h": 100,
+      "group": "g8",
+      "footprint": {
+        "cx": 335,
+        "cy": 626,
+        "rx": 36,
+        "ry": 20
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s12",
+      "type": 6,
+      "variant": "b",
+      "name": "Опрокинутый стеллаж с бутылями",
+      "file": "sprites/s12-bottle-rack-b.png",
+      "x": 300,
+      "y": 86,
+      "w": 132,
+      "h": 92,
+      "group": "g4",
+      "footprint": {
+        "cx": 366,
+        "cy": 161,
+        "rx": 55,
+        "ry": 18
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s13",
+      "type": 7,
+      "variant": "a",
+      "name": "Груда цепей с крюком",
+      "file": "sprites/s13-chains-hook-a.png",
+      "x": 180,
+      "y": 218,
+      "w": 92,
+      "h": 88,
+      "group": "g1",
+      "footprint": {
+        "cx": 226,
+        "cy": 290,
+        "rx": 39,
+        "ry": 18
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s14",
+      "type": 7,
+      "variant": "b",
+      "name": "Цепь с якорем и оковами",
+      "file": "sprites/s14-chains-hook-b.png",
+      "x": 392,
+      "y": 548,
+      "w": 92,
+      "h": 96,
+      "group": "g8",
+      "footprint": {
+        "cx": 438,
+        "cy": 627,
+        "rx": 39,
+        "ry": 19
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s15",
+      "type": 8,
+      "variant": "a",
+      "name": "Тренога с ретортой над огнём",
+      "file": "sprites/s15-tripod-retort-fire-a.png",
+      "x": 1076,
+      "y": 352,
+      "w": 100,
+      "h": 118,
+      "group": "g7",
+      "footprint": {
+        "cx": 1126,
+        "cy": 449,
+        "rx": 42,
+        "ry": 24
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s16",
+      "type": 8,
+      "variant": "b",
+      "name": "Погнутая тренога с дымящей ретортой",
+      "file": "sprites/s16-tripod-retort-fire-b.png",
+      "x": 614,
+      "y": 546,
+      "w": 120,
+      "h": 98,
+      "group": "g9",
+      "footprint": {
+        "cx": 674,
+        "cy": 626,
+        "rx": 50,
+        "ry": 20
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s17",
+      "type": 9,
+      "variant": "a",
+      "name": "Каменный обломок со мхом",
+      "file": "sprites/s17-moss-stone-a.png",
+      "x": 92,
+      "y": 216,
+      "w": 84,
+      "h": 68,
+      "group": "g1",
+      "footprint": {
+        "cx": 134,
+        "cy": 272,
+        "rx": 35,
+        "ry": 14
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
+    },
+    {
+      "id": "s18",
+      "type": 9,
+      "variant": "b",
+      "name": "Груда камней с мхом и корнями",
+      "file": "sprites/s18-moss-stone-b.png",
+      "x": 210,
+      "y": 346,
+      "w": 64,
+      "h": 64,
+      "group": "g2",
+      "footprint": {
+        "cx": 242,
+        "cy": 398,
+        "rx": 27,
+        "ry": 13
+      },
+      "source": "ai-cut",
+      "layer": "obstacle",
+      "collide": true
     }
   ]
 }

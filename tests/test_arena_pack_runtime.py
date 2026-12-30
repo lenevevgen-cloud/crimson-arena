@@ -74,7 +74,12 @@ def test_pack_collisions_and_boundary_rects() -> None:
         exp = set(AI.load(pack_dir()).all_collision_rects())
         assert set(rects) == exp, (len(rects), len(exp))
         assert rt.obstacles == [], "импортные прямоугольники не идут в тайловую отрисовку препятствий уровня"
-        assert (120, 420, 48, 48) in rects and (1000, 140, 64, 64) in rects, "коллизии obstacle-спрайтов"
+        # ход 34: коллизия obstacle-спрайта — по видимой части, а не по кадру; у фикстуры видимое ⊂ кадра
+        cr = AI.load(pack_dir())
+        for (sx, sy, sw, sh) in ((120, 420, 48, 48), (1000, 140, 64, 64)):
+            vis = [r for r in cr.collision_rects() if sx <= r[0] and r[0] + r[2] <= sx + sw and sy <= r[1] and r[1] + r[3] <= sy + sh]
+            assert vis and sum(r[2] * r[3] for r in vis) <= sw * sh, ("коллизии obstacle-спрайта", sx, sy)
+            assert all(r in rects for r in vis), ("коллизия видимой части", sx, sy)
         decor = [(640, 300, 48, 48), (420, 600, 64, 64)]
         for d in decor:
             assert d not in rects, f"декор {d} не даёт коллизии"
@@ -138,7 +143,8 @@ def test_level6_is_lab_set() -> None:
     assert lvl.arena_pack == "field_art/arena_lab_ai4" and (lvl.arena_w, lvl.arena_h) == (1280, 720), lvl
     assert lvl.obstacles == [], lvl.obstacles
     rt = LV.LevelRuntime(5, 0)
-    assert len(rt.obstacles) == 0 and len(rt.import_rects) == 4, (len(rt.obstacles), len(rt.import_rects))
+    # ход 34: импорт — коллизии по видимой части 18 предметов + 4 полосы периметра маски
+    assert len(rt.obstacles) == 0 and len(rt.import_rects) == len(rt.pack.all_collision_rects()), (len(rt.obstacles), len(rt.import_rects))
     sx, sy = rt.start_point()
     for r in rt.obstacle_rects:
         assert _rect_dist(sx, sy, r) >= PL.PLAYER_RADIUS, (r, sx, sy)

@@ -105,7 +105,8 @@ def test_boss_roles_and_phases() -> None:
         assert MO.BOSS_PROFILES[level].role == role, level
         for key in (f"boss_{role}", f"boss_{role}_p2"):
             assert set(d[key]) == {"right", "left", "up", "down"}, key
-            assert len(d[key]["right"]) == 4 and d[key]["right"][0].get_size() == (128, 128), key
+            k = A.BOSS_BODY_SCALE  # ход 34: боссы ×1.5 (кадр 128 → 192)
+            assert len(d[key]["right"]) == 4 and d[key]["right"][0].get_size() == (round(128 * k),) * 2, key
     # ход 26: L1 — резерв без роли; L2–L5 — роли расписания (по умолчанию); L6–L10 — как прежде
     assert MO.BOSS_PROFILES[1].role == ""
     assert all(MO.BOSS_PROFILES[n].role for n in range(2, 11))
@@ -192,7 +193,9 @@ def test_boss_shadow_draw_adds_no_second_offset() -> None:
                 rect = frame.get_rect(center=(100, 100))
                 foot = rect.top + BSF.foot_of(role, "p2" if ph == 2 else "p1", frame)   # ход 26b: корпус для broodmother/bonebreaker фаза II
                 top = cy - h // 2  # _draw_shadow: верх эллипса = cy − h//2
-                frac = BSF.below_fraction(top, foot)
+                # ход 34: тело и тень ×1.5 — высота эллипса в метрике тоже ×1.5 (SHADOW_H — в координатах 128 px)
+                kk = A.BOSS_BODY_SCALE
+                frac = (top + BSF.SHADOW_H * kk - (foot + 1)) / (BSF.SHADOW_H * kk)
                 assert BSF.BELOW_LO - 1e-9 <= frac <= BSF.BELOW_HI + 1e-9, (role, ph, foot, top, frac)
     finally:
         MO._draw_shadow = real

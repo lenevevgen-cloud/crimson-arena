@@ -42,7 +42,8 @@ def test_sprite_keys_and_sizes() -> None:
             assert set(entry) == {"right", "left", "up", "down"}, key
             for direction, frames in entry.items():
                 assert len(frames) == 4, (key, direction)
-                assert frames[0].get_size() == (B.NATIVE, B.NATIVE), key
+                # ход 34: единый масштаб боссов ×1.5 (nearest) для всех ключей boss* в сборке
+                assert frames[0].get_size() == (round(B.NATIVE * 1.5), round(B.NATIVE * 1.5)), key
 
 
 def test_frames_have_no_pure_black_and_clear_edge() -> None:
@@ -73,7 +74,8 @@ def test_phase_two_uses_other_pose_and_no_hue() -> None:
         m.phase = 2
         f2 = m.sprite_frame(d)
         assert f1 is not None and f2 is not None
-        assert f1.get_size() == (B.NATIVE, B.NATIVE)
+        # ход 34 (п.9.2): кадры боссов в игре ×1.5 nearest — 128 → 192; исходный кадр ai2 не меняется
+        assert f1.get_size() == (round(B.NATIVE * 1.5), round(B.NATIVE * 1.5)), f1.get_size()
         # фаза II — поза rage: кадр другой, и оттенок профиля не применён (байты = кадр ai_art2)
         role = prof.role
         assert pygame.image.tobytes(f1, "RGBA") == pygame.image.tobytes(d[f"boss_{role}"]["right"][0], "RGBA") or \

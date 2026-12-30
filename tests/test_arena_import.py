@@ -51,11 +51,17 @@ def test_valid_import_and_collisions() -> None:
     assert AI.problems(d) == [], AI.problems(d)
     a = AI.load(d)
     assert (a.arena_w, a.arena_h) == (1280, 720)
-    assert a.collision_rects() == [(100, 200, 48, 48)], a.collision_rects()
+    # ход 34: коллизия — по видимой части спрайта, а не по прямоугольнику кадра
+    import os as _os
+    crate = _os.path.join(d, "sprites", "crate.png")
+    assert a.collision_rects() == AI.visible_rects(crate, 100, 200), a.collision_rects()
+    cov = sum(w * h for _, _, w, h in a.collision_rects())
+    assert 0 < cov <= 48 * 48, cov
+    assert all(100 <= x and x + w <= 148 and 200 <= y and y + h <= 248 for x, y, w, h in a.collision_rects())
     assert len(a.placements) == 2
     # периметр маски — четыре полосы (сверху, снизу, слева, справа), в коллизиях вместе со спрайтом
     assert sorted(a.mask_rects) == sorted([(0, 0, 1280, 34), (0, 686, 1280, 34), (0, 34, 34, 652), (1246, 34, 34, 652)]), a.mask_rects
-    assert (100, 200, 48, 48) in a.all_collision_rects() and len(a.all_collision_rects()) == 1 + 4
+    assert set(a.collision_rects()) <= set(a.all_collision_rects()) and len(a.all_collision_rects()) == len(a.collision_rects()) + 4
     sx, sy = a.start
     assert 34 <= sx <= 1246 and 34 <= sy <= 686 and not (sx < 34), a.start
     print("  импорт: 1280×720; коллизия спрайта + периметр маски (4 полосы); декор без коллизии; старт в проходимом")
@@ -112,9 +118,10 @@ def test_lab_ai4_adapter_v2() -> None:
     assert AI.problems(LAB_AI4) == [], AI.problems(LAB_AI4)
     a = AI.load(LAB_AI4)
     assert a.schema == "v2" and a.composed, (a.schema, a.composed)
-    assert len(a.placements) == 24, len(a.placements)
-    assert {p.layer for p in a.placements} == {"decor"} and not any(p.collide for p in a.placements)
-    assert a.collision_rects() == [], "v2 без разметки: спрайтов-препятствий нет"
+    # ход 34: игровая копия — 18 предметов s01–s18 (s19–s24 удалены из игры), разметка obstacle в placements.json
+    assert len(a.placements) == 18, len(a.placements)
+    assert {p.layer for p in a.placements} == {"obstacle"} and all(p.collide for p in a.placements)
+    assert a.collision_rects() and all(w > 0 and h > 0 for _, _, w, h in a.collision_rects()), "коллизии по видимой части"
     assert sorted(a.mask_rects) == sorted([(0, 0, 1280, 72), (1208, 72, 72, 576), (0, 72, 72, 576), (0, 648, 1280, 72)]), a.mask_rects
     assert a.start == (640, 360), a.start  # центр — проходим по маске (чёрное)
     print("  лаборатория ai4: v2 принята; 24 спрайта — decor (композит в arena.png); периметр маски 72 px — стены")

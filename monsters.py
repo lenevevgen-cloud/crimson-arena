@@ -23,8 +23,9 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import pygame
 
-from assets import MONSTER_SIZES, MONSTER_BODY_SCALE, _draw_shadow, elite_aura_surface
+from assets import MONSTER_SIZES, MONSTER_BODY_SCALE, BOSS_BODY_SCALE, _draw_shadow, elite_aura_surface
 from weapons import WEAPON_DROP_POOL, Bullet
+from player import resolve_rects as _resolve_rects  # ход 34: одно выталкивание для игрока и монстров
 import monsters_new as MN  # новые виды шага 30 (Рыхлитель, Резонатор, Веспа, Сборщик)
 
 # Обход препятствий: монстр, который упёрся в препятствие и не сдвигается, уходит вбок на UNSTICK_DETOUR_S
@@ -322,6 +323,11 @@ BODY_RADIUS_9_2: Dict[str, float] = {
     "zombie": 26.0, "sprinter": 27.0, "tank": 32.0, "spitter": 23.0,
     "bomber": 26.0, "shield": 33.0, "toxic": 31.0, "buffer": 29.0,
     "burrower": 35.0, "collector": 31.0, "wasp": 31.0, "resonator": 33.0,
+}
+# ход 34 (решение автора): боссы ×1.5 (assets.BOSS_BODY_SCALE). Радиус роли = половина видимой ширины кадра 0
+# фазы I после масштаба (замер: 123/114/107/126/114 px → 61.5/57/53.5/63/57). Фаза II — тот же радиус.
+BOSS_RADIUS_34: Dict[str, float] = {
+    "e3_bonebreaker": 61.5, "e3_broodmother": 57.0, "e3_colossus": 53.5, "e3_demolisher": 63.0, "e3_reaper": 57.0,
 }
 MAX_REGULAR_RADIUS: float = max(BODY_RADIUS_9_2.values())  # запас спавна от препятствий (levels._pick_edge_spawn)
 MONSTER_SPECS = {k: (_dc_replace_ms(v, radius=BODY_RADIUS_9_2[k]) if k in BODY_RADIUS_9_2 else v)
@@ -661,6 +667,18 @@ def _shadow_frames(m, sprites, side: str = "right") -> list:
     return out
 
 
+# ход 34: поправка тени по подошве. Замер (кадр 0, направо): подошва масштабированного кадра относительно центра
+# отличается от 1.5 × подошва исходного на 0.5–3.5 px (округление строк nearest). Тень смещается на round-half-up
+# этой разницы — чтобы подошва оставалась в верхней трети эллипса. Исходная таблица ai3 не меняется.
+BOSS_SHADOW_FOOT_FIX_34: Dict[tuple, int] = {  # floor(замер): 0.5 → 0, 1.0 → 1, 3.5 → 3 (проверено test_ai3_wiring)
+    ("e3_bonebreaker", 1): 0, ("e3_bonebreaker", 2): 3,
+    ("e3_broodmother", 1): 1, ("e3_broodmother", 2): 0,
+    ("e3_colossus", 1): 0, ("e3_colossus", 2): 1,
+    ("e3_demolisher", 1): 0, ("e3_demolisher", 2): 0,
+    ("e3_reaper", 1): 0, ("e3_reaper", 2): 1,
+}
+
+
 def _boss_shadow_geometry(m, sprites):
     """(dx, dy, w) тени босса для текущего кадра или None (роль без таблицы — прежняя геометрия).
     Индекс кадра — как у спрайта (monsters.Monster.sprite_frame): int(anim_timer) % число кадров направления."""
@@ -673,7 +691,10 @@ def _boss_shadow_geometry(m, sprites):
     frames = entry.get("right") or []
     if not frames:
         return None
-    return boss_shadow(m.profile.role, m.phase, m.facing, int(m.anim_timer) % len(frames))
+    dx, dy, w = boss_shadow(m.profile.role, m.phase, m.facing, int(m.anim_timer) % len(frames))
+    k = BOSS_BODY_SCALE  # ход 34: таблица тени — в координатах кадра 128 px; кадры ×1.5 → тень ×1.5
+    fix = BOSS_SHADOW_FOOT_FIX_34.get((m.profile.role, m.phase), 0)  # подошва после округления nearest
+    return (round(dx * k), round(dy * k) + fix, round(w * k))
 
 
 def _engine_shadow_offset(m, sprites, size: int):
@@ -747,6 +768,8 @@ class Monster:
         if self.nstate is not None and mtype == "burrower":
             self.speed = MN.burrower_speed(self.nstate.rng, speed_scale, elite_speed)  # ТЗ M1: 85–110 px/с
         self.radius = self.profile.radius if self.profile is not None else self.spec.radius
+        if mtype == "boss" and self.profile is not None and self.profile.role in BOSS_RADIUS_34:
+            self.radius = BOSS_RADIUS_34[self.profile.role]  # ход 34: тело ×1.5, хитбокс по видимой ширине
         self.anim_timer = random.uniform(0.0, 1.0)
         self.hit_flash = 0.0
         self.hit_flash_crit = False
@@ -906,6 +929,7 @@ class Monster:
         player_dashing: bool = False,
         player_vx: float = 0.0,
         player_vy: float = 0.0,
+        walls: "List[pygame.Rect] | None" = None,
     ) -> None:
         if self.dead:
             return
@@ -1242,18 +1266,18 @@ class Monster:
         self.x = max(self.radius + 8, min(arena_w - self.radius - 8, self.x))
         self.y = max(self.radius + 8, min(arena_h - self.radius - 8, self.y))
 
-        # Столкновение с препятствиями (круг-прямоугольник)
-        for rect in ([] if (self.airborne or self.leaping) else obstacles):  # летающие и прыгающие — над препятствиями (шаг 30 Z, M1)
-            cx = max(rect.left, min(self.x, rect.right))
-            cy = max(rect.top, min(self.y, rect.bottom))
-            ox = self.x - cx
-            oy = self.y - cy
-            d2 = ox * ox + oy * oy
-            if d2 < self.radius * self.radius:
-                d = math.sqrt(d2) or 0.001
-                push = self.radius - d
-                self.x += (ox / d) * push
-                self.y += (oy / d) * push
+        # Столкновение (круг-прямоугольник). Ход 34 (правило автора):
+        #  - периметр маски (walls) — жёсткая граница для ВСЕХ монстров, включая летающих и подземных;
+        #  - летающие (airborne) — препятствия уровня и спрайты не блокируют (летают поверх предметов);
+        #  - рыхлитель под землёй (burrowed: BURROW и WARN) — препятствия не блокируют;
+        #  - прочие состояния рыхлителя (прыжок LEAP, VULN на поверхности) и все наземные — блокируются как герой.
+        # Правило по виду, а не по высоте: оса (flying) не блокируется препятствиями и на пикировании (z ≤ 1)
+        if self.flying or self.burrowed:
+            active = walls or []
+        else:
+            active = obstacles
+        bounds = (self.radius + 8, self.radius + 8, arena_w - self.radius - 8, arena_h - self.radius - 8)
+        self.x, self.y = _resolve_rects(self.x, self.y, active, self.radius, bounds=bounds)  # ход 34: как у игрока
 
         # Упор: монстр хотел пройти заметный путь, а прошёл почти ноль — он застрял за препятствием
         if dist > UNSTICK_MIN_DIST and not self.airborne:  # упор — для наземных; облёт веспы по кругу — не застревание
@@ -1316,7 +1340,7 @@ class Monster:
         elif self.mtype in ENGINE_SHADOW_TYPES and not (self.mtype == "burrower" and self.burrowed):
             # ИИ3 (ход 18e, решение автора «тень всех ролей рисует движок»; ход 20: положение — по нижней-центральной
             # точке bbox кадра роли, а не по фиксированному смещению). Ширина 0.95·size, высота 0.32·size — как было.
-            size = MONSTER_SIZES.get(self.mtype, 48) * (1 if self.mtype == "boss" else MONSTER_BODY_SCALE)  # ход 33: тело ×2
+            size = MONSTER_SIZES.get(self.mtype, 48) * (BOSS_BODY_SCALE if self.mtype == "boss" else MONSTER_BODY_SCALE)  # ход 33: тело ×2; ход 34: босс ×1.5
             geo = _boss_shadow_geometry(self, monster_sprites) if self.mtype == "boss" else None
             if geo is not None:
                 # ход 22 (решение автора): тень босса — покадровый офсет и ширина на роль (ai3_monsters.BOSS_SHADOW)

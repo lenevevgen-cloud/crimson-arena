@@ -2695,6 +2695,7 @@ class Game:
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
         obstacles = self.level_rt.obstacle_rects
+        walls = self.level_rt.wall_rects()  # ход 34: периметр маски — для всех монстров, и для летающих/подземных
 
         px0, py0 = self.player.x, self.player.y
         px_before, py_before = self.player.x, self.player.y
@@ -2798,6 +2799,7 @@ class Game:
                 arena_w=aw,
                 arena_h=ah,
                 obstacles=obstacles,
+                walls=walls,
                 enemy_bullets=self.enemy_bullets,
                 spawn_minion_cb=self._spawn_minion,
                 on_boss_phase2_cb=on_boss_phase2,
