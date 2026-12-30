@@ -1,0 +1,12 @@
+{'level': 6, 'role': 'e3_bonebreaker', 'no_role': False, 'mode': 'old', 'frames': 336, 'load_ms': 696.6, 'fight_misses_240': 0}
+{'level': 6, 'role': 'e3_bonebreaker', 'no_role': False, 'mode': 'new', 'frames': 0, 'load_ms': 0.0, 'fight_misses_240': 0}
+{'level': 8, 'role': 'e3_demolisher', 'no_role': False, 'mode': 'old', 'frames': 336, 'load_ms': 689.0, 'fight_misses_240': 0}
+{'level': 8, 'role': 'e3_demolisher', 'no_role': False, 'mode': 'new', 'frames': 0, 'load_ms': 0.0, 'fight_misses_240': 0}
+{'level': 10, 'role': 'e3_reaper', 'no_role': False, 'mode': 'old', 'frames': 336, 'load_ms': 710.2, 'fight_misses_240': 0}
+{'level': 10, 'role': 'e3_reaper', 'no_role': False, 'mode': 'new', 'frames': 0, 'load_ms': 0.0, 'fight_misses_240': 0}
+{'level': 6, 'role': '', 'no_role': True, 'mode': 'old', 'frames': 336, 'load_ms': 714.3, 'fight_misses_240': 0}
+{'level': 6, 'role': '', 'no_role': True, 'mode': 'new', 'frames': 16, 'load_ms': 98.9, 'fight_misses_240': 0}
+ДО/ПОСЛЕ по уровням:
+  L6: кадров 336 -> 0; загрузка 696.6 мс -> 0.0 мс; промахи боя 0 -> 0
+  L8: кадров 336 -> 0; загрузка 689.0 мс -> 0.0 мс; промахи боя 0 -> 0
+  L10: кадров 336 -> 0; загрузка 710.2 мс -> 0.0 мс; промахи боя 0 -> 0

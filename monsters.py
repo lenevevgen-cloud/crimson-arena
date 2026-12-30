@@ -1431,15 +1431,26 @@ def boss_sprite_frames(monster_sprites: Dict[str, object]) -> List[pygame.Surfac
     return out
 
 
-def prewarm_boss_hue(monster_sprites: Dict[str, object], hue_deg: float) -> int:
-    """Прогрев кэша оттенка всех кадров босса при загрузке уровня (шаг 30, часть 3, п.2).
+def prewarm_boss_hue(monster_sprites: Dict[str, object], hue_deg: float, role: str = "") -> int:
+    """Прогрев кэша оттенка при загрузке уровня (O-30-1, ход 31).
 
-    Без прогрева первые кадры боя считали сдвиг оттенка сами (промахи кэша в бою). Возвращает число кадров;
-    при hue_deg = 0 (оттенка нет) ничего не делает.
+    В бою оттенок накладывается только на босса БЕЗ роли (Monster.sprite_frame: `not role`), его кадры — ключ «boss».
+    У боссов с ролью кадры идут без сдвига, прогревать нечего. Раньше прогревались все ключи «boss*» (21, 336 кадров,
+    ~730 мс на каждой загрузке уровня с боссом) — кадры, которые в бою не сдвигаются. Возвращает число прогретых кадров.
     """
-    if not hue_deg:
+    if not hue_deg or role:
         return 0
-    frames = boss_sprite_frames(monster_sprites)
+    entry = monster_sprites.get("boss")
+    if isinstance(entry, pygame.Surface):
+        frames = [entry]
+    elif isinstance(entry, dict):
+        frames = []
+        for v in entry.values():
+            frames.extend([v] if isinstance(v, pygame.Surface) else list(v))
+    elif entry is not None:
+        frames = list(entry)
+    else:
+        return 0
     for f in frames:
         _hue_shifted(f, hue_deg)
     return len(frames)

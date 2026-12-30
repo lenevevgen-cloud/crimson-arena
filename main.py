@@ -607,7 +607,7 @@ class Game:
         self.level_rt = LevelRuntime(idx, self.diff_idx)  # ход 26: босс и волны — по сложности забега
         boss_profile = self.level_rt.boss_profile
         if boss_profile is not None:
-            prewarm_boss_hue(self.assets["monsters"], boss_profile.hue)  # кадры босса до боя (шаг 30, часть 3, п.2)
+            prewarm_boss_hue(self.assets["monsters"], boss_profile.hue, boss_profile.role)  # O-30-1 (ход 31): только кадры, которые бой сдвигает
         aw = self.level_rt.level_def.arena_w
         ah = self.level_rt.level_def.arena_h
         # Заряды рывка: базовые (с «Двойным рывком» из магазина) + бонус дерева

@@ -33,14 +33,18 @@ def _game() -> M.Game:
 
 
 def test_boss_frames_prewarmed_on_level_load() -> None:
-    """При загрузке уровня с боссом кадры спрайта уже в кэше: повторный вызов не даёт промахов."""
+    """Ход 31 (O-30-1): загрузка уровня передаёт роль босса. С ролью прогрев пуст (бой кадры не сдвигает),
+    без роли прогревается ключ «boss», и повторный вызов промахов не даёт."""
     g = _game()
-    boss_entry = g.assets["monsters"]["boss"]
-    before = mon.HUE_STATS["miss"]
-    n = mon.prewarm_boss_hue(g.assets["monsters"], BOSS_PROFILES[LEVEL_IDX + 1].hue)
+    sprites = g.assets["monsters"]
+    prof = BOSS_PROFILES[LEVEL_IDX + 1]
+    assert prof.role, "уровень 6 — босс с ролью"
+    assert mon.prewarm_boss_hue(sprites, prof.hue, prof.role) == 0, "с ролью прогревать нечего"
+    n = mon.prewarm_boss_hue(sprites, prof.hue)  # путь без роли: кадры ключа «boss» сдвигаются в бою
     assert n > 0, "у спрайта босса есть кадры"
-    assert mon.HUE_STATS["miss"] == before, "прогрев уже выполнен при загрузке уровня — промахов нет"
-    assert boss_entry is not None
+    before = mon.HUE_STATS["miss"]
+    assert mon.prewarm_boss_hue(sprites, prof.hue) == n
+    assert mon.HUE_STATS["miss"] == before, "после прогрева промахов нет"
 
 
 def test_no_hue_cache_misses_in_first_combat_frames() -> None:
