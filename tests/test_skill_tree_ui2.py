@@ -22,10 +22,13 @@ import hud  # noqa: E402
 import hud_text as HT  # noqa: E402
 import rankfx  # noqa: E402
 import skilltree  # noqa: E402
+import skilltree_view  # noqa: E402
 from save_manager import SaveManager  # noqa: E402
 
 SCREEN = (1280, 720)
-TREE_FUNCS = ("draw_skill_tree", "_draw_skill_node", "_draw_skill_details", "draw_skill_tree_footer")
+TREE_FUNCS = ("draw_skill_tree", "_draw_skill_node", "_draw_skill_details", "draw_skill_tree_footer",
+              "_draw_skill_layer", "_draw_skill_core", "_draw_skill_top", "_skill_section", "_skill_update_view",
+              "skill_zoom_at", "_skill_build_rects", "_skill_icon")  # ход 36: вид — те же правила цвета и шрифта
 FILL_OK = {(16, 19, 27)}  # фон экрана — как у выбора уровня (backlog автора, не трогаем)
 
 class _Clock:
@@ -153,7 +156,7 @@ def test_fonts_and_palette_only_on_tree_screen():
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name in TREE_FUNCS:
             found[node.name] = node
-    assert set(found) == set(TREE_FUNCS), sorted(found)
+    assert set(found) == set(TREE_FUNCS), sorted(found)  # список функций дерева — полный
     bad_fonts, bad_colors, summary = [], [], []
     for name, fn in found.items():
         doc = fn.body[0].value if fn.body and isinstance(fn.body[0], ast.Expr) and isinstance(fn.body[0].value, ast.Constant) else None
@@ -176,12 +179,16 @@ def test_fonts_and_palette_only_on_tree_screen():
 
 def _tree_strings():
     """Все строки, которые выводит экран дерева: подписи кода, тексты узлов и панели."""
-    out = ["ДЕРЕВО УМЕНИЙ", "ЛКМ по узлу — купить следующий ранг", "НАЗАД [Esc]", "Очки мастерства: 50",
-           "Ранг полностью куплен", "Корневой узел — открывает все ветки"]
+    out = ["ДЕРЕВО УМЕНИЙ", "ЛКМ по узлу — купить ранг · колесо — масштаб · ПКМ — сдвиг", "НАЗАД [Esc]",
+           "Очки мастерства: 50", "Ранг полностью куплен", "Корневой узел — открывает все ветки",
+           "ИЗУЧЕНО РАНГОВ", "0 / 43", "ВЕТКА", "РАНГИ", "СВЯЗИ", "РАНГ I", "РАНГ II", "РАНГ III", "куплен",
+           "ЦЕНА СЛЕДУЮЩЕГО РАНГА", "у вас 50 очк.", "Не хватает 5 очк.", "← Требуется: Ядро героя",
+           "→ Открывает: Калибр, Лечение", "ТРЕБУЕТСЯ: Ядро героя", "ДОСТУПНО", "КУПЛЕНО", "Очков мастерства"]
     for node in skilltree.SKILL_NODES:
         out += [node.name, node.description, f"Ветка: {skilltree.BRANCH_NAMES.get(node.branch, node.branch)}",
                 f"{node.max_rank}/{node.max_rank}", f"Ранг: 0 / {node.max_rank}"]
         out.append(f"Цена следующего ранга: {skilltree.RANK_COSTS[0]} очк.")
+        out.append(f"{skilltree.RANK_COSTS[0]} очк.")
         if node.parent_uid is not None:
             parent = skilltree.get_node(node.parent_uid)
             out.append(f"Родительский узел: {parent.name if parent else node.parent_uid}")
@@ -281,6 +288,120 @@ def test_locked_node_contrast_and_counter():
     assert _ratio(HT.PALETTE["M12"], "#10131b") >= 2.5, "обводка закрытого узла должна отличаться от фона"
     assert HT.PLATE_SKINS["locked"]["face"] == HT.PALETTE["P00"]
     assert HT.plate(132, 52, "locked").get_size() == (132, 52)
+
+
+def test_zoom_keeps_point_under_cursor_and_clicks_follow():
+    """Колесо: точка под курсором не сдвигается; клик по узлу после зума — по его новому месту."""
+    hud_obj, save, path, surf = _make_env()
+    clock = _Clock()
+    _frame(hud_obj, surf, save, (5, 5), False, clock)
+    view = hud_obj._skill_view_rect()
+    node = skilltree.get_node("atk_caliber")
+    before = hud_obj._skill_center(node)
+    pos = (before[0], before[1])
+    assert hud_obj.skill_zoom_at(pos, 1), "колесо над областью должно менять вид"
+    assert hud_obj._skill_zoom > 1.0
+    after = hud_obj._skill_center(node)
+    assert abs(after[0] - before[0]) <= 2 and abs(after[1] - before[1]) <= 2, (before, after)
+    _frame(hud_obj, surf, save, (5, 5), False, clock)
+    assert hud_obj.skill_node_rects["atk_caliber"].collidepoint(after)
+    assert not hud_obj.skill_zoom_at((5, 5), 1), "колесо вне области дерева вид не меняет"
+    for _ in range(40):
+        hud_obj.skill_zoom_at(pos, 1)
+    assert hud_obj._skill_zoom <= skilltree_view.ZOOM_MAX + 1e-9
+    assert view.collidepoint(pos)
+
+
+def test_right_drag_pans_without_buying():
+    """ПКМ-перетаскивание двигает дерево и никогда не покупает ранг."""
+    hud_obj, save, path, surf = _make_env()
+    clock = _Clock()
+    hud_obj.skill_zoom_at(hud_obj._skill_center(skilltree.get_node(skilltree.ROOT_UID)), 1)
+    _frame(hud_obj, surf, save, (5, 5), False, clock)
+    start = (300, 300)
+    pan0 = list(hud_obj._skill_pan)
+    _frame(hud_obj, surf, save, start, False, clock)
+    clock.t += 16
+    pygame.time.get_ticks = clock
+    pygame.mouse.get_pos = lambda: start
+    pygame.mouse.get_pressed = lambda num_buttons=3: (False, False, True)
+    hud_obj.draw_skill_tree(surf, save, None)
+    pygame.mouse.get_pos = lambda: (start[0] - 60, start[1] - 20)
+    hud_obj.draw_skill_tree(surf, save, None)
+    assert hud_obj._skill_pan != pan0, (pan0, hud_obj._skill_pan)
+    assert all(skilltree.rank_of(save, n.uid) == 0 for n in skilltree.SKILL_NODES)
+    assert save.skill_points == 50
+    pygame.mouse.get_pressed = lambda num_buttons=3: (False, False, False)
+    hud_obj.draw_skill_tree(surf, save, None)
+    assert hud_obj._skill_drag is None
+
+
+def test_left_press_on_node_still_buys_and_does_not_pan():
+    hud_obj, save, path, surf = _make_env()
+    clock = _Clock()
+    _frame(hud_obj, surf, save, (5, 5), False, clock)
+    pan0 = list(hud_obj._skill_pan)
+    clicked = _click(hud_obj, surf, save, skilltree.ROOT_UID, clock)
+    assert clicked == skilltree.ROOT_UID
+    assert skilltree.rank_of(save, skilltree.ROOT_UID) == 1
+    assert hud_obj._skill_pan == pan0
+
+
+def test_requires_mirror_matches_game_rule():
+    """requires — массив требований «достаточно одного из»; сверка с skilltree.is_parent_ready на случайных сохранениях."""
+    import random
+    import skilltree_view as V
+    hud_obj, save, path, surf = _make_env()
+    rng = random.Random(36)
+    for _ in range(60):
+        save.skill_points = 0
+        for n in skilltree.SKILL_NODES:
+            save.skill_tree[n.uid] = rng.randint(0, n.max_rank)
+        for n in skilltree.SKILL_NODES:
+            assert V.requirements_met(save, n) == skilltree.is_parent_ready(save, n.uid), n.uid
+            assert V.requires_of(n) == ([n.parent_uid] if n.parent_uid else [])
+
+
+def test_edge_and_path_end_rules():
+    import skilltree_view as V
+    hud_obj, save, path, surf = _make_env()
+    assert V.edge_state(save, skilltree.ROOT_UID, "atk_caliber") == "closed"
+    skilltree.try_buy(save, skilltree.ROOT_UID)
+    assert V.edge_state(save, skilltree.ROOT_UID, "atk_caliber") == "open"
+    assert V.path_ends(save) == [skilltree.ROOT_UID]
+    skilltree.try_buy(save, "atk_caliber")
+    assert V.edge_state(save, skilltree.ROOT_UID, "atk_caliber") == "passed"
+    assert V.path_ends(save) == ["atk_caliber"], V.path_ends(save)
+
+
+def test_five_scenarios_have_expected_status():
+    import skilltree_view as V
+    for sc in V.SCENARIOS:
+        hud_obj, save, path, surf = _make_env()
+        V.scenario_save(sc, save)
+        status = skilltree.node_status(save, sc["uid"]).name.lower()
+        assert status == sc["expect"], (sc["title"], status, sc["expect"])
+
+
+def test_no_orange_status_or_selection():
+    """Оранжевого нет: статус «ТРЕБУЕТСЯ» и выделение не используют ACCENT (P08) и скин «active» (ember)."""
+    assert HT.ACCENT not in hud.SKILL_STATUS_TONE.values()
+    assert all(style[0] != "active" for style in hud.SKILL_NODE_STYLE.values())
+    assert HT.ACCENT not in hud.SKILL_BRANCH_TONE.values()
+
+
+def test_path_animation_phase_moves():
+    """Открытый путь — бегущий пунктир: фаза меняется со временем (как в ai1)."""
+    assert hud.route_phase(0.0) != hud.route_phase(0.25)
+    assert 0 <= hud.route_phase(12.3) < hud.ROUTE_DASH + hud.ROUTE_GAP
+
+
+def test_no_requires_array_in_game_data_mismatch():
+    """Данные не выдуманы: у каждого узла требования — только реальный родитель из skilltree."""
+    import skilltree_view as V
+    for n in skilltree.SKILL_NODES:
+        for uid in V.requires_of(n):
+            assert uid in skilltree.SKILL_MAP
 
 
 TESTS = [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]

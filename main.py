@@ -2337,6 +2337,7 @@ class Game:
             key = CP.button_at(ev.pos)
             if key == "skill":
                 self.state = STATE_SKILL_TREE
+                self.hud.skill_view_reset()  # ход 36: вход на дерево — вид по умолчанию
             elif key == "level":
                 self._open_level_select()
             elif key == "back":
@@ -2451,6 +2452,8 @@ class Game:
                     self._go_camp()
                 elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.hud.skill_back_rect.collidepoint(mouse_pos):
                     self._go_camp()
+                elif ev.type == pygame.MOUSEWHEEL:
+                    self.hud.skill_zoom_at(mouse_pos, ev.y)  # ход 36: зум колесом над областью дерева
             elif self.state == STATE_PLAYING and self.player is not None:
                 if ev.type == pygame.KEYDOWN:
                     if ev.key in (pygame.K_ESCAPE, pygame.K_p):
@@ -3107,7 +3110,7 @@ class Game:
                 self._start_level(pick[0], pick[1])
             return
         if self.state == STATE_SKILL_TREE:
-            self.hud.draw_skill_tree(self.screen, self.save, None)
+            self.hud.draw_skill_tree(self.screen, self.save, None, icons=self.assets["icons"])
             self.hud.draw_skill_tree_footer(self.screen, self.save)
             self._present()
             return
