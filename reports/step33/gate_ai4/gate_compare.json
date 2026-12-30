@@ -1,0 +1,218 @@
+[
+ {
+  "id": "s01",
+  "origin": "ai-cut",
+  "size": [
+   158,
+   128
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s02",
+  "origin": "ai-cut",
+  "size": [
+   120,
+   146
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s03",
+  "origin": "ai-cut",
+  "size": [
+   164,
+   112
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s04",
+  "origin": "ai-cut",
+  "size": [
+   142,
+   96
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s05",
+  "origin": "ai-cut",
+  "size": [
+   118,
+   118
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s06",
+  "origin": "ai-cut",
+  "size": [
+   138,
+   94
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s07",
+  "origin": "ai-cut",
+  "size": [
+   168,
+   86
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s08",
+  "origin": "ai-cut",
+  "size": [
+   104,
+   98
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s09",
+  "origin": "ai-cut",
+  "size": [
+   88,
+   82
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s10",
+  "origin": "ai-cut",
+  "size": [
+   96,
+   88
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s11",
+  "origin": "ai-cut",
+  "size": [
+   86,
+   100
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s12",
+  "origin": "ai-cut",
+  "size": [
+   132,
+   92
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s13",
+  "origin": "ai-cut",
+  "size": [
+   92,
+   88
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s14",
+  "origin": "ai-cut",
+  "size": [
+   92,
+   96
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s15",
+  "origin": "ai-cut",
+  "size": [
+   100,
+   118
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s16",
+  "origin": "ai-cut",
+  "size": [
+   120,
+   98
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s17",
+  "origin": "ai-cut",
+  "size": [
+   84,
+   68
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s18",
+  "origin": "ai-cut",
+  "size": [
+   64,
+   64
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s19",
+  "origin": "procedural-fallback",
+  "size": [
+   66,
+   86
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s20",
+  "origin": "procedural-fallback",
+  "size": [
+   102,
+   92
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s21",
+  "origin": "procedural-fallback",
+  "size": [
+   60,
+   92
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s22",
+  "origin": "procedural-fallback",
+  "size": [
+   74,
+   98
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s23",
+  "origin": "procedural-fallback",
+  "size": [
+   124,
+   102
+  ],
+  "same_as_delivery": true
+ },
+ {
+  "id": "s24",
+  "origin": "procedural-fallback",
+  "size": [
+   138,
+   100
+  ],
+  "same_as_delivery": true
+ }
+]

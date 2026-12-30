@@ -1,0 +1,599 @@
+{
+ "missingAiSheets": [
+  "s10.png",
+  "s11.png",
+  "s12.png"
+ ],
+ "slots": [
+  {
+   "id": "s01",
+   "type": 1,
+   "variant": "a",
+   "slug": "reservoir-broken-a",
+   "name": "Разбитая колба-резервуар (рухнувший)",
+   "file": "s01-reservoir-broken-a.png",
+   "w": 158,
+   "h": 128,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s02",
+   "type": 1,
+   "variant": "b",
+   "slug": "reservoir-broken-b",
+   "name": "Треснувший резервуар на стойке",
+   "file": "s02-reservoir-broken-b.png",
+   "w": 120,
+   "h": 146,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s03",
+   "type": 2,
+   "variant": "a",
+   "slug": "lab-table-a",
+   "name": "Лабораторный стол с инструментами",
+   "file": "s03-lab-table-a.png",
+   "w": 164,
+   "h": 112,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s04",
+   "type": 2,
+   "variant": "b",
+   "slug": "lab-table-b",
+   "name": "Повреждённый алхимический верстак",
+   "file": "s04-lab-table-b.png",
+   "w": 142,
+   "h": 96,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s05",
+   "type": 3,
+   "variant": "a",
+   "slug": "iron-cage-a",
+   "name": "Железная клеть (квадратная)",
+   "file": "s05-iron-cage-a.png",
+   "w": 118,
+   "h": 118,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s06",
+   "type": 3,
+   "variant": "b",
+   "slug": "iron-cage-b",
+   "name": "Обрушенная круглая клеть с цепью",
+   "file": "s06-iron-cage-b.png",
+   "w": 138,
+   "h": 94,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s07",
+   "type": 4,
+   "variant": "a",
+   "slug": "column-fragment-a",
+   "name": "Обломок колонны (упавшая)",
+   "file": "s07-column-fragment-a.png",
+   "w": 168,
+   "h": 86,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s08",
+   "type": 4,
+   "variant": "b",
+   "slug": "column-fragment-b",
+   "name": "Стоящий обломок колонны",
+   "file": "s08-column-fragment-b.png",
+   "w": 104,
+   "h": 98,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s09",
+   "type": 5,
+   "variant": "a",
+   "slug": "wooden-crate-a",
+   "name": "Деревянный ящик (кованый)",
+   "file": "s09-wooden-crate-a.png",
+   "w": 88,
+   "h": 82,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s10",
+   "type": 5,
+   "variant": "b",
+   "slug": "wooden-crate-b",
+   "name": "Разбитый ящик с бутылями",
+   "file": "s10-wooden-crate-b.png",
+   "w": 96,
+   "h": 88,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s11",
+   "type": 6,
+   "variant": "a",
+   "slug": "bottle-rack-a",
+   "name": "Штатив с бутылями (стоячий)",
+   "file": "s11-bottle-rack-a.png",
+   "w": 86,
+   "h": 100,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s12",
+   "type": 6,
+   "variant": "b",
+   "slug": "bottle-rack-b",
+   "name": "Опрокинутый стеллаж с бутылями",
+   "file": "s12-bottle-rack-b.png",
+   "w": 132,
+   "h": 92,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s13",
+   "type": 7,
+   "variant": "a",
+   "slug": "chains-hook-a",
+   "name": "Груда цепей с крюком",
+   "file": "s13-chains-hook-a.png",
+   "w": 92,
+   "h": 88,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s14",
+   "type": 7,
+   "variant": "b",
+   "slug": "chains-hook-b",
+   "name": "Цепь с якорем и оковами",
+   "file": "s14-chains-hook-b.png",
+   "w": 92,
+   "h": 96,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s15",
+   "type": 8,
+   "variant": "a",
+   "slug": "tripod-retort-fire-a",
+   "name": "Тренога с ретортой над огнём",
+   "file": "s15-tripod-retort-fire-a.png",
+   "w": 100,
+   "h": 118,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s16",
+   "type": 8,
+   "variant": "b",
+   "slug": "tripod-retort-fire-b",
+   "name": "Погнутая тренога с дымящей ретортой",
+   "file": "s16-tripod-retort-fire-b.png",
+   "w": 120,
+   "h": 98,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s17",
+   "type": 9,
+   "variant": "a",
+   "slug": "moss-stone-a",
+   "name": "Каменный обломок со мхом",
+   "file": "s17-moss-stone-a.png",
+   "w": 84,
+   "h": 68,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s18",
+   "type": 9,
+   "variant": "b",
+   "slug": "moss-stone-b",
+   "name": "Груда камней с мхом и корнями",
+   "file": "s18-moss-stone-b.png",
+   "w": 64,
+   "h": 64,
+   "origin": "ai-cut"
+  },
+  {
+   "id": "s19",
+   "type": 10,
+   "variant": "a",
+   "slug": "barrel-tub-a",
+   "name": "Дубовая бочка с обручами",
+   "file": "s19-barrel-tub-a.png",
+   "w": 66,
+   "h": 86,
+   "origin": "procedural-fallback"
+  },
+  {
+   "id": "s20",
+   "type": 10,
+   "variant": "b",
+   "slug": "barrel-tub-b",
+   "name": "Кадка с светящейся жижей",
+   "file": "s20-barrel-tub-b.png",
+   "w": 102,
+   "h": 92,
+   "origin": "procedural-fallback"
+  },
+  {
+   "id": "s21",
+   "type": 11,
+   "variant": "a",
+   "slug": "stand-lamp-a",
+   "name": "Лампа на стойке с тёплым огнём",
+   "file": "s21-stand-lamp-a.png",
+   "w": 60,
+   "h": 92,
+   "origin": "procedural-fallback"
+  },
+  {
+   "id": "s22",
+   "type": 11,
+   "variant": "b",
+   "slug": "stand-lamp-b",
+   "name": "Кованый фонарь на стойке",
+   "file": "s22-stand-lamp-b.png",
+   "w": 74,
+   "h": 98,
+   "origin": "procedural-fallback"
+  },
+  {
+   "id": "s23",
+   "type": 12,
+   "variant": "a",
+   "slug": "mechanism-stand-a",
+   "name": "Стойка с механизмами и трубами",
+   "file": "s23-mechanism-stand-a.png",
+   "w": 124,
+   "h": 102,
+   "origin": "procedural-fallback"
+  },
+  {
+   "id": "s24",
+   "type": 12,
+   "variant": "b",
+   "slug": "mechanism-stand-b",
+   "name": "Настенный узел труб и вентилей",
+   "file": "s24-mechanism-stand-b.png",
+   "w": 138,
+   "h": 100,
+   "origin": "procedural-fallback"
+  }
+ ],
+ "aiReport": [
+  {
+   "id": "s01",
+   "type": 1,
+   "variant": "a",
+   "sheet": "s01.png",
+   "splitX": 1071,
+   "cut": [
+    921,
+    644
+   ],
+   "out": [
+    158,
+    128
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 12448
+  },
+  {
+   "id": "s02",
+   "type": 1,
+   "variant": "b",
+   "sheet": "s01.png",
+   "splitX": 1071,
+   "cut": [
+    540,
+    857
+   ],
+   "out": [
+    120,
+    146
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 12448
+  },
+  {
+   "id": "s03",
+   "type": 2,
+   "variant": "a",
+   "sheet": "s02.png",
+   "splitX": 1048,
+   "cut": [
+    907,
+    790
+   ],
+   "out": [
+    164,
+    112
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 5538
+  },
+  {
+   "id": "s04",
+   "type": 2,
+   "variant": "b",
+   "sheet": "s02.png",
+   "splitX": 1048,
+   "cut": [
+    592,
+    539
+   ],
+   "out": [
+    142,
+    96
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 5538
+  },
+  {
+   "id": "s05",
+   "type": 3,
+   "variant": "a",
+   "sheet": "s03.png",
+   "splitX": 847,
+   "cut": [
+    722,
+    767
+   ],
+   "out": [
+    118,
+    118
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 5784
+  },
+  {
+   "id": "s06",
+   "type": 3,
+   "variant": "b",
+   "sheet": "s03.png",
+   "splitX": 847,
+   "cut": [
+    820,
+    654
+   ],
+   "out": [
+    138,
+    94
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 5784
+  },
+  {
+   "id": "s07",
+   "type": 4,
+   "variant": "a",
+   "sheet": "s04.png",
+   "splitX": 1027,
+   "cut": [
+    816,
+    531
+   ],
+   "out": [
+    168,
+    86
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 3007
+  },
+  {
+   "id": "s08",
+   "type": 4,
+   "variant": "b",
+   "sheet": "s04.png",
+   "splitX": 1027,
+   "cut": [
+    540,
+    636
+   ],
+   "out": [
+    104,
+    98
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 3007
+  },
+  {
+   "id": "s09",
+   "type": 5,
+   "variant": "a",
+   "sheet": "s05.png",
+   "splitX": 883,
+   "cut": [
+    663,
+    703
+   ],
+   "out": [
+    88,
+    82
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 1170
+  },
+  {
+   "id": "s10",
+   "type": 5,
+   "variant": "b",
+   "sheet": "s05.png",
+   "splitX": 883,
+   "cut": [
+    711,
+    717
+   ],
+   "out": [
+    96,
+    88
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 1170
+  },
+  {
+   "id": "s11",
+   "type": 6,
+   "variant": "a",
+   "sheet": "s06.png",
+   "splitX": 855,
+   "cut": [
+    599,
+    817
+   ],
+   "out": [
+    86,
+    100
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 4522
+  },
+  {
+   "id": "s12",
+   "type": 6,
+   "variant": "b",
+   "sheet": "s06.png",
+   "splitX": 855,
+   "cut": [
+    667,
+    574
+   ],
+   "out": [
+    132,
+    92
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 4522
+  },
+  {
+   "id": "s13",
+   "type": 7,
+   "variant": "a",
+   "sheet": "s07.png",
+   "splitX": 933,
+   "cut": [
+    780,
+    730
+   ],
+   "out": [
+    92,
+    88
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 2065
+  },
+  {
+   "id": "s14",
+   "type": 7,
+   "variant": "b",
+   "sheet": "s07.png",
+   "splitX": 933,
+   "cut": [
+    403,
+    948
+   ],
+   "out": [
+    92,
+    96
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 2065
+  },
+  {
+   "id": "s15",
+   "type": 8,
+   "variant": "a",
+   "sheet": "s08.png",
+   "splitX": 886,
+   "cut": [
+    484,
+    665
+   ],
+   "out": [
+    100,
+    118
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 6603
+  },
+  {
+   "id": "s16",
+   "type": 8,
+   "variant": "b",
+   "sheet": "s08.png",
+   "splitX": 886,
+   "cut": [
+    593,
+    563
+   ],
+   "out": [
+    120,
+    98
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 6603
+  },
+  {
+   "id": "s17",
+   "type": 9,
+   "variant": "a",
+   "sheet": "s09.png",
+   "splitX": 868,
+   "cut": [
+    648,
+    684
+   ],
+   "out": [
+    84,
+    68
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 3557
+  },
+  {
+   "id": "s18",
+   "type": 9,
+   "variant": "b",
+   "sheet": "s09.png",
+   "splitX": 868,
+   "cut": [
+    736,
+    617
+   ],
+   "out": [
+    64,
+    64
+   ],
+   "strictMagentaPx": 0,
+   "visibleMagentaPx": 0,
+   "despillPx": 3557
+  }
+ ]
+}
