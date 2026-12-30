@@ -42,6 +42,8 @@ class _Clock:
 
 
 def _make_env():
+    if pygame.display.get_surface() is None:
+        pygame.display.set_mode(SCREEN)  # фон карты уровней конвертируется под режим экрана, как в игре
     tmpdir = tempfile.mkdtemp(prefix="skilltree_test_")
     path = os.path.join(tmpdir, "progress.json")
     save = SaveManager(path=path)
@@ -402,6 +404,61 @@ def test_no_requires_array_in_game_data_mismatch():
     for n in skilltree.SKILL_NODES:
         for uid in V.requires_of(n):
             assert uid in skilltree.SKILL_MAP
+
+
+def test_zoom_only_x1_and_x2():
+    """Докрутка п.4: колесо переключает только ×1 и ×2, промежуточных значений нет."""
+    hud_obj, save, path, surf = _make_env()
+    clock = _Clock()
+    _frame(hud_obj, surf, save, (5, 5), False, clock)
+    seen = set()
+    pos = (300, 300)
+    for wheel in (1, -1, 1, 1, -1, -1, 1, -1, 1):
+        hud_obj.skill_zoom_at(pos, wheel)
+        seen.add(hud_obj._skill_zoom)
+        _frame(hud_obj, surf, save, (5, 5), False, clock)
+    assert seen <= {1.0, 2.0}, seen
+    assert seen == {1.0, 2.0}, seen
+    hud_obj.skill_zoom_at(pos, 1)
+    assert hud_obj._skill_zoom == 2.0
+    hud_obj.skill_zoom_at(pos, -1)
+    assert hud_obj._skill_zoom == 1.0 and hud_obj._skill_pan == [0.0, 0.0], hud_obj._skill_pan
+
+
+def test_branch_tones_distinct_and_not_gold():
+    """Докрутка п.5: ветки разведены по палитре ui2; золото (P10 — купленное) у веток не используется."""
+    tones = {k: v for k, v in hud.SKILL_BRANCH_TONE.items() if k != "core"}
+    assert len(set(tones.values())) == len(tones), tones
+    assert HT.PALETTE["P10"] not in tones.values(), tones
+    assert hud.SKILL_BRANCH_TONE["survival"] != hud.SKILL_BRANCH_TONE["mobility"]
+    assert all(v in HT.PALETTE.values() for v in tones.values()), tones
+
+
+def test_arrows_variants_draw():
+    """Докрутка п.9: оба варианта (стрелки / без стрелок) рисуются; по умолчанию — без стрелок."""
+    assert hud.SKILL_ARROWS is False
+    hud_obj, save, path, surf = _make_env()
+    clock = _Clock()
+    skilltree.try_buy(save, skilltree.ROOT_UID)
+    _frame(hud_obj, surf, save, (5, 5), False, clock)
+    off = surf.get_buffer().raw
+    old = hud.SKILL_ARROWS
+    try:
+        hud.SKILL_ARROWS = True
+        _frame(hud_obj, surf, save, (5, 5), False, clock)
+        on = surf.get_buffer().raw
+    finally:
+        hud.SKILL_ARROWS = old
+    assert on != off, "стрелки должны меняли кадр"
+
+
+def test_dim_background_overlay():
+    """Докрутка п.2: фон — карта уровней, приглушённо (overlay тоном фона экрана)."""
+    hud_obj, save, path, surf = _make_env()
+    ov = hud_obj._skill_dim_overlay()
+    assert ov.get_alpha() == hud.SKILL_MAP_DIM_ALPHA
+    assert ov.get_size() == (hud_obj.w, hud_obj.h)
+    assert hud.SKILL_MAP_DIM_ALPHA < 255
 
 
 TESTS = [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]

@@ -136,25 +136,30 @@ SKILL_STATUS_TONE = {
     skilltree.NodeStatus.AVAILABLE: HT.INFO,
     skilltree.NodeStatus.LOCKED: HT.DIM,   # ход 36: был ACCENT (оранжевый); «ТРЕБУЕТСЯ» — приглушённо
 }
+# ход 36, докрутка п.5: четыре ветки — разные тона палитры ui2; золотой (P10 = купленное) не используется
 SKILL_BRANCH_TONE = {
     "core": HT.HEAD,
-    "attack": HT.DANGER,
-    "survival": HT.PALETTE["M05"],
-    "mobility": HT.INFO,
-    "loot": HT.GOLD,
+    "attack": HT.DANGER,                 # Нападение — красный
+    "survival": HT.PALETTE["M03"],       # Живучесть — светлый коралл (была голубая, как Подвижность)
+    "mobility": HT.INFO,                 # Подвижность — светло-голубой
+    "loot": HT.PALETTE["M05"],           # Добыча — сталь (было золото = цвет купленного)
 }
+SKILL_SHADOW = 2            # тень карточки, px — тёмный тон P00 (п.10)
+SKILL_SELECT_RING = 3       # кольцо выбранного узла снаружи карточки, px
+SKILL_ARROWS = False        # докрутка п.9: вариант А — True (стрелки в середине открытых путей), вариант Б — False
+SKILL_MAP_DIM_ALPHA = 190   # приглушение фона карты уровней (0 — без затемнения, 255 — сплошной фон)
 SKILL_BG = (16, 19, 27)     # фон экрана дерева (как у выбора уровня)
 SKILL_RHOMB_R = 6           # полуразмер ромба прогресса — как в меню v3 (_draw_level_rows, звёзды)
 SKILL_RHOMB_GAP = 14
 
 
 def _rhombus(surf: pygame.Surface, cx: int, cy: int, filled: bool, color: str, r: int = SKILL_RHOMB_R) -> None:
-    """Строгий ромб прогресса (меню v3): заливка тоном, пустой — контур HT.OFF 1 px."""
+    """Строгий ромб прогресса (меню v3): заливка тоном, пустой — контур HT.DIM 1 px (п.11: светлее HT.OFF)."""
     pts = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
     if filled:
         pygame.draw.polygon(surf, _rgb(color), pts)
     else:
-        pygame.draw.polygon(surf, _rgb(HT.OFF), pts, 1)
+        pygame.draw.polygon(surf, _rgb(HT.DIM), pts, 1)
 
 
 def _border_point(rect: pygame.Rect, toward: Tuple[int, int]) -> Tuple[int, int]:
@@ -165,6 +170,45 @@ def _border_point(rect: pygame.Rect, toward: Tuple[int, int]) -> Tuple[int, int]
     ty = (rect.h / 2) / abs(dy) if dy else float("inf")
     t = min(tx, ty)
     return (round(cx + dx * t), round(cy + dy * t))
+
+
+def _card_point(rect: pygame.Rect, toward: Tuple[int, int], core: bool) -> Tuple[int, int]:
+    """Начало/конец связи на границе узла: карточка — по прямоугольнику, ядро — по восьмиугольнику (внутри)."""
+    if not core:
+        return _border_point(rect, toward)
+    cx, cy = rect.center
+    dx, dy = toward[0] - cx, toward[1] - cy
+    length = math.hypot(dx, dy) or 1.0
+    d = SKILL_CORE_D // 2 - 6      # внутри восьмиугольника: линия не оставляет просвета у ядра
+    return (round(cx + dx / length * d), round(cy + dy / length * d))
+
+
+def _arrow(surf: pygame.Surface, color: str, a: Tuple[int, int], b: Tuple[int, int]) -> None:
+    """Стрелка-треугольник в середине открытого пути (вариант А, докрутка п.9): 4 px, обводка P01 1 px."""
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    if length < 8:
+        return
+    ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    pts = [
+        (mx + ux * 4, my + uy * 4),
+        (mx - ux * 2 - uy * 3, my - uy * 2 + ux * 3),
+        (mx - ux * 2 + uy * 3, my - uy * 2 - ux * 3),
+    ]
+    pygame.draw.polygon(surf, _rgb(color), pts)
+    pygame.draw.polygon(surf, _rgb(HT.PALETTE["P01"]), pts, 1)
+
+
+def _skill_card(surf: pygame.Surface, rect: pygame.Rect, locked: bool, tone: str, selected: bool) -> None:
+    """Карточка узла (докрутка п.10): тень 2 px тёмным тоном, одинарная рамка, один стиль на состояние.
+    Закрыт — тёмная подложка и приглушённый контур; доступен и куплен — рамка цвета ветки.
+    Выбранный узел — тонкое кольцо снаружи, цвет HEAD."""
+    pygame.draw.rect(surf, _rgb(HT.PALETTE["P00"]), rect.move(SKILL_SHADOW, SKILL_SHADOW))
+    pygame.draw.rect(surf, _rgb(HT.PALETTE["P00"] if locked else HT.PALETTE["P02"]), rect)
+    pygame.draw.rect(surf, _rgb(HT.PALETTE["P04"] if locked else tone), rect, 1)
+    if selected:
+        ring = SKILL_SELECT_RING * 2
+        pygame.draw.rect(surf, _rgb(HT.HEAD), rect.inflate(ring, ring), 1)
 
 
 def _octagon_pts(cx: float, cy: float, r: float) -> List[Tuple[float, float]]:
@@ -631,6 +675,7 @@ class HUD:
         self._skill_layer: Optional[pygame.Surface] = None
         self._skill_local_rects: Dict[str, pygame.Rect] = {}
         self._skill_icon_cache: Dict[Tuple[str, int], pygame.Surface] = {}
+        self._skill_overlay: Optional[pygame.Surface] = None
 
     def _draw_combo(self, surf: pygame.Surface, mult: float, decay: float, flash: float, text_y: int = COMBO_TEXT_Y) -> None:
         """Строка «КОМБО xN» и полоска затухания. На вехе x2/x3 показатель вспыхивает и увеличивается."""
@@ -1844,7 +1889,7 @@ class HUD:
         if not wheel or not view.collidepoint(pos):
             return False
         z_old = self._skill_zoom
-        z_new = skilltree_view.clamp_zoom(z_old * skilltree_view.ZOOM_STEP ** wheel)
+        z_new = skilltree_view.zoom_target(z_old, wheel)
         if abs(z_new - z_old) < 1e-9:
             return False
         # точка под курсором остаётся на месте
@@ -1904,20 +1949,32 @@ class HUD:
         pygame.draw.line(surf, _rgb(HT.PALETTE["P04"]), (x + label.get_width() + 8, mid), (x + w, mid))
         return y + FONT_SMALL.get_linesize() + 6
 
+    def _skill_dim_overlay(self) -> pygame.Surface:
+        """Приглушение фона карты: тон SKILL_BG с альфой SKILL_MAP_DIM_ALPHA; кэш на размер экрана."""
+        if self._skill_overlay is None or self._skill_overlay.get_size() != (self.w, self.h):
+            ov = pygame.Surface((self.w, self.h))
+            ov.fill(SKILL_BG)
+            ov.set_alpha(SKILL_MAP_DIM_ALPHA)
+            self._skill_overlay = ov
+        return self._skill_overlay
+
     def _skill_layer_surface(self, view: pygame.Rect) -> pygame.Surface:
         if self._skill_layer is None or self._skill_layer.get_size() != view.size:
-            self._skill_layer = pygame.Surface(view.size)
+            self._skill_layer = pygame.Surface(view.size, pygame.SRCALPHA)
         return self._skill_layer
 
     def _draw_skill_layer(self, layer: pygame.Surface, save: "SaveManager", active_branch: str,
                           phase: float, icons=None) -> None:
         """Слой дерева (координаты области, зум 1.0): связи, узлы, точка на конце пройденного пути."""
-        layer.fill(SKILL_BG)
+        layer.fill((0, 0, 0, 0))  # прозрачный слой: фон карты виден между узлами
         for node in skilltree.SKILL_NODES:
             if node.parent_uid is None:
                 continue
-            a = self._skill_local_rects[node.parent_uid].center
-            b = self._skill_local_rects[node.uid].center
+            pr = self._skill_local_rects[node.parent_uid]
+            cr = self._skill_local_rects[node.uid]
+            # докрутка п.9: связь идёт от рамки до рамки, а не от центра — обрывков у края нет
+            a = _card_point(pr, cr.center, node.parent_uid == skilltree.ROOT_UID)
+            b = _card_point(cr, pr.center, False)
             state = skilltree_view.edge_state(save, node.parent_uid, node.uid)
             tone = SKILL_BRANCH_TONE.get(node.branch, HT.TEXT)
             if state == "passed":
@@ -1926,6 +1983,8 @@ class HUD:
                 # открытый путь — бегущий пунктир (ai1); цвет ветки — только у активной ветки
                 col = tone if node.branch == active_branch else HT.PALETTE["P05"]
                 _dashed_line(layer, _rgb(col), a, b, 2, ROUTE_DASH, ROUTE_GAP, phase=phase)
+                if SKILL_ARROWS:
+                    _arrow(layer, col, a, b)
             else:
                 _dashed_line(layer, _rgb(HT.PALETTE["P04"]), a, b, 2, ROUTE_DASH, ROUTE_GAP)
         for node in skilltree.SKILL_NODES:
@@ -1952,7 +2011,8 @@ class HUD:
         """
         mouse = _mouse_pos()
         pressed = pygame.mouse.get_pressed(num_buttons=3)
-        surf.fill(SKILL_BG)
+        surf.blit(self._level_map_surface(), (0, 0))         # фон карты уровней (п.2) — тот же кроп
+        surf.blit(self._skill_dim_overlay(), (0, 0))          # приглушение тоном фона экрана
 
         title_w = FONT_TITLE.size("ДЕРЕВО УМЕНИЙ")[0]
         plate_w = title_w + 56
@@ -2015,9 +2075,7 @@ class HUD:
             self._draw_skill_core(surf, save, node, status, rank, selected, icons)
             return
 
-        surf.blit(HT.plate(rect.w, rect.h, skin), rect.topleft)
-        if selected:
-            pygame.draw.rect(surf, _rgb(tone), rect.inflate(-2, -2), 2)
+        _skill_card(surf, rect, status is skilltree.NodeStatus.LOCKED, tone, selected)
         # названия — ×2 (FONT_TEXT), до 2 строк (п.5, ход 11); строки ≤ 106 px подобраны в skilltree
         _face_wrap(surf, node.name, rect.x + 6, rect.y + 4, rect.w - 12, name_col, FONT_TEXT, gap=0, max_lines=2)
         # нижняя строка: значок, строгие ромбы прогресса (меню v3), «ранг/макс» справа
@@ -2036,17 +2094,15 @@ class HUD:
         rect = self._skill_local_rects[node.uid]
         cx, cy = rect.center
         r = SKILL_CORE_D // 2 - 2
-        edge = {
-            skilltree.NodeStatus.OWNED: HT.HEAD,
-            skilltree.NodeStatus.AVAILABLE: HT.INFO,
-            skilltree.NodeStatus.LOCKED: HT.PALETTE["P04"],
-        }[status]
+        locked = status is skilltree.NodeStatus.LOCKED
+        edge = HT.PALETTE["P04"] if locked else SKILL_BRANCH_TONE["core"]
         name_col = SKILL_NODE_STYLE[status][1]
+        pygame.draw.polygon(surf, _rgb(HT.PALETTE["P00"]), _octagon_pts(cx + SKILL_SHADOW, cy + SKILL_SHADOW, r))
         pts = _octagon_pts(cx, cy, r)
-        pygame.draw.polygon(surf, _rgb(HT.PALETTE["P02"]), pts)
-        pygame.draw.polygon(surf, _rgb(edge), pts, 2)
+        pygame.draw.polygon(surf, _rgb(HT.PALETTE["P00"] if locked else HT.PALETTE["P02"]), pts)
+        pygame.draw.polygon(surf, _rgb(edge), pts, 1)
         if selected:
-            pygame.draw.polygon(surf, _rgb(SKILL_BRANCH_TONE["core"]), _octagon_pts(cx, cy, r + 4), 2)
+            pygame.draw.polygon(surf, _rgb(HT.HEAD), _octagon_pts(cx, cy, r + SKILL_SELECT_RING), 1)
         icon = self._skill_icon(node.uid, SKILL_ICON_CORE, icons)
         if icon is not None:
             surf.blit(icon, (cx - SKILL_ICON_CORE // 2, cy - 30))
