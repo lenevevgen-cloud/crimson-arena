@@ -115,8 +115,9 @@ def test_weapon_icons_fill_contain_box() -> None:
     icons = _game().assets["icons"]
     for wid in WEAPONS:
         img = icons[f"wpn:{wid}"]
-        assert img.get_size() == (CI.BOX, CI.BOX), (wid, img.get_size())
-        assert any(img.get_at((x, y)).a > 0 for x in range(CI.BOX) for y in range(CI.BOX)), f"{wid}: пустой спрайт"
+        # ход 31, п.1: иконка — авторский кроп ×2 (нативный пиксель-арт), а не квадрат 40×40; помещается в карточку 56 px
+        assert img.get_width() <= 56 - 4 and img.get_height() <= 56 - 4, (wid, img.get_size())
+        assert any(img.get_at((x, y)).a > 0 for x in range(img.get_width()) for y in range(img.get_height())), f"{wid}: пустой спрайт"
 
 
 CI_CLASS_IDS = ("rifleman", "saboteur", "drummer", "berserker")  # = assets.AI3_CLASS_IDS
