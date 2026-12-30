@@ -1,0 +1,98 @@
+{
+ "stone_cross": {
+  "w": 188,
+  "h": 326,
+  "aspect": 0.5767,
+  "srcLong": 430
+ },
+ "rounded_slab": {
+  "w": 208,
+  "h": 326,
+  "aspect": 0.638,
+  "srcLong": 393
+ },
+ "ledger_slab": {
+  "w": 326,
+  "h": 281,
+  "aspect": 1.1601,
+  "srcLong": 426
+ },
+ "broken_headstone": {
+  "w": 326,
+  "h": 317,
+  "aspect": 1.0284,
+  "srcLong": 395
+ },
+ "obelisk": {
+  "w": 151,
+  "h": 326,
+  "aspect": 0.4632,
+  "srcLong": 488
+ },
+ "sarcophagus": {
+  "w": 326,
+  "h": 245,
+  "aspect": 1.3306,
+  "srcLong": 503
+ },
+ "iron_fence": {
+  "w": 326,
+  "h": 142,
+  "aspect": 2.2958,
+  "srcLong": 680
+ },
+ "skull_ground": {
+  "w": 326,
+  "h": 239,
+  "aspect": 1.364,
+  "srcLong": 405
+ },
+ "bone_scatter": {
+  "w": 326,
+  "h": 251,
+  "aspect": 1.2988,
+  "srcLong": 493
+ },
+ "dry_root": {
+  "w": 326,
+  "h": 220,
+  "aspect": 1.4818,
+  "srcLong": 636
+ },
+ "withered_bush": {
+  "w": 326,
+  "h": 292,
+  "aspect": 1.1164,
+  "srcLong": 506
+ },
+ "lantern": {
+  "w": 122,
+  "h": 326,
+  "aspect": 0.3742,
+  "srcLong": 484
+ },
+ "rubble": {
+  "w": 326,
+  "h": 162,
+  "aspect": 2.0123,
+  "srcLong": 660
+ },
+ "arched_stele": {
+  "w": 254,
+  "h": 326,
+  "aspect": 0.7791,
+  "srcLong": 384
+ },
+ "urn": {
+  "w": 197,
+  "h": 326,
+  "aspect": 0.6043,
+  "srcLong": 430
+ },
+ "broken_fence": {
+  "w": 326,
+  "h": 252,
+  "aspect": 1.2937,
+  "srcLong": 602
+ }
+}

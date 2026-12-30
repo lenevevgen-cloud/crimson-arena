@@ -1,0 +1,344 @@
+{
+  "canvas": {
+    "width": 1280,
+    "height": 720
+  },
+  "mask": "mask.png",
+  "blockedPixels": 309645,
+  "blockedPct": 33.6,
+  "wall": {
+    "left": 34,
+    "right": 34,
+    "top": 45,
+    "bottom": 45,
+    "note": "collision runs along the whole perimeter band"
+  },
+  "fieldInterior": {
+    "x0": 34,
+    "y0": 45,
+    "x1": 1245,
+    "y1": 674
+  },
+  "obstacles": [
+    {
+      "id": "reservoir_a",
+      "x": 148,
+      "y": 73,
+      "w": 77,
+      "h": 108,
+      "cx": 186.5,
+      "baseY": 181,
+      "radius": 50
+    },
+    {
+      "id": "crate_a",
+      "x": 238,
+      "y": 79,
+      "w": 77,
+      "h": 74,
+      "cx": 276.5,
+      "baseY": 153,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_a",
+      "x": 52,
+      "y": 117,
+      "w": 88,
+      "h": 62,
+      "cx": 96,
+      "baseY": 179,
+      "radius": 40
+    },
+    {
+      "id": "cage_a",
+      "x": 412,
+      "y": 51,
+      "w": 78,
+      "h": 94,
+      "cx": 451,
+      "baseY": 145,
+      "radius": 43
+    },
+    {
+      "id": "chain_hook_a",
+      "x": 340,
+      "y": 97,
+      "w": 65,
+      "h": 46,
+      "cx": 372.5,
+      "baseY": 143,
+      "radius": 30
+    },
+    {
+      "id": "rack_bottles_a",
+      "x": 718,
+      "y": 58,
+      "w": 99,
+      "h": 100,
+      "cx": 767.5,
+      "baseY": 158,
+      "radius": 46
+    },
+    {
+      "id": "tripod_retort_a",
+      "x": 621,
+      "y": 52,
+      "w": 83,
+      "h": 92,
+      "cx": 662.5,
+      "baseY": 144,
+      "radius": 42
+    },
+    {
+      "id": "machine_a",
+      "x": 1016,
+      "y": 64,
+      "w": 61,
+      "h": 96,
+      "cx": 1046.5,
+      "baseY": 160,
+      "radius": 44
+    },
+    {
+      "id": "labtable_a",
+      "x": 1089,
+      "y": 57,
+      "w": 101,
+      "h": 96,
+      "cx": 1139.5,
+      "baseY": 153,
+      "radius": 46
+    },
+    {
+      "id": "tub_a",
+      "x": 934,
+      "y": 89,
+      "w": 72,
+      "h": 76,
+      "cx": 970,
+      "baseY": 165,
+      "radius": 35
+    },
+    {
+      "id": "column_a",
+      "x": 1132,
+      "y": 244,
+      "w": 111,
+      "h": 92,
+      "cx": 1187.5,
+      "baseY": 336,
+      "radius": 51
+    },
+    {
+      "id": "lamp_post_a",
+      "x": 1072,
+      "y": 201,
+      "w": 52,
+      "h": 104,
+      "cx": 1098,
+      "baseY": 305,
+      "radius": 48
+    },
+    {
+      "id": "reservoir_b",
+      "x": 1126,
+      "y": 452,
+      "w": 79,
+      "h": 108,
+      "cx": 1165.5,
+      "baseY": 560,
+      "radius": 50
+    },
+    {
+      "id": "cage_b",
+      "x": 1032,
+      "y": 481,
+      "w": 86,
+      "h": 94,
+      "cx": 1075,
+      "baseY": 575,
+      "radius": 43
+    },
+    {
+      "id": "machine_b",
+      "x": 945,
+      "y": 577,
+      "w": 75,
+      "h": 96,
+      "cx": 982.5,
+      "baseY": 673,
+      "radius": 44
+    },
+    {
+      "id": "rack_bottles_b",
+      "x": 851,
+      "y": 565,
+      "w": 82,
+      "h": 100,
+      "cx": 892,
+      "baseY": 665,
+      "radius": 46
+    },
+    {
+      "id": "labtable_b",
+      "x": 624,
+      "y": 576,
+      "w": 107,
+      "h": 96,
+      "cx": 677.5,
+      "baseY": 672,
+      "radius": 49
+    },
+    {
+      "id": "rubble_moss_b",
+      "x": 741,
+      "y": 589,
+      "w": 56,
+      "h": 62,
+      "cx": 769,
+      "baseY": 651,
+      "radius": 29
+    },
+    {
+      "id": "chain_hook_b",
+      "x": 565,
+      "y": 624,
+      "w": 50,
+      "h": 46,
+      "cx": 590,
+      "baseY": 670,
+      "radius": 23
+    },
+    {
+      "id": "tripod_retort_b",
+      "x": 300,
+      "y": 570,
+      "w": 87,
+      "h": 92,
+      "cx": 343.5,
+      "baseY": 662,
+      "radius": 42
+    },
+    {
+      "id": "tub_b",
+      "x": 393,
+      "y": 592,
+      "w": 55,
+      "h": 76,
+      "cx": 420.5,
+      "baseY": 668,
+      "radius": 35
+    },
+    {
+      "id": "column_b",
+      "x": 64,
+      "y": 413,
+      "w": 74,
+      "h": 92,
+      "cx": 101,
+      "baseY": 505,
+      "radius": 42
+    },
+    {
+      "id": "lamp_post_b",
+      "x": 150,
+      "y": 463,
+      "w": 76,
+      "h": 104,
+      "cx": 188,
+      "baseY": 567,
+      "radius": 48
+    },
+    {
+      "id": "crate_b",
+      "x": 52,
+      "y": 332,
+      "w": 75,
+      "h": 74,
+      "cx": 89.5,
+      "baseY": 406,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_a_2",
+      "x": 153,
+      "y": 201,
+      "w": 88,
+      "h": 62,
+      "cx": 197,
+      "baseY": 263,
+      "radius": 40
+    },
+    {
+      "id": "chain_hook_a_2",
+      "x": 281,
+      "y": 160,
+      "w": 65,
+      "h": 46,
+      "cx": 313.5,
+      "baseY": 206,
+      "radius": 30
+    },
+    {
+      "id": "crate_a_2",
+      "x": 847,
+      "y": 77,
+      "w": 77,
+      "h": 74,
+      "cx": 885.5,
+      "baseY": 151,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_b_2",
+      "x": 1002,
+      "y": 177,
+      "w": 56,
+      "h": 62,
+      "cx": 1030,
+      "baseY": 239,
+      "radius": 29
+    },
+    {
+      "id": "chain_hook_b_2",
+      "x": 275,
+      "y": 517,
+      "w": 50,
+      "h": 46,
+      "cx": 300,
+      "baseY": 563,
+      "radius": 23
+    },
+    {
+      "id": "crate_b_2",
+      "x": 199,
+      "y": 575,
+      "w": 75,
+      "h": 74,
+      "cx": 236.5,
+      "baseY": 649,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_a_3",
+      "x": 1026,
+      "y": 581,
+      "w": 88,
+      "h": 62,
+      "cx": 1070,
+      "baseY": 643,
+      "radius": 40
+    },
+    {
+      "id": "tub_b_2",
+      "x": 935,
+      "y": 501,
+      "w": 55,
+      "h": 76,
+      "cx": 962.5,
+      "baseY": 577,
+      "radius": 35
+    }
+  ]
+}

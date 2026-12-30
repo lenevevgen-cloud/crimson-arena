@@ -1,0 +1,1221 @@
+{
+  "generated": "2026-12-29T13:16:48.883Z",
+  "canvas": {
+    "width": 1280,
+    "height": 720,
+    "aspect": "16:9"
+  },
+  "heroPx": 68,
+  "substrate": {
+    "file": "floor.png",
+    "sourceSize": [
+      1600,
+      900
+    ],
+    "substrateSize": [
+      1600,
+      900
+    ],
+    "upscale": 1.03,
+    "crop": {
+      "x": 19,
+      "y": 11,
+      "note": "edge-only crop, wall band trimmed, no props on the substrate"
+    }
+  },
+  "wallBandPx": {
+    "left": 34,
+    "right": 34,
+    "top": 45,
+    "bottom": 45
+  },
+  "fieldInterior": {
+    "x0": 34,
+    "y0": 45,
+    "x1": 1245,
+    "y1": 674
+  },
+  "centerZone": {
+    "shape": "ellipse",
+    "cx": 640,
+    "cy": 360,
+    "a": 429.9,
+    "b": 191.1,
+    "areaShareOfArena": 0.28,
+    "rule": "no props, no large glow spots"
+  },
+  "rules": {
+    "clustersOf": "2-3",
+    "zones": [
+      "wall-top",
+      "wall-right",
+      "wall-bottom",
+      "wall-left",
+      "mid"
+    ],
+    "spriteScale": "uniform, comparable with 68 px hero",
+    "orangeBudget": "<3% of arena pixels",
+    "storage": "PNG only, lossless"
+  },
+  "kinds": [
+    {
+      "kind": "reservoir",
+      "label": "разбитая колба-резервуар с зелёной жидкостью",
+      "variants": [
+        {
+          "id": "reservoir_a",
+          "w": 77,
+          "h": 108
+        },
+        {
+          "id": "reservoir_b",
+          "w": 79,
+          "h": 108
+        }
+      ]
+    },
+    {
+      "kind": "labtable",
+      "label": "лабораторный стол с инструментами",
+      "variants": [
+        {
+          "id": "labtable_a",
+          "w": 101,
+          "h": 96
+        },
+        {
+          "id": "labtable_b",
+          "w": 107,
+          "h": 96
+        }
+      ]
+    },
+    {
+      "kind": "cage",
+      "label": "железная клетка",
+      "variants": [
+        {
+          "id": "cage_a",
+          "w": 78,
+          "h": 94
+        },
+        {
+          "id": "cage_b",
+          "w": 86,
+          "h": 94
+        }
+      ]
+    },
+    {
+      "kind": "column",
+      "label": "обломок колонны",
+      "variants": [
+        {
+          "id": "column_a",
+          "w": 111,
+          "h": 92
+        },
+        {
+          "id": "column_b",
+          "w": 74,
+          "h": 92
+        }
+      ]
+    },
+    {
+      "kind": "crate",
+      "label": "деревянный ящик",
+      "variants": [
+        {
+          "id": "crate_a",
+          "w": 77,
+          "h": 74
+        },
+        {
+          "id": "crate_b",
+          "w": 75,
+          "h": 74
+        }
+      ]
+    },
+    {
+      "kind": "rack_bottles",
+      "label": "штатив с бутылями",
+      "variants": [
+        {
+          "id": "rack_bottles_a",
+          "w": 99,
+          "h": 100
+        },
+        {
+          "id": "rack_bottles_b",
+          "w": 82,
+          "h": 100
+        }
+      ]
+    },
+    {
+      "kind": "chain_hook",
+      "label": "цепи с крюком",
+      "variants": [
+        {
+          "id": "chain_hook_a",
+          "w": 65,
+          "h": 46
+        },
+        {
+          "id": "chain_hook_b",
+          "w": 50,
+          "h": 46
+        }
+      ]
+    },
+    {
+      "kind": "tripod_retort",
+      "label": "тренога с ретортой над огнём",
+      "variants": [
+        {
+          "id": "tripod_retort_a",
+          "w": 83,
+          "h": 92
+        },
+        {
+          "id": "tripod_retort_b",
+          "w": 87,
+          "h": 92
+        }
+      ]
+    },
+    {
+      "kind": "rubble_moss",
+      "label": "каменный обломок с мхом",
+      "variants": [
+        {
+          "id": "rubble_moss_a",
+          "w": 88,
+          "h": 62
+        },
+        {
+          "id": "rubble_moss_b",
+          "w": 56,
+          "h": 62
+        }
+      ]
+    },
+    {
+      "kind": "tub",
+      "label": "кадка / бочка",
+      "variants": [
+        {
+          "id": "tub_a",
+          "w": 72,
+          "h": 76
+        },
+        {
+          "id": "tub_b",
+          "w": 55,
+          "h": 76
+        }
+      ]
+    },
+    {
+      "kind": "lamp_post",
+      "label": "лампа на стойке с тёплым огнём",
+      "variants": [
+        {
+          "id": "lamp_post_a",
+          "w": 52,
+          "h": 104
+        },
+        {
+          "id": "lamp_post_b",
+          "w": 76,
+          "h": 104
+        }
+      ]
+    },
+    {
+      "kind": "machine",
+      "label": "стойка с механизмами и трубами",
+      "variants": [
+        {
+          "id": "machine_a",
+          "w": 61,
+          "h": 96
+        },
+        {
+          "id": "machine_b",
+          "w": 75,
+          "h": 96
+        }
+      ]
+    }
+  ],
+  "clusters": [
+    {
+      "id": "C1",
+      "zone": "wall-top",
+      "cx": 178,
+      "cy": 122,
+      "members": [
+        "reservoir_a",
+        "crate_a",
+        "rubble_moss_a"
+      ]
+    },
+    {
+      "id": "C2",
+      "zone": "wall-top",
+      "cx": 452,
+      "cy": 100,
+      "members": [
+        "cage_a",
+        "chain_hook_a"
+      ]
+    },
+    {
+      "id": "C3",
+      "zone": "wall-top",
+      "cx": 758,
+      "cy": 100,
+      "members": [
+        "rack_bottles_a",
+        "tripod_retort_a"
+      ]
+    },
+    {
+      "id": "C4",
+      "zone": "wall-top",
+      "cx": 1058,
+      "cy": 122,
+      "members": [
+        "machine_a",
+        "labtable_a",
+        "tub_a"
+      ]
+    },
+    {
+      "id": "C5",
+      "zone": "wall-right",
+      "cx": 1186,
+      "cy": 300,
+      "members": [
+        "column_a",
+        "lamp_post_a"
+      ]
+    },
+    {
+      "id": "C6",
+      "zone": "wall-right",
+      "cx": 1168,
+      "cy": 502,
+      "members": [
+        "reservoir_b",
+        "cage_b"
+      ]
+    },
+    {
+      "id": "C7",
+      "zone": "wall-bottom",
+      "cx": 1012,
+      "cy": 626,
+      "members": [
+        "machine_b",
+        "rack_bottles_b"
+      ]
+    },
+    {
+      "id": "C8",
+      "zone": "wall-bottom",
+      "cx": 672,
+      "cy": 636,
+      "members": [
+        "labtable_b",
+        "rubble_moss_b",
+        "chain_hook_b"
+      ]
+    },
+    {
+      "id": "C9",
+      "zone": "wall-bottom",
+      "cx": 352,
+      "cy": 626,
+      "members": [
+        "tripod_retort_b",
+        "tub_b"
+      ]
+    },
+    {
+      "id": "C10",
+      "zone": "wall-left",
+      "cx": 96,
+      "cy": 462,
+      "members": [
+        "column_b",
+        "lamp_post_b",
+        "crate_b"
+      ]
+    },
+    {
+      "id": "M1",
+      "zone": "mid",
+      "cx": 320,
+      "cy": 176,
+      "members": [
+        "rubble_moss_a_2",
+        "chain_hook_a_2"
+      ]
+    },
+    {
+      "id": "M2",
+      "zone": "mid",
+      "cx": 962,
+      "cy": 172,
+      "members": [
+        "crate_a_2",
+        "rubble_moss_b_2"
+      ]
+    },
+    {
+      "id": "M3",
+      "zone": "mid",
+      "cx": 320,
+      "cy": 556,
+      "members": [
+        "chain_hook_b_2",
+        "crate_b_2"
+      ]
+    },
+    {
+      "id": "M4",
+      "zone": "mid",
+      "cx": 958,
+      "cy": 552,
+      "members": [
+        "rubble_moss_a_3",
+        "tub_b_2"
+      ]
+    }
+  ],
+  "sprites": [
+    {
+      "id": "reservoir_a",
+      "kind": "reservoir",
+      "variant": "a",
+      "file": "sprites/reservoir_a.png",
+      "silhouette": "silhouettes/reservoir_a.png",
+      "kindLabel": "разбитая колба-резервуар с зелёной жидкостью",
+      "w": 77,
+      "h": 108,
+      "targetHeightPx": 108,
+      "opaqueArea": 5319,
+      "alphaHaloPct": 90.91,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "labtable_a",
+      "kind": "labtable",
+      "variant": "a",
+      "file": "sprites/labtable_a.png",
+      "silhouette": "silhouettes/labtable_a.png",
+      "kindLabel": "лабораторный стол с инструментами",
+      "w": 101,
+      "h": 96,
+      "targetHeightPx": 96,
+      "opaqueArea": 4715,
+      "alphaHaloPct": 93.73,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "cage_a",
+      "kind": "cage",
+      "variant": "a",
+      "file": "sprites/cage_a.png",
+      "silhouette": "silhouettes/cage_a.png",
+      "kindLabel": "железная клетка",
+      "w": 78,
+      "h": 94,
+      "targetHeightPx": 94,
+      "opaqueArea": 5409,
+      "alphaHaloPct": 94.38,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "column_a",
+      "kind": "column",
+      "variant": "a",
+      "file": "sprites/column_a.png",
+      "silhouette": "silhouettes/column_a.png",
+      "kindLabel": "обломок колонны",
+      "w": 111,
+      "h": 92,
+      "targetHeightPx": 92,
+      "opaqueArea": 4780,
+      "alphaHaloPct": 88.67,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "crate_a",
+      "kind": "crate",
+      "variant": "a",
+      "file": "sprites/crate_a.png",
+      "silhouette": "silhouettes/crate_a.png",
+      "kindLabel": "деревянный ящик",
+      "w": 77,
+      "h": 74,
+      "targetHeightPx": 74,
+      "opaqueArea": 4277,
+      "alphaHaloPct": 91.53,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "rack_bottles_a",
+      "kind": "rack_bottles",
+      "variant": "a",
+      "file": "sprites/rack_bottles_a.png",
+      "silhouette": "silhouettes/rack_bottles_a.png",
+      "kindLabel": "штатив с бутылями",
+      "w": 99,
+      "h": 100,
+      "targetHeightPx": 100,
+      "opaqueArea": 5747,
+      "alphaHaloPct": 90.91,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "chain_hook_a",
+      "kind": "chain_hook",
+      "variant": "a",
+      "file": "sprites/chain_hook_a.png",
+      "silhouette": "silhouettes/chain_hook_a.png",
+      "kindLabel": "цепи с крюком",
+      "w": 65,
+      "h": 46,
+      "targetHeightPx": 46,
+      "opaqueArea": 1924,
+      "alphaHaloPct": 92.86,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "tripod_retort_a",
+      "kind": "tripod_retort",
+      "variant": "a",
+      "file": "sprites/tripod_retort_a.png",
+      "silhouette": "silhouettes/tripod_retort_a.png",
+      "kindLabel": "тренога с ретортой над огнём",
+      "w": 83,
+      "h": 92,
+      "targetHeightPx": 92,
+      "opaqueArea": 3990,
+      "alphaHaloPct": 91.16,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "rubble_moss_a",
+      "kind": "rubble_moss",
+      "variant": "a",
+      "file": "sprites/rubble_moss_a.png",
+      "silhouette": "silhouettes/rubble_moss_a.png",
+      "kindLabel": "каменный обломок с мхом",
+      "w": 88,
+      "h": 62,
+      "targetHeightPx": 62,
+      "opaqueArea": 3506,
+      "alphaHaloPct": 91.15,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "tub_a",
+      "kind": "tub",
+      "variant": "a",
+      "file": "sprites/tub_a.png",
+      "silhouette": "silhouettes/tub_a.png",
+      "kindLabel": "кадка / бочка",
+      "w": 72,
+      "h": 76,
+      "targetHeightPx": 76,
+      "opaqueArea": 4626,
+      "alphaHaloPct": 80.67,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "lamp_post_a",
+      "kind": "lamp_post",
+      "variant": "a",
+      "file": "sprites/lamp_post_a.png",
+      "silhouette": "silhouettes/lamp_post_a.png",
+      "kindLabel": "лампа на стойке с тёплым огнём",
+      "w": 52,
+      "h": 104,
+      "targetHeightPx": 104,
+      "opaqueArea": 1234,
+      "alphaHaloPct": 90.31,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "machine_a",
+      "kind": "machine",
+      "variant": "a",
+      "file": "sprites/machine_a.png",
+      "silhouette": "silhouettes/machine_a.png",
+      "kindLabel": "стойка с механизмами и трубами",
+      "w": 61,
+      "h": 96,
+      "targetHeightPx": 96,
+      "opaqueArea": 4289,
+      "alphaHaloPct": 97.71,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "reservoir_b",
+      "kind": "reservoir",
+      "variant": "b",
+      "file": "sprites/reservoir_b.png",
+      "silhouette": "silhouettes/reservoir_b.png",
+      "kindLabel": "разбитая колба-резервуар с зелёной жидкостью",
+      "w": 79,
+      "h": 108,
+      "targetHeightPx": 108,
+      "opaqueArea": 5037,
+      "alphaHaloPct": 95.32,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "labtable_b",
+      "kind": "labtable",
+      "variant": "b",
+      "file": "sprites/labtable_b.png",
+      "silhouette": "silhouettes/labtable_b.png",
+      "kindLabel": "лабораторный стол с инструментами",
+      "w": 107,
+      "h": 96,
+      "targetHeightPx": 96,
+      "opaqueArea": 6237,
+      "alphaHaloPct": 89.31,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "cage_b",
+      "kind": "cage",
+      "variant": "b",
+      "file": "sprites/cage_b.png",
+      "silhouette": "silhouettes/cage_b.png",
+      "kindLabel": "железная клетка",
+      "w": 86,
+      "h": 94,
+      "targetHeightPx": 94,
+      "opaqueArea": 5674,
+      "alphaHaloPct": 94.95,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "column_b",
+      "kind": "column",
+      "variant": "b",
+      "file": "sprites/column_b.png",
+      "silhouette": "silhouettes/column_b.png",
+      "kindLabel": "обломок колонны",
+      "w": 74,
+      "h": 92,
+      "targetHeightPx": 92,
+      "opaqueArea": 3829,
+      "alphaHaloPct": 95.95,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "crate_b",
+      "kind": "crate",
+      "variant": "b",
+      "file": "sprites/crate_b.png",
+      "silhouette": "silhouettes/crate_b.png",
+      "kindLabel": "деревянный ящик",
+      "w": 75,
+      "h": 74,
+      "targetHeightPx": 74,
+      "opaqueArea": 3864,
+      "alphaHaloPct": 81.82,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "rack_bottles_b",
+      "kind": "rack_bottles",
+      "variant": "b",
+      "file": "sprites/rack_bottles_b.png",
+      "silhouette": "silhouettes/rack_bottles_b.png",
+      "kindLabel": "штатив с бутылями",
+      "w": 82,
+      "h": 100,
+      "targetHeightPx": 100,
+      "opaqueArea": 4256,
+      "alphaHaloPct": 82.7,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "chain_hook_b",
+      "kind": "chain_hook",
+      "variant": "b",
+      "file": "sprites/chain_hook_b.png",
+      "silhouette": "silhouettes/chain_hook_b.png",
+      "kindLabel": "цепи с крюком",
+      "w": 50,
+      "h": 46,
+      "targetHeightPx": 46,
+      "opaqueArea": 1095,
+      "alphaHaloPct": 95.64,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "tripod_retort_b",
+      "kind": "tripod_retort",
+      "variant": "b",
+      "file": "sprites/tripod_retort_b.png",
+      "silhouette": "silhouettes/tripod_retort_b.png",
+      "kindLabel": "тренога с ретортой над огнём",
+      "w": 87,
+      "h": 92,
+      "targetHeightPx": 92,
+      "opaqueArea": 4463,
+      "alphaHaloPct": 91.86,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "rubble_moss_b",
+      "kind": "rubble_moss",
+      "variant": "b",
+      "file": "sprites/rubble_moss_b.png",
+      "silhouette": "silhouettes/rubble_moss_b.png",
+      "kindLabel": "каменный обломок с мхом",
+      "w": 56,
+      "h": 62,
+      "targetHeightPx": 62,
+      "opaqueArea": 2071,
+      "alphaHaloPct": 92.31,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "tub_b",
+      "kind": "tub",
+      "variant": "b",
+      "file": "sprites/tub_b.png",
+      "silhouette": "silhouettes/tub_b.png",
+      "kindLabel": "кадка / бочка",
+      "w": 55,
+      "h": 76,
+      "targetHeightPx": 76,
+      "opaqueArea": 3474,
+      "alphaHaloPct": 91.77,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "lamp_post_b",
+      "kind": "lamp_post",
+      "variant": "b",
+      "file": "sprites/lamp_post_b.png",
+      "silhouette": "silhouettes/lamp_post_b.png",
+      "kindLabel": "лампа на стойке с тёплым огнём",
+      "w": 76,
+      "h": 104,
+      "targetHeightPx": 104,
+      "opaqueArea": 2548,
+      "alphaHaloPct": 90.97,
+      "keyResiduePct": 0
+    },
+    {
+      "id": "machine_b",
+      "kind": "machine",
+      "variant": "b",
+      "file": "sprites/machine_b.png",
+      "silhouette": "silhouettes/machine_b.png",
+      "kindLabel": "стойка с механизмами и трубами",
+      "w": 75,
+      "h": 96,
+      "targetHeightPx": 96,
+      "opaqueArea": 5464,
+      "alphaHaloPct": 93.23,
+      "keyResiduePct": 0
+    }
+  ],
+  "placements": [
+    {
+      "id": "reservoir_a",
+      "sprite": "reservoir_a",
+      "kind": "reservoir",
+      "variant": "a",
+      "cluster": "C1",
+      "zone": "wall-top",
+      "x": 148,
+      "y": 73,
+      "w": 77,
+      "h": 108,
+      "cx": 186.5,
+      "baseY": 181,
+      "radius": 50
+    },
+    {
+      "id": "crate_a",
+      "sprite": "crate_a",
+      "kind": "crate",
+      "variant": "a",
+      "cluster": "C1",
+      "zone": "wall-top",
+      "x": 238,
+      "y": 79,
+      "w": 77,
+      "h": 74,
+      "cx": 276.5,
+      "baseY": 153,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_a",
+      "sprite": "rubble_moss_a",
+      "kind": "rubble_moss",
+      "variant": "a",
+      "cluster": "C1",
+      "zone": "wall-top",
+      "x": 52,
+      "y": 117,
+      "w": 88,
+      "h": 62,
+      "cx": 96,
+      "baseY": 179,
+      "radius": 40
+    },
+    {
+      "id": "cage_a",
+      "sprite": "cage_a",
+      "kind": "cage",
+      "variant": "a",
+      "cluster": "C2",
+      "zone": "wall-top",
+      "x": 412,
+      "y": 51,
+      "w": 78,
+      "h": 94,
+      "cx": 451,
+      "baseY": 145,
+      "radius": 43
+    },
+    {
+      "id": "chain_hook_a",
+      "sprite": "chain_hook_a",
+      "kind": "chain_hook",
+      "variant": "a",
+      "cluster": "C2",
+      "zone": "wall-top",
+      "x": 340,
+      "y": 97,
+      "w": 65,
+      "h": 46,
+      "cx": 372.5,
+      "baseY": 143,
+      "radius": 30
+    },
+    {
+      "id": "rack_bottles_a",
+      "sprite": "rack_bottles_a",
+      "kind": "rack_bottles",
+      "variant": "a",
+      "cluster": "C3",
+      "zone": "wall-top",
+      "x": 718,
+      "y": 58,
+      "w": 99,
+      "h": 100,
+      "cx": 767.5,
+      "baseY": 158,
+      "radius": 46
+    },
+    {
+      "id": "tripod_retort_a",
+      "sprite": "tripod_retort_a",
+      "kind": "tripod_retort",
+      "variant": "a",
+      "cluster": "C3",
+      "zone": "wall-top",
+      "x": 621,
+      "y": 52,
+      "w": 83,
+      "h": 92,
+      "cx": 662.5,
+      "baseY": 144,
+      "radius": 42
+    },
+    {
+      "id": "machine_a",
+      "sprite": "machine_a",
+      "kind": "machine",
+      "variant": "a",
+      "cluster": "C4",
+      "zone": "wall-top",
+      "x": 1016,
+      "y": 64,
+      "w": 61,
+      "h": 96,
+      "cx": 1046.5,
+      "baseY": 160,
+      "radius": 44
+    },
+    {
+      "id": "labtable_a",
+      "sprite": "labtable_a",
+      "kind": "labtable",
+      "variant": "a",
+      "cluster": "C4",
+      "zone": "wall-top",
+      "x": 1089,
+      "y": 57,
+      "w": 101,
+      "h": 96,
+      "cx": 1139.5,
+      "baseY": 153,
+      "radius": 46
+    },
+    {
+      "id": "tub_a",
+      "sprite": "tub_a",
+      "kind": "tub",
+      "variant": "a",
+      "cluster": "C4",
+      "zone": "wall-top",
+      "x": 934,
+      "y": 89,
+      "w": 72,
+      "h": 76,
+      "cx": 970,
+      "baseY": 165,
+      "radius": 35
+    },
+    {
+      "id": "column_a",
+      "sprite": "column_a",
+      "kind": "column",
+      "variant": "a",
+      "cluster": "C5",
+      "zone": "wall-right",
+      "x": 1132,
+      "y": 244,
+      "w": 111,
+      "h": 92,
+      "cx": 1187.5,
+      "baseY": 336,
+      "radius": 51
+    },
+    {
+      "id": "lamp_post_a",
+      "sprite": "lamp_post_a",
+      "kind": "lamp_post",
+      "variant": "a",
+      "cluster": "C5",
+      "zone": "wall-right",
+      "x": 1072,
+      "y": 201,
+      "w": 52,
+      "h": 104,
+      "cx": 1098,
+      "baseY": 305,
+      "radius": 48
+    },
+    {
+      "id": "reservoir_b",
+      "sprite": "reservoir_b",
+      "kind": "reservoir",
+      "variant": "b",
+      "cluster": "C6",
+      "zone": "wall-right",
+      "x": 1126,
+      "y": 452,
+      "w": 79,
+      "h": 108,
+      "cx": 1165.5,
+      "baseY": 560,
+      "radius": 50
+    },
+    {
+      "id": "cage_b",
+      "sprite": "cage_b",
+      "kind": "cage",
+      "variant": "b",
+      "cluster": "C6",
+      "zone": "wall-right",
+      "x": 1032,
+      "y": 481,
+      "w": 86,
+      "h": 94,
+      "cx": 1075,
+      "baseY": 575,
+      "radius": 43
+    },
+    {
+      "id": "machine_b",
+      "sprite": "machine_b",
+      "kind": "machine",
+      "variant": "b",
+      "cluster": "C7",
+      "zone": "wall-bottom",
+      "x": 945,
+      "y": 577,
+      "w": 75,
+      "h": 96,
+      "cx": 982.5,
+      "baseY": 673,
+      "radius": 44
+    },
+    {
+      "id": "rack_bottles_b",
+      "sprite": "rack_bottles_b",
+      "kind": "rack_bottles",
+      "variant": "b",
+      "cluster": "C7",
+      "zone": "wall-bottom",
+      "x": 851,
+      "y": 565,
+      "w": 82,
+      "h": 100,
+      "cx": 892,
+      "baseY": 665,
+      "radius": 46
+    },
+    {
+      "id": "labtable_b",
+      "sprite": "labtable_b",
+      "kind": "labtable",
+      "variant": "b",
+      "cluster": "C8",
+      "zone": "wall-bottom",
+      "x": 624,
+      "y": 576,
+      "w": 107,
+      "h": 96,
+      "cx": 677.5,
+      "baseY": 672,
+      "radius": 49
+    },
+    {
+      "id": "rubble_moss_b",
+      "sprite": "rubble_moss_b",
+      "kind": "rubble_moss",
+      "variant": "b",
+      "cluster": "C8",
+      "zone": "wall-bottom",
+      "x": 741,
+      "y": 589,
+      "w": 56,
+      "h": 62,
+      "cx": 769,
+      "baseY": 651,
+      "radius": 29
+    },
+    {
+      "id": "chain_hook_b",
+      "sprite": "chain_hook_b",
+      "kind": "chain_hook",
+      "variant": "b",
+      "cluster": "C8",
+      "zone": "wall-bottom",
+      "x": 565,
+      "y": 624,
+      "w": 50,
+      "h": 46,
+      "cx": 590,
+      "baseY": 670,
+      "radius": 23
+    },
+    {
+      "id": "tripod_retort_b",
+      "sprite": "tripod_retort_b",
+      "kind": "tripod_retort",
+      "variant": "b",
+      "cluster": "C9",
+      "zone": "wall-bottom",
+      "x": 300,
+      "y": 570,
+      "w": 87,
+      "h": 92,
+      "cx": 343.5,
+      "baseY": 662,
+      "radius": 42
+    },
+    {
+      "id": "tub_b",
+      "sprite": "tub_b",
+      "kind": "tub",
+      "variant": "b",
+      "cluster": "C9",
+      "zone": "wall-bottom",
+      "x": 393,
+      "y": 592,
+      "w": 55,
+      "h": 76,
+      "cx": 420.5,
+      "baseY": 668,
+      "radius": 35
+    },
+    {
+      "id": "column_b",
+      "sprite": "column_b",
+      "kind": "column",
+      "variant": "b",
+      "cluster": "C10",
+      "zone": "wall-left",
+      "x": 64,
+      "y": 413,
+      "w": 74,
+      "h": 92,
+      "cx": 101,
+      "baseY": 505,
+      "radius": 42
+    },
+    {
+      "id": "lamp_post_b",
+      "sprite": "lamp_post_b",
+      "kind": "lamp_post",
+      "variant": "b",
+      "cluster": "C10",
+      "zone": "wall-left",
+      "x": 150,
+      "y": 463,
+      "w": 76,
+      "h": 104,
+      "cx": 188,
+      "baseY": 567,
+      "radius": 48
+    },
+    {
+      "id": "crate_b",
+      "sprite": "crate_b",
+      "kind": "crate",
+      "variant": "b",
+      "cluster": "C10",
+      "zone": "wall-left",
+      "x": 52,
+      "y": 332,
+      "w": 75,
+      "h": 74,
+      "cx": 89.5,
+      "baseY": 406,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_a_2",
+      "sprite": "rubble_moss_a",
+      "kind": "rubble_moss",
+      "variant": "a",
+      "cluster": "M1",
+      "zone": "mid",
+      "x": 153,
+      "y": 201,
+      "w": 88,
+      "h": 62,
+      "cx": 197,
+      "baseY": 263,
+      "radius": 40
+    },
+    {
+      "id": "chain_hook_a_2",
+      "sprite": "chain_hook_a",
+      "kind": "chain_hook",
+      "variant": "a",
+      "cluster": "M1",
+      "zone": "mid",
+      "x": 281,
+      "y": 160,
+      "w": 65,
+      "h": 46,
+      "cx": 313.5,
+      "baseY": 206,
+      "radius": 30
+    },
+    {
+      "id": "crate_a_2",
+      "sprite": "crate_a",
+      "kind": "crate",
+      "variant": "a",
+      "cluster": "M2",
+      "zone": "mid",
+      "x": 847,
+      "y": 77,
+      "w": 77,
+      "h": 74,
+      "cx": 885.5,
+      "baseY": 151,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_b_2",
+      "sprite": "rubble_moss_b",
+      "kind": "rubble_moss",
+      "variant": "b",
+      "cluster": "M2",
+      "zone": "mid",
+      "x": 1002,
+      "y": 177,
+      "w": 56,
+      "h": 62,
+      "cx": 1030,
+      "baseY": 239,
+      "radius": 29
+    },
+    {
+      "id": "chain_hook_b_2",
+      "sprite": "chain_hook_b",
+      "kind": "chain_hook",
+      "variant": "b",
+      "cluster": "M3",
+      "zone": "mid",
+      "x": 275,
+      "y": 517,
+      "w": 50,
+      "h": 46,
+      "cx": 300,
+      "baseY": 563,
+      "radius": 23
+    },
+    {
+      "id": "crate_b_2",
+      "sprite": "crate_b",
+      "kind": "crate",
+      "variant": "b",
+      "cluster": "M3",
+      "zone": "mid",
+      "x": 199,
+      "y": 575,
+      "w": 75,
+      "h": 74,
+      "cx": 236.5,
+      "baseY": 649,
+      "radius": 35
+    },
+    {
+      "id": "rubble_moss_a_3",
+      "sprite": "rubble_moss_a",
+      "kind": "rubble_moss",
+      "variant": "a",
+      "cluster": "M4",
+      "zone": "mid",
+      "x": 1026,
+      "y": 581,
+      "w": 88,
+      "h": 62,
+      "cx": 1070,
+      "baseY": 643,
+      "radius": 40
+    },
+    {
+      "id": "tub_b_2",
+      "sprite": "tub_b",
+      "kind": "tub",
+      "variant": "b",
+      "cluster": "M4",
+      "zone": "mid",
+      "x": 935,
+      "y": 501,
+      "w": 55,
+      "h": 76,
+      "cx": 962.5,
+      "baseY": 577,
+      "radius": 35
+    }
+  ],
+  "violations": []
+}

@@ -1,0 +1,66 @@
+БИОМ LAB — источник спрайтов (сборка 2026-12-29T18:14:24.710Z)
+================================================================
+Контракт автора: assets-src/sprites-src/s01.png … s12.png — по одному
+изображению на вид: ДВА варианта рядом на сплошном фоне #FF00FF.
+Вырезка: цветовой порог по мадженте → despill розовых рефракций →
+эрозия маски на 1 px → лёгкий blur альфы 3×3 (см. scripts/lib/cutout.mjs).
+
+Слоты арены: 24 (12 видов × 2 варианта), файлы спрайтов и силуэтов
+перезаписаны в public/lab/sprites и public/lab/silhouettes.
+
+Источник по слотам:
+  s01  t1a  ai-cut               undefined
+  s02  t1b  ai-cut               undefined
+  s03  t2a  ai-cut               undefined
+  s04  t2b  ai-cut               undefined
+  s05  t3a  ai-cut               undefined
+  s06  t3b  ai-cut               undefined
+  s07  t4a  ai-cut               undefined
+  s08  t4b  ai-cut               undefined
+  s09  t5a  ai-cut               undefined
+  s10  t5b  ai-cut               undefined
+  s11  t6a  ai-cut               undefined
+  s12  t6b  ai-cut               undefined
+  s13  t7a  ai-cut               undefined
+  s14  t7b  ai-cut               undefined
+  s15  t8a  ai-cut               undefined
+  s16  t8b  ai-cut               undefined
+  s17  t9a  ai-cut               undefined
+  s18  t9b  ai-cut               undefined
+  s19  t10a  procedural-fallback  undefined
+  s20  t10b  procedural-fallback  undefined
+  s21  t11a  procedural-fallback  undefined
+  s22  t11b  procedural-fallback  undefined
+  s23  t12a  procedural-fallback  undefined
+  s24  t12b  procedural-fallback  undefined
+
+Аудит вырезки AI-листов (strict-маджента в итоговых PNG = 0):
+  s01 <- s01.png splitX=1071 cut=921x644 out=158x128 strict=0 visibleCast=0 despillPx=12448
+  s02 <- s01.png splitX=1071 cut=540x857 out=120x146 strict=0 visibleCast=0 despillPx=12448
+  s03 <- s02.png splitX=1048 cut=907x790 out=164x112 strict=0 visibleCast=0 despillPx=5538
+  s04 <- s02.png splitX=1048 cut=592x539 out=142x96 strict=0 visibleCast=0 despillPx=5538
+  s05 <- s03.png splitX=847 cut=722x767 out=118x118 strict=0 visibleCast=0 despillPx=5784
+  s06 <- s03.png splitX=847 cut=820x654 out=138x94 strict=0 visibleCast=0 despillPx=5784
+  s07 <- s04.png splitX=1027 cut=816x531 out=168x86 strict=0 visibleCast=0 despillPx=3007
+  s08 <- s04.png splitX=1027 cut=540x636 out=104x98 strict=0 visibleCast=0 despillPx=3007
+  s09 <- s05.png splitX=883 cut=663x703 out=88x82 strict=0 visibleCast=0 despillPx=1170
+  s10 <- s05.png splitX=883 cut=711x717 out=96x88 strict=0 visibleCast=0 despillPx=1170
+  s11 <- s06.png splitX=855 cut=599x817 out=86x100 strict=0 visibleCast=0 despillPx=4522
+  s12 <- s06.png splitX=855 cut=667x574 out=132x92 strict=0 visibleCast=0 despillPx=4522
+  s13 <- s07.png splitX=933 cut=780x730 out=92x88 strict=0 visibleCast=0 despillPx=2065
+  s14 <- s07.png splitX=933 cut=403x948 out=92x96 strict=0 visibleCast=0 despillPx=2065
+  s15 <- s08.png splitX=886 cut=484x665 out=100x118 strict=0 visibleCast=0 despillPx=6603
+  s16 <- s08.png splitX=886 cut=593x563 out=120x98 strict=0 visibleCast=0 despillPx=6603
+  s17 <- s09.png splitX=868 cut=648x684 out=84x68 strict=0 visibleCast=0 despillPx=3557
+  s18 <- s09.png splitX=868 cut=736x617 out=64x64 strict=0 visibleCast=0 despillPx=3557
+
+ОЖИДАНИЕ АВТОРСКИХ ЛИСТОВ: s10.png, s11.png, s12.png
+Положите файлы по контракту в assets-src/sprites-src/ и повторно
+запустите  node scripts/build-lab.mjs  — типы 10–12 (кадка/бочка с водой,
+лампа на стойке, стойка с механизмами) автоматически заменят временные
+процедурные спрайты (procedural-fallback) на AI-вырезки; arena.png,
+contact-sheet.png, placements.json, metrics.json и ZIP пересоберутся.
+
+Контактные листы для проверки единства манеры глазами:
+  contact-sheet.png      все 24 спрайта на фрагменте floor.png (с метками AI/CODE)
+  contact-sheet-ai.png   только AI-вырезки (18 слотов)

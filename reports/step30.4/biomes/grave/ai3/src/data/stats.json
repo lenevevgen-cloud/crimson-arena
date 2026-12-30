@@ -1,0 +1,19 @@
+{
+ "items": 24,
+ "types": 16,
+ "sizeMin": 90,
+ "sizeMax": 120,
+ "hero": 68,
+ "arena": 900,
+ "master": 1600,
+ "orangePct": 0.47,
+ "centerCover": 18.7,
+ "wholeCover": 12.01,
+ "tileLumaMin": 0.052,
+ "tileLumaMax": 0.454,
+ "tileLumaSpread": 0.403,
+ "lumaBg": 0.246,
+ "lumaFinal": 0.252,
+ "lumaFinalMin": 0.027,
+ "lumaFinalMax": 0.663
+}

@@ -1,0 +1,275 @@
+{
+  "arenaSize": 1536,
+  "heroSize": 68,
+  "arena": "assets/arena.png",
+  "arenaComposited": "assets/arena-composited.png",
+  "floor": "assets/floor.png",
+  "items": [
+    {
+      "id": "cross",
+      "label": "Крест каменный",
+      "w": 79,
+      "h": 112,
+      "sprite": "assets/sprites/cross.png",
+      "silhouette": "assets/silhouettes/cross.png"
+    },
+    {
+      "id": "round_slab",
+      "label": "Скруглённая плита",
+      "w": 77,
+      "h": 100,
+      "sprite": "assets/sprites/round_slab.png",
+      "silhouette": "assets/silhouettes/round_slab.png"
+    },
+    {
+      "id": "lying_slab",
+      "label": "Надгробная плита лежачая",
+      "w": 120,
+      "h": 106,
+      "sprite": "assets/sprites/lying_slab.png",
+      "silhouette": "assets/silhouettes/lying_slab.png"
+    },
+    {
+      "id": "broken",
+      "label": "Сломанное надгробие",
+      "w": 66,
+      "h": 100,
+      "sprite": "assets/sprites/broken.png",
+      "silhouette": "assets/silhouettes/broken.png"
+    },
+    {
+      "id": "obelisk",
+      "label": "Обелиск",
+      "w": 72,
+      "h": 118,
+      "sprite": "assets/sprites/obelisk.png",
+      "silhouette": "assets/silhouettes/obelisk.png"
+    },
+    {
+      "id": "sarcophagus",
+      "label": "Саркофаг каменный",
+      "w": 120,
+      "h": 69,
+      "sprite": "assets/sprites/sarcophagus.png",
+      "silhouette": "assets/silhouettes/sarcophagus.png"
+    },
+    {
+      "id": "iron_fence",
+      "label": "Секция кованой ограды",
+      "w": 120,
+      "h": 88,
+      "sprite": "assets/sprites/iron_fence.png",
+      "silhouette": "assets/silhouettes/iron_fence.png"
+    },
+    {
+      "id": "skull",
+      "label": "Череп в земле",
+      "w": 62,
+      "h": 54,
+      "sprite": "assets/sprites/skull.png",
+      "silhouette": "assets/silhouettes/skull.png"
+    },
+    {
+      "id": "bones",
+      "label": "Россыпь костей",
+      "w": 84,
+      "h": 80,
+      "sprite": "assets/sprites/bones.png",
+      "silhouette": "assets/silhouettes/bones.png"
+    },
+    {
+      "id": "dry_root",
+      "label": "Сухой корень",
+      "w": 120,
+      "h": 117,
+      "sprite": "assets/sprites/dry_root.png",
+      "silhouette": "assets/silhouettes/dry_root.png"
+    },
+    {
+      "id": "bush",
+      "label": "Увядший куст",
+      "w": 96,
+      "h": 89,
+      "sprite": "assets/sprites/bush.png",
+      "silhouette": "assets/silhouettes/bush.png"
+    },
+    {
+      "id": "lantern",
+      "label": "Кладбищенский фонарь",
+      "w": 72,
+      "h": 108,
+      "sprite": "assets/sprites/lantern.png",
+      "silhouette": "assets/silhouettes/lantern.png"
+    }
+  ],
+  "placements": [
+    {
+      "item": "round_slab",
+      "x": 0.235,
+      "y": 0.205,
+      "s": 2.3,
+      "rot": -10
+    },
+    {
+      "item": "broken",
+      "x": 0.325,
+      "y": 0.175,
+      "s": 2.2,
+      "rot": 14
+    },
+    {
+      "item": "round_slab",
+      "x": 0.365,
+      "y": 0.305,
+      "s": 2.1,
+      "rot": 6
+    },
+    {
+      "item": "cross",
+      "x": 0.205,
+      "y": 0.295,
+      "s": 2.4,
+      "rot": -4
+    },
+    {
+      "item": "iron_fence",
+      "x": 0.27,
+      "y": 0.375,
+      "s": 2.6,
+      "rot": 24
+    },
+    {
+      "item": "iron_fence",
+      "x": 0.545,
+      "y": 0.095,
+      "s": 2.4,
+      "rot": 88
+    },
+    {
+      "item": "lantern",
+      "x": 0.605,
+      "y": 0.105,
+      "s": 2.0,
+      "rot": 0
+    },
+    {
+      "item": "iron_fence",
+      "x": 0.76,
+      "y": 0.09,
+      "s": 2.4,
+      "rot": 94
+    },
+    {
+      "item": "bush",
+      "x": 0.69,
+      "y": 0.14,
+      "s": 2.0,
+      "rot": 0
+    },
+    {
+      "item": "broken",
+      "x": 0.79,
+      "y": 0.23,
+      "s": 2.3,
+      "rot": -16
+    },
+    {
+      "item": "bones",
+      "x": 0.85,
+      "y": 0.165,
+      "s": 1.7,
+      "rot": 30
+    },
+    {
+      "item": "dry_root",
+      "x": 0.885,
+      "y": 0.26,
+      "s": 1.9,
+      "rot": 10
+    },
+    {
+      "item": "obelisk",
+      "x": 0.47,
+      "y": 0.45,
+      "s": 2.7,
+      "rot": 0
+    },
+    {
+      "item": "round_slab",
+      "x": 0.545,
+      "y": 0.52,
+      "s": 2.2,
+      "rot": 8
+    },
+    {
+      "item": "iron_fence",
+      "x": 0.495,
+      "y": 0.575,
+      "s": 2.2,
+      "rot": -18
+    },
+    {
+      "item": "bones",
+      "x": 0.22,
+      "y": 0.505,
+      "s": 2.0,
+      "rot": -12
+    },
+    {
+      "item": "sarcophagus",
+      "x": 0.295,
+      "y": 0.715,
+      "s": 3.1,
+      "rot": -18
+    },
+    {
+      "item": "broken",
+      "x": 0.395,
+      "y": 0.79,
+      "s": 1.8,
+      "rot": 40
+    },
+    {
+      "item": "skull",
+      "x": 0.48,
+      "y": 0.72,
+      "s": 1.6,
+      "rot": 0
+    },
+    {
+      "item": "dry_root",
+      "x": 0.7,
+      "y": 0.7,
+      "s": 2.9,
+      "rot": 0
+    },
+    {
+      "item": "skull",
+      "x": 0.765,
+      "y": 0.805,
+      "s": 1.7,
+      "rot": 15
+    },
+    {
+      "item": "bones",
+      "x": 0.815,
+      "y": 0.77,
+      "s": 1.6,
+      "rot": 45
+    },
+    {
+      "item": "bush",
+      "x": 0.845,
+      "y": 0.47,
+      "s": 2.1,
+      "rot": 0
+    },
+    {
+      "item": "dry_root",
+      "x": 0.905,
+      "y": 0.6,
+      "s": 2.0,
+      "rot": 35
+    }
+  ]
+}

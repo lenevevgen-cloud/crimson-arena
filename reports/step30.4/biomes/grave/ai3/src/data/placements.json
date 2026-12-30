@@ -1,0 +1,189 @@
+{
+  "arena": 900,
+  "centerZone": [
+    315,
+    585
+  ],
+  "heroAt": [
+    600,
+    560
+  ],
+  "items": [
+    {
+      "id": "stone_cross",
+      "x": 96,
+      "y": 166,
+      "size": 108,
+      "rot": -5
+    },
+    {
+      "id": "rounded_slab",
+      "x": 226,
+      "y": 106,
+      "size": 104,
+      "rot": 0,
+      "flip": true
+    },
+    {
+      "id": "broken_headstone",
+      "x": 160,
+      "y": 282,
+      "size": 106,
+      "rot": 5,
+      "flip": true
+    },
+    {
+      "id": "withered_bush",
+      "x": 274,
+      "y": 302,
+      "size": 100,
+      "rot": 0
+    },
+    {
+      "id": "sarcophagus",
+      "x": 700,
+      "y": 176,
+      "size": 120,
+      "rot": 5
+    },
+    {
+      "id": "rubble",
+      "x": 706,
+      "y": 262,
+      "size": 110,
+      "rot": -8,
+      "flip": true
+    },
+    {
+      "id": "arched_stele",
+      "x": 790,
+      "y": 268,
+      "size": 104,
+      "rot": -4
+    },
+    {
+      "id": "rubble",
+      "x": 486,
+      "y": 134,
+      "size": 106,
+      "rot": 6
+    },
+    {
+      "id": "skull_ground",
+      "x": 592,
+      "y": 142,
+      "size": 92,
+      "rot": -6,
+      "flip": true
+    },
+    {
+      "id": "iron_fence",
+      "x": 128,
+      "y": 410,
+      "size": 118,
+      "rot": 76
+    },
+    {
+      "id": "urn",
+      "x": 200,
+      "y": 390,
+      "size": 92,
+      "rot": 0
+    },
+    {
+      "id": "skull_ground",
+      "x": 180,
+      "y": 490,
+      "size": 90,
+      "rot": 0
+    },
+    {
+      "id": "ledger_slab",
+      "x": 156,
+      "y": 634,
+      "size": 120,
+      "rot": -24
+    },
+    {
+      "id": "dry_root",
+      "x": 116,
+      "y": 770,
+      "size": 118,
+      "rot": -10
+    },
+    {
+      "id": "stone_cross",
+      "x": 424,
+      "y": 672,
+      "size": 108,
+      "rot": 8,
+      "flip": true
+    },
+    {
+      "id": "bone_scatter",
+      "x": 552,
+      "y": 688,
+      "size": 102,
+      "rot": 8,
+      "flip": true
+    },
+    {
+      "id": "withered_bush",
+      "x": 650,
+      "y": 672,
+      "size": 98,
+      "rot": 0,
+      "flip": true
+    },
+    {
+      "id": "lantern",
+      "x": 724,
+      "y": 410,
+      "size": 104,
+      "rot": 0
+    },
+    {
+      "id": "dry_root",
+      "x": 754,
+      "y": 514,
+      "size": 118,
+      "rot": 10,
+      "flip": true
+    },
+    {
+      "id": "bone_scatter",
+      "x": 688,
+      "y": 592,
+      "size": 102,
+      "rot": -6
+    },
+    {
+      "id": "broken_fence",
+      "x": 756,
+      "y": 694,
+      "size": 116,
+      "rot": 62
+    },
+    {
+      "id": "obelisk",
+      "x": 428,
+      "y": 420,
+      "size": 120,
+      "rot": -6
+    },
+    {
+      "id": "broken_headstone",
+      "x": 518,
+      "y": 356,
+      "size": 106,
+      "rot": -4
+    },
+    {
+      "id": "rounded_slab",
+      "x": 506,
+      "y": 498,
+      "size": 100,
+      "rot": 6
+    }
+  ]
+}

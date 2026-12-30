@@ -1,0 +1,319 @@
+{
+  "field": {
+    "w": 1280,
+    "h": 720
+  },
+  "heroSize": 68,
+  "arena": "assets/arena.png",
+  "arena2x": "assets/arena-2x.png",
+  "arenaComposited": "assets/arena-composited.png",
+  "floor": "assets/floor.png",
+  "floor1280": "assets/floor-1280.png",
+  "packZip": "assets/grave-biome-pack.zip",
+  "placementsDoc": "assets/placements.json",
+  "metricsDoc": "assets/metrics.json",
+  "items": [
+    {
+      "id": "cross",
+      "label": "Крест каменный",
+      "w": 79,
+      "h": 112,
+      "sprite": "assets/sprites/cross.png",
+      "silhouette": "assets/silhouettes/cross.png"
+    },
+    {
+      "id": "round_slab",
+      "label": "Скруглённая плита",
+      "w": 77,
+      "h": 100,
+      "sprite": "assets/sprites/round_slab.png",
+      "silhouette": "assets/silhouettes/round_slab.png"
+    },
+    {
+      "id": "lying_slab",
+      "label": "Надгробная плита лежачая",
+      "w": 120,
+      "h": 106,
+      "sprite": "assets/sprites/lying_slab.png",
+      "silhouette": "assets/silhouettes/lying_slab.png"
+    },
+    {
+      "id": "broken",
+      "label": "Сломанное надгробие",
+      "w": 66,
+      "h": 100,
+      "sprite": "assets/sprites/broken.png",
+      "silhouette": "assets/silhouettes/broken.png"
+    },
+    {
+      "id": "obelisk",
+      "label": "Обелиск",
+      "w": 72,
+      "h": 118,
+      "sprite": "assets/sprites/obelisk.png",
+      "silhouette": "assets/silhouettes/obelisk.png"
+    },
+    {
+      "id": "sarcophagus",
+      "label": "Саркофаг каменный",
+      "w": 120,
+      "h": 69,
+      "sprite": "assets/sprites/sarcophagus.png",
+      "silhouette": "assets/silhouettes/sarcophagus.png"
+    },
+    {
+      "id": "iron_fence",
+      "label": "Секция кованой ограды",
+      "w": 120,
+      "h": 88,
+      "sprite": "assets/sprites/iron_fence.png",
+      "silhouette": "assets/silhouettes/iron_fence.png"
+    },
+    {
+      "id": "skull",
+      "label": "Череп в земле",
+      "w": 62,
+      "h": 54,
+      "sprite": "assets/sprites/skull.png",
+      "silhouette": "assets/silhouettes/skull.png"
+    },
+    {
+      "id": "bones",
+      "label": "Россыпь костей",
+      "w": 84,
+      "h": 80,
+      "sprite": "assets/sprites/bones.png",
+      "silhouette": "assets/silhouettes/bones.png"
+    },
+    {
+      "id": "dry_root",
+      "label": "Сухой корень",
+      "w": 120,
+      "h": 117,
+      "sprite": "assets/sprites/dry_root.png",
+      "silhouette": "assets/silhouettes/dry_root.png"
+    },
+    {
+      "id": "bush",
+      "label": "Увядший куст",
+      "w": 96,
+      "h": 89,
+      "sprite": "assets/sprites/bush.png",
+      "silhouette": "assets/silhouettes/bush.png"
+    },
+    {
+      "id": "lantern",
+      "label": "Кладбищенский фонарь",
+      "w": 72,
+      "h": 108,
+      "sprite": "assets/sprites/lantern.png",
+      "silhouette": "assets/silhouettes/lantern.png"
+    }
+  ],
+  "placements": [
+    {
+      "item": "round_slab",
+      "x": 166,
+      "y": 158,
+      "s": 1.0,
+      "rot": -8
+    },
+    {
+      "item": "broken",
+      "x": 256,
+      "y": 115,
+      "s": 1.0,
+      "rot": 12
+    },
+    {
+      "item": "cross",
+      "x": 128,
+      "y": 259,
+      "s": 1.0,
+      "rot": -4
+    },
+    {
+      "item": "round_slab",
+      "x": 243,
+      "y": 230,
+      "s": 1.0,
+      "rot": 6
+    },
+    {
+      "item": "iron_fence",
+      "x": 192,
+      "y": 317,
+      "s": 1.0,
+      "rot": 18
+    },
+    {
+      "item": "iron_fence",
+      "x": 563,
+      "y": 72,
+      "s": 1.0,
+      "rot": 90
+    },
+    {
+      "item": "lantern",
+      "x": 666,
+      "y": 79,
+      "s": 1.0,
+      "rot": 0
+    },
+    {
+      "item": "iron_fence",
+      "x": 870,
+      "y": 72,
+      "s": 1.0,
+      "rot": 88
+    },
+    {
+      "item": "broken",
+      "x": 1101,
+      "y": 144,
+      "s": 1.0,
+      "rot": -14
+    },
+    {
+      "item": "bones",
+      "x": 1178,
+      "y": 108,
+      "s": 1.0,
+      "rot": 25
+    },
+    {
+      "item": "dry_root",
+      "x": 1139,
+      "y": 216,
+      "s": 1.0,
+      "rot": 8
+    },
+    {
+      "item": "obelisk",
+      "x": 614,
+      "y": 331,
+      "s": 1.0,
+      "rot": 0
+    },
+    {
+      "item": "round_slab",
+      "x": 704,
+      "y": 389,
+      "s": 1.0,
+      "rot": 8
+    },
+    {
+      "item": "iron_fence",
+      "x": 640,
+      "y": 432,
+      "s": 1.0,
+      "rot": -15
+    },
+    {
+      "item": "bones",
+      "x": 205,
+      "y": 446,
+      "s": 1.0,
+      "rot": -10
+    },
+    {
+      "item": "sarcophagus",
+      "x": 307,
+      "y": 547,
+      "s": 1.0,
+      "rot": -12
+    },
+    {
+      "item": "broken",
+      "x": 422,
+      "y": 605,
+      "s": 1.0,
+      "rot": 35
+    },
+    {
+      "item": "skull",
+      "x": 538,
+      "y": 576,
+      "s": 1.0,
+      "rot": 0
+    },
+    {
+      "item": "dry_root",
+      "x": 794,
+      "y": 576,
+      "s": 1.0,
+      "rot": 0
+    },
+    {
+      "item": "skull",
+      "x": 870,
+      "y": 619,
+      "s": 1.0,
+      "rot": 12
+    },
+    {
+      "item": "dry_root",
+      "x": 1050,
+      "y": 518,
+      "s": 1.0,
+      "rot": 0
+    },
+    {
+      "item": "skull",
+      "x": 1126,
+      "y": 590,
+      "s": 1.0,
+      "rot": 15
+    },
+    {
+      "item": "bones",
+      "x": 1178,
+      "y": 475,
+      "s": 1.0,
+      "rot": 40
+    },
+    {
+      "item": "bush",
+      "x": 998,
+      "y": 396,
+      "s": 1.0,
+      "rot": 0
+    }
+  ],
+  "metrics": {
+    "field": {
+      "w": 1280,
+      "h": 720
+    },
+    "arena": {
+      "centerFillPct": 62.3,
+      "orangeSharePct": 0.005,
+      "toneP5": 3,
+      "toneP50": 33,
+      "toneP95": 78,
+      "toneSpread": 74
+    },
+    "arenaComposited": {
+      "centerFillPct": 70.7,
+      "orangeSharePct": 0.033,
+      "toneP5": 5,
+      "toneP50": 37,
+      "toneP95": 96,
+      "toneSpread": 90
+    },
+    "floor": {
+      "centerFillPct": 68.7,
+      "orangeSharePct": 0.002,
+      "toneP5": 5,
+      "toneP50": 35,
+      "toneP95": 82,
+      "toneSpread": 77
+    },
+    "limits": {
+      "orangeSharePctMax": 3.0,
+      "minItemPx": 60,
+      "maxItemPx": 120,
+      "heroPx": 68
+    }
+  }
+}
