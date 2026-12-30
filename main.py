@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import random
 import sys
 from dataclasses import replace
@@ -412,6 +413,19 @@ def floor_variant_index(gx: int, gy: int, level_number: int) -> int:
 WINDOW_TITLE = "Crimson Arena — шутер на выживание"  # заголовок окна ОС (шаг 30, часть 3, п.7)
 
 
+def arena_import_floor(pack) -> pygame.Surface:
+    """Пол импортной арены (ход 31, п.2): arena.png 1280×720 и спрайты placements поверх, без масштабирования."""
+    surf = pygame.image.load(pack.background).convert()
+    cache: dict = {}
+    for pl in pack.placements:
+        spr = cache.get(pl.sprite)
+        if spr is None:
+            spr = pygame.image.load(os.path.join(pack.folder, pl.sprite)).convert_alpha()
+            cache[pl.sprite] = spr
+        surf.blit(spr, (pl.x, pl.y))
+    return surf
+
+
 class Game:
     """Главный класс игры, связывающий все модули."""
 
@@ -619,7 +633,8 @@ class Game:
         base_charges = DASH_CHARGES_MAX if self.player.shop_rank("double_dash") > 0 else 1
         base_charges = max(base_charges, self.player.base_dash_charges)  # Диверсант: 2 заряда с классом
         self.player.max_dash_charges = base_charges + int(round(self.tree_bonuses["dash_charges_add"]))
-        self.player.reset_for_new_level(aw / 2, ah / 2)
+        sx, sy = self.level_rt.start_point()  # ход 31, п.2: импортная арена — ближайшая проходимая точка по маске
+        self.player.reset_for_new_level(sx, sy)
         # Лечение в начале уровня: доля макс. HP из дерева (поверх восстановления reset_for_new_level)
         self.player.heal(self.player.max_hp * self.tree_bonuses["level_start_heal_add"])
         self.monsters.clear()
@@ -650,8 +665,13 @@ class Game:
         lvl = self.level_idx + 1
         tiles = level_tileset(self.assets, lvl)
         rows, cols = len(self.floor_map), len(self.floor_map[0])
-        self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
-        self._apply_level_field(lvl)
+        pack = self.level_rt.pack if self.level_rt is not None else None
+        if pack is not None:
+            # ход 31, п.2: импортная арена — фон arena.png, спрайты печатаются по порядку placements (один раз)
+            self.floor_surf = arena_import_floor(pack)
+        else:
+            self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
+            self._apply_level_field(lvl)
         self._apply_obstacle_debug(lvl)  # ход 28: отладка масок; OBSTACLE_DEBUG = none — не рисует
         self.particles.floor_sink = self._stamp_floor
         self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl)  # фон биома, сид — номер уровня

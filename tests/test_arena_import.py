@@ -20,9 +20,16 @@ import arena_import as AI  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _make_arena(folder: str, bg_size=(1280, 720), placements=None, sprite_alpha=True, sprite_mode="RGBA"):
+def _make_arena(folder: str, bg_size=(1280, 720), placements=None, sprite_alpha=True, sprite_mode="RGBA",
+                mask_size=(1280, 720), mask=True):
     os.makedirs(os.path.join(folder, "sprites"), exist_ok=True)
     Image.new("RGB", bg_size, (40, 40, 50)).save(os.path.join(folder, "arena.png"))
+    if mask:  # ход 31: маска проходимости — белое внутри, чёрный периметр 34 px
+        m = Image.new("L", mask_size, 255)
+        if mask_size == (1280, 720):
+            m.paste(0, (0, 0, 1280, 34)); m.paste(0, (0, 686, 1280, 720))
+            m.paste(0, (0, 0, 34, 720)); m.paste(0, (1246, 0, 1280, 720))
+        m.save(os.path.join(folder, "mask.png"))
     sp = Image.new(sprite_mode, (48, 48), (200, 120, 60, 255) if sprite_mode == "RGBA" else (200, 120, 60))
     if sprite_alpha and sprite_mode == "RGBA":
         for x in range(24):
@@ -46,7 +53,12 @@ def test_valid_import_and_collisions() -> None:
     assert (a.arena_w, a.arena_h) == (1280, 720)
     assert a.collision_rects() == [(100, 200, 48, 48)], a.collision_rects()
     assert len(a.placements) == 2
-    print("  импорт: 1280×720, одно препятствие-коллизия (48×48 у (100,200)), декор без коллизии")
+    # периметр маски — четыре полосы (сверху, снизу, слева, справа), в коллизиях вместе со спрайтом
+    assert sorted(a.mask_rects) == sorted([(0, 0, 1280, 34), (0, 686, 1280, 34), (0, 34, 34, 652), (1246, 34, 34, 652)]), a.mask_rects
+    assert (100, 200, 48, 48) in a.all_collision_rects() and len(a.all_collision_rects()) == 1 + 4
+    sx, sy = a.start
+    assert 34 <= sx <= 1246 and 34 <= sy <= 686 and not (sx < 34), a.start
+    print("  импорт: 1280×720; коллизия спрайта + периметр маски (4 полосы); декор без коллизии; старт в проходимом")
 
 
 def test_each_violation_reported() -> None:
@@ -62,6 +74,8 @@ def test_each_violation_reported() -> None:
                                                 "layer": "decor", "collide": False}]),
         "нет спрайта": dict(placements=[{"sprite": "sprites/nope.png", "x": 10, "y": 10,
                                          "layer": "decor", "collide": False}]),
+        "нет маски": dict(mask=False),
+        "маска не 1280×720": dict(mask_size=(1024, 1024)),
     }
     for name, kw in cases.items():
         d = tempfile.mkdtemp(prefix="arena_bad_")
@@ -79,7 +93,7 @@ def test_each_violation_reported() -> None:
 def test_missing_files_and_version() -> None:
     d = tempfile.mkdtemp(prefix="arena_empty_")
     probs = AI.problems(d)
-    assert "нет arena.png" in probs and "нет placements.json" in probs, probs
+    assert "нет arena.png" in probs and "нет placements.json" in probs and "нет mask.png" in probs, probs
     d2 = tempfile.mkdtemp(prefix="arena_ver_")
     _make_arena(d2)
     with open(os.path.join(d2, "placements.json"), "w", encoding="utf-8") as f:
@@ -98,12 +112,35 @@ def test_dry_run_on_current_lab_set() -> None:
     probs = AI.problems(d)
     assert any("1024×1024" in p and "1280×720" in p for p in probs), probs
     assert any("placements.json" in p for p in probs), probs
-    print("  лаборатория (field_lab_01, 1024×1024): не формат 1280×720; нет placements.json —")
+    assert "нет mask.png" in probs, probs
+    print("  лаборатория (field_lab_01, 1024×1024): не формат 1280×720; нет placements.json и mask.png —")
     for p in probs:
         print(f"    · {p}")
 
 
+def test_cover_rects_is_exact_union() -> None:
+    """Прямоугольники покрытия — точное объединение непроходимых пикселей (проверка по каждому пикселю)."""
+    import random
+    rnd = random.Random(31)
+    w, h = 61, 37
+    for _ in range(12):
+        walk = bytes(0 if rnd.random() < 0.35 else 1 for _ in range(w * h))
+        rects = AI.cover_rects(walk, w, h)
+        cov = [[0] * w for _ in range(h)]
+        for (x, y, rw, rh) in rects:
+            assert rw > 0 and rh > 0 and 0 <= x and 0 <= y and x + rw <= w and y + rh <= h
+            for yy in range(y, y + rh):
+                for xx in range(x, x + rw):
+                    cov[yy][xx] += 1
+        for yy in range(h):
+            for xx in range(w):
+                blocked = walk[yy * w + xx] == 0
+                assert cov[yy][xx] == (1 if blocked else 0), (xx, yy, cov[yy][xx], blocked)
+    print("  покрытие маски: 12 случайных масок — объединение точно совпадает с непроходимыми пикселями")
+
+
 def main() -> int:
+    test_cover_rects_is_exact_union()
     test_valid_import_and_collisions()
     test_each_violation_reported()
     test_missing_files_and_version()

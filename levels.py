@@ -14,6 +14,7 @@ import pygame
 
 from monsters import BOSS_PROFILES, ROLE_BOSS_PROFILE, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster  # BOSS_PROFILES — реэкспорт для тестов
 import boss_schedule  # ход 26: расписание боссов по сложности
+import arena_import  # ход 31, п.2: импорт арены (папка с arena.png, placements.json, mask.png)
 
 MIN_SPAWN_DIST_TO_PLAYER = 320.0
 SPAWN_CLEAR_RADIUS = 48.0
@@ -68,6 +69,7 @@ class LevelDef:
     waves: List[WaveDef]
     boss_role: str = ""        # ход 26: роль босса на текущей сложности (расписание); "" — босса нет
     boss_hp_mult: float = 1.0   # ход 26: множитель HP босса сложности (расписание)
+    arena_pack: str = ""        # ход 31, п.2: папка импортной арены (arena_import); "" — обычная арена уровня
 
 
 LEVELS: List[LevelDef] = [
@@ -353,10 +355,23 @@ class LevelRuntime:
         for ob in self.level_def.obstacles:
             size = 48 if ob.kind == "crate" else 64
             self.obstacles.append((pygame.Rect(ob.x, ob.y, size, size), ob.kind))
+        # ход 31, п.2: импортная арена — коллизии спрайтов и периметр маски. Не в self.obstacles:
+        # те рисуются тайлом по виду, импортные печатаются в пол (main._bake_level_floor).
+        self.pack = None
+        self.import_rects: List[pygame.Rect] = []
+        if self.level_def.arena_pack:
+            self.pack = arena_import.load_cached(self.level_def.arena_pack)
+            self.import_rects = [pygame.Rect(*r) for r in self.pack.all_collision_rects()]
 
     @property
     def obstacle_rects(self) -> List[pygame.Rect]:
-        return [r for r, _ in self.obstacles]
+        return [r for r, _ in self.obstacles] + self.import_rects
+
+    def start_point(self) -> Tuple[float, float]:
+        """Старт игрока: центр арены, а на импортной арене — ближайшая проходимая точка по маске."""
+        if self.pack is not None:
+            return (float(self.pack.start[0]), float(self.pack.start[1]))
+        return (self.level_def.arena_w / 2, self.level_def.arena_h / 2)
 
     @property
     def total_waves(self) -> int:

@@ -1,20 +1,21 @@
-"""Ход 30, пункт 9.3 — импорт арены из ИИ: КАРКАС (валидатор и загрузчик, без подключения к уровням).
+"""Ход 30, пункт 9.3 — импорт арены из ИИ. Ход 31, пункт 2 — подключение к уровням (см. levels.LevelDef.arena_pack).
 
-Формат поставки (из постановки автора):
-  <папка>/arena.png         — фон арены, ровно 1280×720 (RGB или RGBA);
-  <папка>/placements.json   — размещения спрайтов;
-  <папка>/sprites/*.png     — спрайты с альфа-каналом (есть прозрачные пиксели).
+Формат поставки (схема placements.json v1 подтверждена автором, ход 31):
+  <папка>/arena.png         — фон арены, ровно 1280×720 (полный кадр, без масштабирования);
+  <папка>/placements.json   — размещения спрайтов: {"version": 1, "arena": {"w": 1280, "h": 720},
+                               "placements": [{"sprite": "sprites/x.png", "x": 100, "y": 200,
+                                               "layer": "decor" | "obstacle", "collide": true | false}]};
+  <папка>/sprites/*.png     — спрайты с альфа-каналом (есть прозрачные пиксели);
+  <папка>/mask.png          — маска проходимости 1280×720 (ПРЕДПОЛОЖЕНИЕ ХОДА 31, подтвердить с автором):
+                               яркость ≥ 128 — проходимо, темнее — непроходимо. Периметр арены — непроходимый.
 
-ПРЕДПОЛОЖЕНИЕ (подтвердить с автором): структура placements.json —
-  {"version": 1, "arena": {"w": 1280, "h": 720},
-   "placements": [{"sprite": "sprites/x.png", "x": 100, "y": 200,
-                   "layer": "decor" | "obstacle", "collide": true | false}]}
-Примеры example_map*.png в поставке полей — карты ~800×800 RGBA, не арены 1280×720: по ним формат не выведен.
+Правила (ход 31):
+  - граница арены = маска: непроходимые пиксели превращаются в прямоугольники коллизии (тот же механизм, что у
+    препятствий: игрок и монстры выталкиваются, клэмп по арене остаётся);
+  - коллизия спрайта — только layer = "obstacle" и collide = true; layer = "decor" коллизии не даёт никогда;
+  - фон рисуется из arena.png, спрайты печатаются поверх него по порядку placements (один раз, в пол уровня).
 
-Коллизия (9.1, граница по изображению): прямоугольник спрайта с collide=true — жёсткое препятствие;
-границы арены — стороны arena.png (в игре — клэмп к arena_w/arena_h уровня).
-
-Подключения к levels.py / main.py здесь нет: новый биом подключится, когда импорт будет готов.
+Лаборатория: набор 18 AI + 6 CODE в репозитории на момент хода 31 НЕ найден (см. отчёт хода 31).
 """
 from __future__ import annotations
 
@@ -29,6 +30,9 @@ ARENA_W = 1280
 ARENA_H = 720
 LAYERS = ("decor", "obstacle")
 FORMAT_VERSION = 1
+MASK_NAME = "mask.png"
+MASK_THRESHOLD = 128        # яркость ≥ 128 — проходимо (предположение хода 31)
+MAX_MASK_RECTS = 1500       # предохранитель: слишком дробная маска — ошибка, а не тормоз в бою
 
 
 class ArenaImportError(ValueError):
@@ -60,9 +64,16 @@ class ArenaImport:
     arena_h: int
     background: str
     placements: List[Placement] = field(default_factory=list)
+    mask_rects: List[Tuple[int, int, int, int]] = field(default_factory=list)   # непроходимое по маске
+    start: Tuple[int, int] = (ARENA_W // 2, ARENA_H // 2)                       # ближайшая проходимая точка к центру
 
     def collision_rects(self) -> List[Tuple[int, int, int, int]]:
-        return [p.rect() for p in self.placements if p.collide]
+        """Коллизии спрайтов: только layer = obstacle и collide = true (layer решает, decor не сталкивается)."""
+        return [p.rect() for p in self.placements if p.collide and p.layer == "obstacle"]
+
+    def all_collision_rects(self) -> List[Tuple[int, int, int, int]]:
+        """Всё, во что упирается игрок и монстры: спрайты-препятствия и непроходимая часть маски (периметр)."""
+        return self.collision_rects() + list(self.mask_rects)
 
 
 def background_size(path: str) -> Optional[Tuple[int, int]]:
@@ -97,6 +108,8 @@ def problems(folder: str) -> List[str]:
         out.append("нет arena.png")
     elif size != (ARENA_W, ARENA_H):
         out.append(f"arena.png {size[0]}×{size[1]}, нужно {ARENA_W}×{ARENA_H}")
+
+    out.extend(mask_problems(folder))
 
     pj = os.path.join(folder, "placements.json")
     if not os.path.isfile(pj):
@@ -162,4 +175,89 @@ def load(folder: str) -> ArenaImport:
             sprite=it["sprite"], x=it["x"], y=it["y"], layer=it["layer"],
             collide=it["collide"], w=w, h=h,
         ))
+    walk = walkable_bytes(os.path.join(folder, MASK_NAME))
+    result.mask_rects = cover_rects(walk, ARENA_W, ARENA_H)
+    if len(result.mask_rects) > MAX_MASK_RECTS:
+        raise ArenaImportError([f"маска дробная: {len(result.mask_rects)} прямоугольников > {MAX_MASK_RECTS}"])
+    result.start = find_start(walk, ARENA_W, ARENA_H)
     return result
+
+
+# ---------------------------------------------------------------------------
+# Маска проходимости (ход 31)
+# ---------------------------------------------------------------------------
+def mask_problems(folder: str) -> List[str]:
+    path = os.path.join(folder, MASK_NAME)
+    size = background_size(path)
+    if size is None:
+        return [f"нет {MASK_NAME}"]
+    if size != (ARENA_W, ARENA_H):
+        return [f"{MASK_NAME} {size[0]}×{size[1]}, нужно {ARENA_W}×{ARENA_H}"]
+    return []
+
+
+def walkable_bytes(mask_path: str, w: int = ARENA_W, h: int = ARENA_H) -> bytes:
+    """Побайтно: 1 — проходимо (яркость ≥ MASK_THRESHOLD), 0 — непроходимо. Строки подряд, сверху вниз."""
+    with Image.open(mask_path) as im:
+        if im.size != (w, h):
+            raise ArenaImportError([f"{MASK_NAME} {im.size[0]}×{im.size[1]}, нужно {w}×{h}"])
+        g = im.convert("L")
+        raw = g.tobytes()
+    return bytes(1 if v >= MASK_THRESHOLD else 0 for v in raw)
+
+
+def cover_rects(walk: bytes, w: int, h: int) -> List[Tuple[int, int, int, int]]:
+    """Точное покрытие непроходимых пикселей прямоугольниками (x, y, w, h): объединение = множество нулей маски.
+    Строки режутся на серии нулей; серия, повторившаяся в соседней строке, продолжает прямоугольник вниз."""
+    out: List[Tuple[int, int, int, int]] = []
+    open_: dict = {}  # (x0, x1) -> y0
+    for y in range(h + 1):
+        runs = set()
+        if y < h:
+            row = walk[y * w:(y + 1) * w]
+            x = 0
+            while x < w:
+                if row[x] == 0:
+                    x0 = x
+                    while x < w and row[x] == 0:
+                        x += 1
+                    runs.add((x0, x))
+                else:
+                    x += 1
+        for key in [k for k in open_ if k not in runs]:
+            y0 = open_.pop(key)
+            out.append((key[0], y0, key[1] - key[0], y - y0))
+        for key in runs:
+            if key not in open_:
+                open_[key] = y
+    return out
+
+
+def find_start(walk: bytes, w: int, h: int) -> Tuple[int, int]:
+    """Ближайшая проходимая точка к центру (поиск по квадратным кольцам). Нет проходимых — центр."""
+    cx, cy = w // 2, h // 2
+    if walk[cy * w + cx]:
+        return (cx, cy)
+    for r in range(1, max(w, h)):
+        for dx in range(-r, r + 1):
+            for dy in (-r, r):
+                x, y = cx + dx, cy + dy
+                if 0 <= x < w and 0 <= y < h and walk[y * w + x]:
+                    return (x, y)
+        for dy in range(-r + 1, r):
+            for dx in (-r, r):
+                x, y = cx + dx, cy + dy
+                if 0 <= x < w and 0 <= y < h and walk[y * w + x]:
+                    return (x, y)
+    return (cx, cy)
+
+
+_CACHE: dict = {}
+
+
+def load_cached(folder: str) -> ArenaImport:
+    """load() один раз на папку (спрайты и маска читаются при старте уровня, не в каждом кадре)."""
+    key = os.path.abspath(folder)
+    if key not in _CACHE:
+        _CACHE[key] = load(key)
+    return _CACHE[key]
