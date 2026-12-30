@@ -25,6 +25,7 @@ import pygame  # noqa: E402
 import boss_schedule  # noqa: E402
 import main as M  # noqa: E402
 import juice as _juice  # noqa: E402
+import levels as _levels  # noqa: E402
 from monsters import BOSS_PROFILES, MONSTER_SPECS, Monster  # noqa: E402
 from weapons import WEAPONS, make_bullet  # noqa: E402
 
@@ -257,11 +258,15 @@ def _orbital() -> dict:
     return {"hp": [round(z.hp, 6) for z in zs], "dead": [bool(z.dead) for z in zs]}
 
 
+LAB_SCENE_SEED_BASELINE = 35  # ход 35: сид случайной сцены уровня 6 в эталоне
+
+
 def collect() -> dict:
     """Эталон сценариев. Visual juice выключен на время сбора (hitstop off, time_scale = 1.0 в харнессе и эталоне,
     шаг 29 A) и возвращается после него: раньше флаг ставился при импорте и утекал в другие тесты процесса."""
     old = _juice.VISUAL_JUICE
     _juice.VISUAL_JUICE = False
+    _levels.LAB_SCENE_SEED = LAB_SCENE_SEED_BASELINE  # ход 35: сцена лаборатории фиксирована для эталона
     try:
         return _collect_scenarios()
     finally:

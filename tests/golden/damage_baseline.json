@@ -199,9 +199,9 @@
  "ttk.d0.boss6": {
   "dead": true,
   "max_hp": 2856.0,
-  "player_hp_lost": 2980.799999,
-  "shots": 119,
-  "ttk_frames": 709
+  "player_hp_lost": 2703.599999,
+  "shots": 128,
+  "ttk_frames": 763
  },
  "ttk.d0.boss7": {
   "dead": true,
@@ -248,9 +248,9 @@
  "ttk.d1.boss6": {
   "dead": true,
   "max_hp": 4536.0,
-  "player_hp_lost": 5129.999999,
-  "shots": 190,
-  "ttk_frames": 1135
+  "player_hp_lost": 4784.399999,
+  "shots": 197,
+  "ttk_frames": 1177
  },
  "ttk.d1.boss7": {
   "dead": true,
@@ -311,9 +311,9 @@
  "ttk.d2.boss6": {
   "dead": true,
   "max_hp": 8164.8,
-  "player_hp_lost": 9141.199998,
-  "shots": 341,
-  "ttk_frames": 2041
+  "player_hp_lost": 8976.399998,
+  "shots": 348,
+  "ttk_frames": 2083
  },
  "ttk.d2.boss7": {
   "dead": true,

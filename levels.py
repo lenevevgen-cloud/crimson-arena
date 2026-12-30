@@ -16,6 +16,7 @@ from monsters import BOSS_PROFILES, ROLE_BOSS_PROFILE, ELITE_MIN_LEVEL, ELITE_SP
 import boss_schedule  # ход 26: расписание боссов по сложности
 import arena_import  # ход 31, п.2: импорт арены (папка с arena.png, placements.json, mask.png)
 import os as _os
+import time as _time  # ход 35: сид сцены лаборатории по времени
 import sys as _sys
 
 # ход 32: ресурсы импорта арены — рядом с кодом (из исходников) или в _MEIPASS (сборка PyInstaller), не в текущей папке
@@ -75,7 +76,10 @@ class LevelDef:
     boss_role: str = ""        # ход 26: роль босса на текущей сложности (расписание); "" — босса нет
     boss_hp_mult: float = 1.0   # ход 26: множитель HP босса сложности (расписание)
     arena_pack: str = ""        # ход 31, п.2: папка импортной арены (arena_import); "" — обычная арена уровня
+    arena_random: bool = False  # ход 35, п.1а: сцена собирается заново при каждом заходе (база + 5–8 предметов)
 
+
+LAB_SCENE_SEED: Optional[int] = None  # ход 35: None — сцена по времени (игра); тесты и эталон боя задают сид
 
 LEVELS: List[LevelDef] = [
     LevelDef(
@@ -200,6 +204,7 @@ LEVELS: List[LevelDef] = [
         speed_scale=1.16,
         obstacles=[],   # ход 32: старые тайлы уровня убраны — препятствия и фон задаёт набор (arena_pack)
         arena_pack="field_art/arena_lab_ai4",   # ход 32: основной набор — lab/ai4 (решение автора)
+        arena_random=True,                      # ход 35, п.1а: случайная раскладка при каждом заходе
         waves=[
             WaveDef({"zombie": 6, "sprinter": 3}, 0.60),
             WaveDef({"zombie": 6, "sprinter": 4, "spitter": 2, "collector": 1}, 0.55),
@@ -357,7 +362,13 @@ class LevelRuntime:
         self.pack = None
         self.import_rects: List[pygame.Rect] = []
         if self.level_def.arena_pack:
-            self.pack = arena_import.load_cached(_os.path.join(_ARENA_ROOT, self.level_def.arena_pack))
+            folder = _os.path.join(_ARENA_ROOT, self.level_def.arena_pack)
+            if self.level_def.arena_random:
+                # ход 35, п.1а: сид по времени — каждый заход своя сцена; без кэша (кэш — только фиксированные наборы)
+                seed = LAB_SCENE_SEED if LAB_SCENE_SEED is not None else _time.time_ns()
+                self.pack = arena_import.random_scene(folder, rng=random.Random(seed))
+            else:
+                self.pack = arena_import.load_cached(folder)
             self.import_rects = [pygame.Rect(*r) for r in self.pack.all_collision_rects()]
 
     @property

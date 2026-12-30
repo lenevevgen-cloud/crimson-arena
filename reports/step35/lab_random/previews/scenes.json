@@ -1,0 +1,39 @@
+[
+ {
+  "file": "reports/step35/lab_random/previews/scene_1_seed101.png",
+  "seed": 101,
+  "items": [
+   "s01-reservoir-broken-a.png",
+   "s09-wooden-crate-a.png",
+   "s11-bottle-rack-a.png",
+   "s12-bottle-rack-b.png",
+   "s15-tripod-retort-fire-a.png",
+   "s18-moss-stone-b.png"
+  ]
+ },
+ {
+  "file": "reports/step35/lab_random/previews/scene_2_seed202.png",
+  "seed": 202,
+  "items": [
+   "s01-reservoir-broken-a.png",
+   "s04-lab-table-b.png",
+   "s07-column-fragment-a.png",
+   "s11-bottle-rack-a.png",
+   "s13-chains-hook-a.png",
+   "s14-chains-hook-b.png",
+   "s16-tripod-retort-fire-b.png",
+   "s18-moss-stone-b.png"
+  ]
+ },
+ {
+  "file": "reports/step35/lab_random/previews/scene_3_seed303.png",
+  "seed": 303,
+  "items": [
+   "s03-lab-table-a.png",
+   "s07-column-fragment-a.png",
+   "s08-column-fragment-b.png",
+   "s10-wooden-crate-b.png",
+   "s15-tripod-retort-fire-a.png"
+  ]
+ }
+]

@@ -1,0 +1,10 @@
+keys 225 diff 9
+('ttk.d0.boss6.player_hp_lost', 2980.799999, 2703.599999)
+('ttk.d0.boss6.shots', 119, 128)
+('ttk.d0.boss6.ttk_frames', 709, 763)
+('ttk.d1.boss6.player_hp_lost', 5129.999999, 4784.399999)
+('ttk.d1.boss6.shots', 190, 197)
+('ttk.d1.boss6.ttk_frames', 1135, 1177)
+('ttk.d2.boss6.player_hp_lost', 9141.199998, 8976.399998)
+('ttk.d2.boss6.shots', 341, 348)
+('ttk.d2.boss6.ttk_frames', 2041, 2083)

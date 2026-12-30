@@ -385,3 +385,151 @@ def load_cached(folder: str) -> ArenaImport:
     if key not in _CACHE:
         _CACHE[key] = load(key)
     return _CACHE[key]
+
+
+# ---------------------------------------------------------------------------
+# Ход 35, п.1а: случайная сцена лаборатории (уровень 6)
+# ---------------------------------------------------------------------------
+# Фон — arena-base.png (без вшитых спрайтов); 5–8 случайных предметов из набора (18 слотов) печатаются
+# при загрузке уровня. arena.png (поставка) не используется этим путём. Коллизии — тот же механизм
+# (obstacle, по видимой части); маска — та же. Ограничения размещения:
+#   - край: предмет не ближе SCENE_EDGE к арене (полоса маски 72 px);
+#   - старт: видимая часть не ближе SCENE_START_CLEAR к точке старта;
+#   - зазор: bbox-ы предметов разделены не меньше SCENE_GAP px;
+#   - проходы: после каждого предмета все свободные клетки (сетка 8 px) должны быть связаны со стартом,
+#     допуск на изолированные клетки — SCENE_ISLAND_PCT от свободной площади (иначе предмет отбрасывается).
+SCENE_BASE_NAME = "arena-base.png"
+SCENE_N_MIN = 5
+SCENE_N_MAX = 8
+SCENE_EDGE = 72
+SCENE_START_CLEAR = 140
+SCENE_GAP = 24
+SCENE_TRIES = 250           # попыток положить один предмет
+SCENE_SCENES = 40           # попыток собрать сцену целиком
+SCENE_ISLAND_PCT = 0.01
+GRID_CELL = 8
+
+
+def _bbox_gap(a, b) -> int:
+    """Расстояние между прямоугольниками (x0, y0, x1, y1); 0 — касаются или перекрываются."""
+    dx = max(b[0] - a[2], a[0] - b[2], 0)
+    dy = max(b[1] - a[3], a[1] - b[3], 0)
+    return max(dx, dy)
+
+
+def _rect_point_dist(bb, px: float, py: float) -> float:
+    cx = min(max(px, bb[0]), bb[2])
+    cy = min(max(py, bb[1]), bb[3])
+    return ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+
+
+def _mark_rects(grid: bytearray, cols: int, rows: int, rects, value: int = 1) -> None:
+    for (x, y, w, h) in rects:
+        c0, c1 = max(0, x // GRID_CELL), min(cols - 1, (x + w - 1) // GRID_CELL)
+        r0, r1 = max(0, y // GRID_CELL), min(rows - 1, (y + h - 1) // GRID_CELL)
+        for r in range(r0, r1 + 1):
+            base = r * cols
+            for c in range(c0, c1 + 1):
+                grid[base + c] = value
+
+
+def _reach_stats(blocked: bytearray, cols: int, rows: int, start_cell: Tuple[int, int]) -> Tuple[int, int]:
+    """(свободно всего, достижимо от старта) — 4-связность по сетке."""
+    free = blocked.count(0)
+    sc, sr = start_cell
+    if blocked[sr * cols + sc]:
+        return free, 0
+    seen = bytearray(cols * rows)
+    stack = [sr * cols + sc]
+    seen[stack[0]] = 1
+    reached = 0
+    while stack:
+        i = stack.pop()
+        reached += 1
+        r, c = divmod(i, cols)
+        for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+            if 0 <= nr < rows and 0 <= nc < cols:
+                j = nr * cols + nc
+                if not seen[j] and not blocked[j]:
+                    seen[j] = 1
+                    stack.append(j)
+    return free, reached
+
+
+def _catalog(folder: str) -> List[Tuple[str, int, int]]:
+    """Все предметы набора из placements.json (v2 — поле file): (путь относительно папки, w, h)."""
+    schema, doc, _ = _read_doc(folder)
+    if doc is None or schema is None:
+        raise ArenaImportError([f"нет placements.json в {folder}"])
+    key = "sprite" if schema == "v1" else "file"
+    out, seen = [], set()
+    for it in doc["placements"]:
+        f = it[key]
+        if f in seen:
+            continue
+        seen.add(f)
+        with Image.open(os.path.join(folder, f)) as im:
+            w, h = im.size
+        out.append((f, w, h))
+    return out
+
+
+def random_scene(folder: str, rng=None, n_min: int = SCENE_N_MIN, n_max: int = SCENE_N_MAX) -> ArenaImport:
+    """Случайная сцена из базы arena-base.png и предметов набора. Бросает ArenaImportError, если сцену не собрать."""
+    import random as _random
+    rng = rng or _random.Random()
+    base_path = os.path.join(folder, SCENE_BASE_NAME)
+    if not os.path.isfile(base_path):
+        raise ArenaImportError([f"нет {SCENE_BASE_NAME} в {folder}"])
+    with Image.open(base_path) as im:
+        if im.size != (ARENA_W, ARENA_H):
+            raise ArenaImportError([f"{SCENE_BASE_NAME} {im.size[0]}×{im.size[1]}, нужно {ARENA_W}×{ARENA_H}"])
+    catalog = _catalog(folder)
+    if len(catalog) < n_max:
+        raise ArenaImportError([f"в наборе {len(catalog)} предметов, нужно не меньше {n_max}"])
+    walk = walkable_bytes(os.path.join(folder, MASK_NAME))
+    mask_rects = cover_rects(walk, ARENA_W, ARENA_H)
+    if len(mask_rects) > MAX_MASK_RECTS:
+        raise ArenaImportError([f"маска дробная: {len(mask_rects)} прямоугольников > {MAX_MASK_RECTS}"])
+    start = find_start(walk, ARENA_W, ARENA_H)
+    cols, rows = ARENA_W // GRID_CELL, ARENA_H // GRID_CELL
+    mask_grid = bytearray(cols * rows)
+    _mark_rects(mask_grid, cols, rows, mask_rects)
+    start_cell = (start[0] // GRID_CELL, start[1] // GRID_CELL)
+
+    for _scene in range(SCENE_SCENES):
+        k = rng.randint(n_min, n_max)
+        order = rng.sample(catalog, k)
+        grid = bytearray(mask_grid)
+        boxes: List[Tuple[int, int, int, int]] = []
+        placed: List[Placement] = []
+        for f, w, h in order:
+            ok = False
+            for _try in range(SCENE_TRIES):
+                x = rng.randint(SCENE_EDGE, ARENA_W - SCENE_EDGE - w)
+                y = rng.randint(SCENE_EDGE, ARENA_H - SCENE_EDGE - h)
+                bb = (x, y, x + w, y + h)
+                if any(_bbox_gap(bb, b) < SCENE_GAP for b in boxes):
+                    continue
+                if _rect_point_dist(bb, start[0], start[1]) < SCENE_START_CLEAR:
+                    continue
+                vis = visible_rects(os.path.join(folder, f), x, y)
+                if not vis:
+                    continue
+                trial = bytearray(grid)
+                _mark_rects(trial, cols, rows, vis)
+                free, reach = _reach_stats(trial, cols, rows, start_cell)
+                if reach == 0 or (free - reach) > SCENE_ISLAND_PCT * free:
+                    continue  # старт заперт или появился карман — предмет не ставим
+                grid = trial
+                boxes.append(bb)
+                placed.append(Placement(sprite=f, x=x, y=y, layer="obstacle", collide=True, w=w, h=h))
+                ok = True
+                break
+            if not ok:
+                continue  # предмет не влез — остальные всё равно ставим, пока не меньше n_min
+        if len(placed) >= n_min:
+            return ArenaImport(folder=folder, arena_w=ARENA_W, arena_h=ARENA_H, background=base_path,
+                               schema="random", composed=False, placements=placed,
+                               mask_rects=list(mask_rects), start=start)
+    raise ArenaImportError([f"случайную сцену не собрать за {SCENE_SCENES} попыток"])
