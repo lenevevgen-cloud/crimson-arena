@@ -26,6 +26,7 @@ import player as PL  # noqa: E402
 from arena_pack_fixture import make_fixture_pack  # noqa: E402
 
 _PACK = None
+ROOT_DIR = os.path.abspath(os.path.join(HERE, ".."))
 
 
 def pack_dir() -> str:
@@ -120,6 +121,43 @@ def _fuzz(frames: int) -> None:
     with level0_as_pack():
         rt = LV.LevelRuntime(0, 0)
         walk = AI.walkable_bytes(os.path.join(pack_dir(), AI.MASK_NAME))
+        _fuzz_run(rt, walk, frames)
+
+
+def test_fuzz_lab_level6_no_exit() -> None:
+    """Ход 32: тот же фаззинг на НАСТОЯЩЕМ наборе лаборатории (уровень 6 → field_art/arena_lab_ai4)."""
+    rt = LV.LevelRuntime(5, 0)
+    assert rt.pack is not None and rt.pack.folder.endswith("arena_lab_ai4"), rt.pack
+    walk = AI.walkable_bytes(os.path.join(rt.pack.folder, AI.MASK_NAME))
+    _fuzz_run(rt, walk, 20_000)
+
+
+def test_level6_is_lab_set() -> None:
+    """Ход 32: уровень 6 — носитель набора лаборатории; старые тайлы уровня убраны, арена 1280×720."""
+    lvl = LV.LEVELS[5]
+    assert lvl.arena_pack == "field_art/arena_lab_ai4" and (lvl.arena_w, lvl.arena_h) == (1280, 720), lvl
+    assert lvl.obstacles == [], lvl.obstacles
+    rt = LV.LevelRuntime(5, 0)
+    assert len(rt.obstacles) == 0 and len(rt.import_rects) == 4, (len(rt.obstacles), len(rt.import_rects))
+    sx, sy = rt.start_point()
+    for r in rt.obstacle_rects:
+        assert _rect_dist(sx, sy, r) >= PL.PLAYER_RADIUS, (r, sx, sy)
+    print(f"  уровень 6: арена 1280×720, препятствий-тайлов 0, периметр 4 полосы, старт ({sx:.0f}, {sy:.0f}) свободен")
+
+
+def test_lab_floor_not_double_printed() -> None:
+    """Схема v2: arena.png уже содержит спрайты — пол = arena.png пиксель в пиксель (без повторной печати)."""
+    import main as M
+    pack = AI.load(os.path.join(ROOT_DIR, "field_art", "arena_lab_ai4"))
+    surf = M.arena_import_floor(pack)
+    raw = pygame.image.load(pack.background)
+    assert surf.get_size() == (1280, 720)
+    for (x, y) in ((5, 5), (640, 360), (1000, 500), (300, 600)):
+        assert surf.get_at((x, y))[:3] == raw.get_at((x, y))[:3], (x, y)
+    print("  пол лаборатории: arena.png без повторной печати спрайтов (v2 composed)")
+
+
+def _fuzz_run(rt, walk, frames):
         aw, ah = 1280, 720
         obstacles = rt.obstacle_rects
         p = PL.Player(*rt.start_point())
@@ -159,11 +197,11 @@ def _fuzz(frames: int) -> None:
             if p.y >= ah - edge:
                 contacts["низ"] += 1
         elapsed = time.perf_counter() - t0
-    assert exits == 0, f"выходов из проходимой области: {exits}"
-    if frames < 240_000:
-        return
-    assert all(v > 0 for v in contacts.values()), f"фаззинг должен упираться во все стены: {contacts}"
-    print(f"  фаззинг {frames} кадров: выходов {exits}; кадров у стен {contacts}; {elapsed:.1f} с")
+        assert exits == 0, f"выходов из проходимой области: {exits}"
+        if frames < 240_000:
+            return
+        assert all(v > 0 for v in contacts.values()), f"фаззинг должен упираться во все стены: {contacts}"
+        print(f"  фаззинг {frames} кадров: выходов {exits}; кадров у стен {contacts}; {elapsed:.1f} с")
 
 
 def test_control_without_mask_rects_has_exits() -> None:
@@ -198,7 +236,7 @@ def test_wall_contact_stops_on_mask_boundary() -> None:
 def main() -> int:
     pygame.init()
     pygame.display.set_mode((1280, 720))
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]  # порядок по имени
     for t in tests:
         t()
         print(f"ok  {t.__name__}")

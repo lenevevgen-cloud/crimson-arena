@@ -20,7 +20,13 @@ a = Analysis(
            # Полы тем (шаг 30.3, пакет ИИ1): читаются из _MEIPASS (assets._ai1_tiles_dir)
            (os.path.join(SPECPATH, 'scene_ai1', 'tiles'), os.path.join('scene_ai1', 'tiles')),
            # Лист оружия (ход 31, п.1): кропы для Кодекса и HUD (weapon_sheet.sheet_path)
-           (os.path.join(SPECPATH, 'weapon_art', 'weapons_sheet.png'), 'weapon_art')],
+           (os.path.join(SPECPATH, 'weapon_art', 'weapons_sheet.png'), 'weapon_art'),
+           (os.path.join(SPECPATH, 'field_art', 'arena_lab_ai4', 'arena.png'), os.path.join('field_art', 'arena_lab_ai4')),
+           (os.path.join(SPECPATH, 'field_art', 'arena_lab_ai4', 'mask.png'), os.path.join('field_art', 'arena_lab_ai4')),
+           (os.path.join(SPECPATH, 'field_art', 'arena_lab_ai4', 'placements.json'), os.path.join('field_art', 'arena_lab_ai4')),
+           # ход 32: спрайты набора лаборатории (sprites/*.png) — все файлы подпапки
+           *[(os.path.join(SPECPATH, 'field_art', 'arena_lab_ai4', 'sprites', n), os.path.join('field_art', 'arena_lab_ai4', 'sprites'))
+             for n in sorted(os.listdir(os.path.join(SPECPATH, 'field_art', 'arena_lab_ai4', 'sprites')))]],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

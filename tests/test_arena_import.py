@@ -24,11 +24,11 @@ def _make_arena(folder: str, bg_size=(1280, 720), placements=None, sprite_alpha=
                 mask_size=(1280, 720), mask=True):
     os.makedirs(os.path.join(folder, "sprites"), exist_ok=True)
     Image.new("RGB", bg_size, (40, 40, 50)).save(os.path.join(folder, "arena.png"))
-    if mask:  # ход 31: маска проходимости — белое внутри, чёрный периметр 34 px
-        m = Image.new("L", mask_size, 255)
+    if mask:  # ход 32: БЕЛОЕ = непроходимо (стены), чёрное = проходимо; периметр 34 px белый
+        m = Image.new("L", mask_size, 0)
         if mask_size == (1280, 720):
-            m.paste(0, (0, 0, 1280, 34)); m.paste(0, (0, 686, 1280, 720))
-            m.paste(0, (0, 0, 34, 720)); m.paste(0, (1246, 0, 1280, 720))
+            m.paste(255, (0, 0, 1280, 34)); m.paste(255, (0, 686, 1280, 720))
+            m.paste(255, (0, 0, 34, 720)); m.paste(255, (1246, 0, 1280, 720))
         m.save(os.path.join(folder, "mask.png"))
     sp = Image.new(sprite_mode, (48, 48), (200, 120, 60, 255) if sprite_mode == "RGBA" else (200, 120, 60))
     if sprite_alpha and sprite_mode == "RGBA":
@@ -102,20 +102,47 @@ def test_missing_files_and_version() -> None:
     print("  нет файлов и неверная версия — отдельные записи")
 
 
-def test_dry_run_on_current_lab_set() -> None:
-    """Сухой прогон на текущем наборе лаборатории: поле lab_01 (1024×1024) — не формат 1280×720.
-    Фиксируем, что именно не совпадает; арену из этого набора не строим (правило: только импорт)."""
-    field = os.path.join(ROOT, "field_art", "field_lab_01.png")
-    assert os.path.isfile(field), field
-    d = tempfile.mkdtemp(prefix="arena_lab_")
-    shutil.copy(field, os.path.join(d, "arena.png"))
+LAB_AI4 = os.path.join(ROOT, "field_art", "arena_lab_ai4")
+
+
+def test_lab_ai4_adapter_v2() -> None:
+    """Ход 32, основной набор лаборатории lab/ai4 (схема lab-placements/v2).
+    Адаптер: все спрайты decor (разметки нет), arena.png уже содержит спрайты (composed), периметр маски — стены.
+    Поставка reports/step30.4/biomes/lab/ai4 не переписана; копия — field_art/arena_lab_ai4."""
+    assert AI.problems(LAB_AI4) == [], AI.problems(LAB_AI4)
+    a = AI.load(LAB_AI4)
+    assert a.schema == "v2" and a.composed, (a.schema, a.composed)
+    assert len(a.placements) == 24, len(a.placements)
+    assert {p.layer for p in a.placements} == {"decor"} and not any(p.collide for p in a.placements)
+    assert a.collision_rects() == [], "v2 без разметки: спрайтов-препятствий нет"
+    assert sorted(a.mask_rects) == sorted([(0, 0, 1280, 72), (1208, 72, 72, 576), (0, 72, 72, 576), (0, 648, 1280, 72)]), a.mask_rects
+    assert a.start == (640, 360), a.start  # центр — проходим по маске (чёрное)
+    print("  лаборатория ai4: v2 принята; 24 спрайта — decor (композит в arena.png); периметр маски 72 px — стены")
+
+
+def test_v2_violations_reported() -> None:
+    d = tempfile.mkdtemp(prefix="arena_v2_")
+    shutil.copytree(LAB_AI4, d, dirs_exist_ok=True)
+    with open(os.path.join(d, "placements.json"), encoding="utf-8") as f:
+        doc = json.load(f)
+    doc["canvas"] = {"width": 1024, "height": 720}
+    doc["placements"][0]["file"] = "sprites/nope.png"
+    with open(os.path.join(d, "placements.json"), "w", encoding="utf-8") as f:
+        json.dump(doc, f)
     probs = AI.problems(d)
-    assert any("1024×1024" in p and "1280×720" in p for p in probs), probs
-    assert any("placements.json" in p for p in probs), probs
-    assert "нет mask.png" in probs, probs
-    print("  лаборатория (field_lab_01, 1024×1024): не формат 1280×720; нет placements.json и mask.png —")
-    for p in probs:
-        print(f"    · {p}")
+    assert any("холст 1024×720" in p for p in probs), probs
+    assert any("нет спрайта" in p or "спрайт не найден: sprites/nope.png" in p for p in probs), probs
+    print(f"  v2 с нарушениями: холст и спрайт — {len(probs)} записей, load() падает")
+
+
+def test_mask_white_is_blocked() -> None:
+    """Решение автора (ход 32): белое = непроходимо. Проверка на одном пикселе, без рамок."""
+    d = tempfile.mkdtemp(prefix="arena_pol_")
+    _make_arena(d)
+    walk = AI.walkable_bytes(os.path.join(d, "mask.png"))
+    assert walk[10 * 1280 + 10] == 0, "периметр (белое) — непроходим"
+    assert walk[360 * 1280 + 640] == 1, "центр (чёрное) — проходим"
+    print("  маска: белое = непроходимо, чёрное = проходимо")
 
 
 def test_cover_rects_is_exact_union() -> None:
@@ -144,7 +171,9 @@ def main() -> int:
     test_valid_import_and_collisions()
     test_each_violation_reported()
     test_missing_files_and_version()
-    test_dry_run_on_current_lab_set()
+    test_lab_ai4_adapter_v2()
+    test_v2_violations_reported()
+    test_mask_white_is_blocked()
     print("OK: test_arena_import")
     return 0
 

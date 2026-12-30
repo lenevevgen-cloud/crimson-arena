@@ -15,6 +15,11 @@ import pygame
 from monsters import BOSS_PROFILES, ROLE_BOSS_PROFILE, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster  # BOSS_PROFILES — реэкспорт для тестов
 import boss_schedule  # ход 26: расписание боссов по сложности
 import arena_import  # ход 31, п.2: импорт арены (папка с arena.png, placements.json, mask.png)
+import os as _os
+import sys as _sys
+
+# ход 32: ресурсы импорта арены — рядом с кодом (из исходников) или в _MEIPASS (сборка PyInstaller), не в текущей папке
+_ARENA_ROOT = getattr(_sys, "_MEIPASS", None) or _os.path.dirname(_os.path.abspath(__file__))
 
 MIN_SPAWN_DIST_TO_PLAYER = 320.0
 SPAWN_CLEAR_RADIUS = 48.0
@@ -189,20 +194,12 @@ LEVELS: List[LevelDef] = [
         level_num=6,
         name="Уровень 6: Лаборатория",
         subtitle="Плотные волны и Танки",
-        arena_w=1900,
-        arena_h=1350,
+        arena_w=1280,   # ход 32, п.9.3: арена набора лаборатории (arena.png 1280×720)
+        arena_h=720,
         hp_scale=1.68,
         speed_scale=1.16,
-        obstacles=[
-            ObstacleDef(420, 340, "pillar"),
-            ObstacleDef(1416, 340, "pillar"),
-            ObstacleDef(420, 946, "pillar"),
-            ObstacleDef(1416, 946, "pillar"),
-            ObstacleDef(918, 300, "pillar"),
-            ObstacleDef(918, 986, "pillar"),
-            ObstacleDef(640, 650, "crate"),
-            ObstacleDef(1212, 650, "crate"),
-        ],
+        obstacles=[],   # ход 32: старые тайлы уровня убраны — препятствия и фон задаёт набор (arena_pack)
+        arena_pack="field_art/arena_lab_ai4",   # ход 32: основной набор — lab/ai4 (решение автора)
         waves=[
             WaveDef({"zombie": 6, "sprinter": 3}, 0.60),
             WaveDef({"zombie": 6, "sprinter": 4, "spitter": 2, "collector": 1}, 0.55),
@@ -360,7 +357,7 @@ class LevelRuntime:
         self.pack = None
         self.import_rects: List[pygame.Rect] = []
         if self.level_def.arena_pack:
-            self.pack = arena_import.load_cached(self.level_def.arena_pack)
+            self.pack = arena_import.load_cached(_os.path.join(_ARENA_ROOT, self.level_def.arena_pack))
             self.import_rects = [pygame.Rect(*r) for r in self.pack.all_collision_rects()]
 
     @property

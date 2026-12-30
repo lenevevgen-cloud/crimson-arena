@@ -1,21 +1,29 @@
-"""Ход 30, пункт 9.3 — импорт арены из ИИ. Ход 31, пункт 2 — подключение к уровням (см. levels.LevelDef.arena_pack).
+"""Ход 30, пункт 9.3 — импорт арены из ИИ. Ход 31 — подключение к уровням. Ход 32 — маска и два формата.
 
-Формат поставки (схема placements.json v1 подтверждена автором, ход 31):
-  <папка>/arena.png         — фон арены, ровно 1280×720 (полный кадр, без масштабирования);
-  <папка>/placements.json   — размещения спрайтов: {"version": 1, "arena": {"w": 1280, "h": 720},
-                               "placements": [{"sprite": "sprites/x.png", "x": 100, "y": 200,
-                                               "layer": "decor" | "obstacle", "collide": true | false}]};
-  <папка>/sprites/*.png     — спрайты с альфа-каналом (есть прозрачные пиксели);
-  <папка>/mask.png          — маска проходимости 1280×720 (ПРЕДПОЛОЖЕНИЕ ХОДА 31, подтвердить с автором):
-                               яркость ≥ 128 — проходимо, темнее — непроходимо. Периметр арены — непроходимый.
+Поддерживаются две схемы размещений (адаптер читает обе, поставку не переписываем):
 
-Правила (ход 31):
-  - граница арены = маска: непроходимые пиксели превращаются в прямоугольники коллизии (тот же механизм, что у
-    препятствий: игрок и монстры выталкиваются, клэмп по арене остаётся);
-  - коллизия спрайта — только layer = "obstacle" и collide = true; layer = "decor" коллизии не даёт никогда;
-  - фон рисуется из arena.png, спрайты печатаются поверх него по порядку placements (один раз, в пол уровня).
+  v1  (подтверждена автором, ход 31): {"version": 1, "arena": {"w": 1280, "h": 720},
+        "placements": [{"sprite": "sprites/x.png", "x": 100, "y": 200,
+                        "layer": "decor" | "obstacle", "collide": true | false}]}
 
-Лаборатория: набор 18 AI + 6 CODE в репозитории на момент хода 31 НЕ найден (см. отчёт хода 31).
+  v2  (набор лаборатории, ход 32; схема "lab-placements/v2"): {"schema": "lab-placements/v2",
+        "canvas": {"width": 1280, "height": 720},
+        "placements": [{"file": "sprites/x.png", "x": 100, "y": 200, "w": .., "h": .., ...}]}
+        Поля layer/collide в v2 НЕТ. Решение автора (ход 32): все v2-спрайты — decor, коллизии нет,
+        пока автор не даст разметку. Если разметка появится, она переопределит layer/collide здесь.
+
+Общее для обеих схем:
+  <папка>/arena.png   — полный кадр 1280×720. В v1 спрайты печатаются поверх фона (composed=False).
+                        В v2 arena.png УЖЕ содержит спрайты (README набора: «фон + 24 спрайта»),
+                        поэтому повторно не печатаются (composed=True) — иначе двойная отрисовка.
+  <папка>/mask.png    — маска 1280×720. РЕШЕНИЕ АВТОРА (ход 32): БЕЛОЕ = НЕПРОХОДИМО (стены),
+                        ЧЁРНОЕ = проходимо. Порог: яркость ≥ 128 — непроходимо.
+  <папка>/sprites/    — спрайты с альфа-каналом.
+
+Правила:
+  - непроходимая часть маски → прямоугольники коллизии (cover_rects); клэмп по арене остаётся;
+  - коллизия спрайта — только layer = "obstacle" и collide = true; decor коллизии не даёт;
+  - старт — ближайшая проходимая точка к центру.
 """
 from __future__ import annotations
 
@@ -30,8 +38,9 @@ ARENA_W = 1280
 ARENA_H = 720
 LAYERS = ("decor", "obstacle")
 FORMAT_VERSION = 1
+SCHEMA_V2 = "lab-placements/v2"
 MASK_NAME = "mask.png"
-MASK_THRESHOLD = 128        # яркость ≥ 128 — проходимо (предположение хода 31)
+MASK_THRESHOLD = 128        # яркость ≥ 128 — НЕПРОХОДИМО (белое = стены, решение автора хода 32)
 MAX_MASK_RECTS = 1500       # предохранитель: слишком дробная маска — ошибка, а не тормоз в бою
 
 
@@ -63,12 +72,14 @@ class ArenaImport:
     arena_w: int
     arena_h: int
     background: str
+    schema: str = "v1"
+    composed: bool = False      # True: arena.png уже содержит спрайты (v2), печатать поверх не нужно
     placements: List[Placement] = field(default_factory=list)
     mask_rects: List[Tuple[int, int, int, int]] = field(default_factory=list)   # непроходимое по маске
     start: Tuple[int, int] = (ARENA_W // 2, ARENA_H // 2)                       # ближайшая проходимая точка к центру
 
     def collision_rects(self) -> List[Tuple[int, int, int, int]]:
-        """Коллизии спрайтов: только layer = obstacle и collide = true (layer решает, decor не сталкивается)."""
+        """Коллизии спрайтов: только layer = obstacle и collide = true."""
         return [p.rect() for p in self.placements if p.collide and p.layer == "obstacle"]
 
     def all_collision_rects(self) -> List[Tuple[int, int, int, int]]:
@@ -77,7 +88,7 @@ class ArenaImport:
 
 
 def background_size(path: str) -> Optional[Tuple[int, int]]:
-    """Размер фона или None, если файла нет."""
+    """Размер файла или None, если файла нет."""
     if not os.path.isfile(path):
         return None
     with Image.open(path) as im:
@@ -99,57 +110,72 @@ def _sprite_problems(folder: str, rel: str) -> Tuple[List[str], Optional[Tuple[i
     return [], size
 
 
-def problems(folder: str) -> List[str]:
-    """Все нарушения формата (без исключений) — для сухого прогона на произвольном наборе."""
-    out: List[str] = []
-    bg = os.path.join(folder, "arena.png")
-    size = background_size(bg)
-    if size is None:
-        out.append("нет arena.png")
-    elif size != (ARENA_W, ARENA_H):
-        out.append(f"arena.png {size[0]}×{size[1]}, нужно {ARENA_W}×{ARENA_H}")
-
-    out.extend(mask_problems(folder))
-
+def _read_doc(folder: str) -> Tuple[Optional[str], Optional[dict], List[str]]:
+    """Читает placements.json, определяет схему. Возвращает (схема, документ, нарушения)."""
     pj = os.path.join(folder, "placements.json")
     if not os.path.isfile(pj):
-        out.append("нет placements.json")
-        return out
+        return None, None, ["нет placements.json"]
     try:
         with open(pj, encoding="utf-8") as f:
             doc = json.load(f)
     except (OSError, json.JSONDecodeError) as exc:
-        out.append(f"placements.json не читается: {exc}")
-        return out
-    if not isinstance(doc, dict) or doc.get("version") != FORMAT_VERSION:
-        out.append(f"placements.json: нужна version={FORMAT_VERSION}")
-        return out
-    arena = doc.get("arena", {})
-    if arena.get("w") != ARENA_W or arena.get("h") != ARENA_H:
-        out.append(f"placements.json: arena {arena.get('w')}×{arena.get('h')}, нужно {ARENA_W}×{ARENA_H}")
+        return None, None, [f"placements.json не читается: {exc}"]
+    if not isinstance(doc, dict):
+        return None, None, ["placements.json: корень — объект"]
+    if doc.get("version") == FORMAT_VERSION:
+        return "v1", doc, []
+    if doc.get("schema") == SCHEMA_V2:
+        return "v2", doc, []
+    return None, None, [f"placements.json: нужна version={FORMAT_VERSION} (v1) или schema={SCHEMA_V2!r} (v2)"]
+
+
+def _canvas(doc: dict, schema: str) -> Tuple[Optional[int], Optional[int]]:
+    if schema == "v1":
+        a = doc.get("arena", {})
+        return a.get("w"), a.get("h")
+    c = doc.get("canvas", {})
+    return c.get("width"), c.get("height")
+
+
+def problems(folder: str) -> List[str]:
+    """Все нарушения формата (без исключений) — для сухого прогона на произвольном наборе."""
+    out: List[str] = []
+    size = background_size(os.path.join(folder, "arena.png"))
+    if size is None:
+        out.append("нет arena.png")
+    elif size != (ARENA_W, ARENA_H):
+        out.append(f"arena.png {size[0]}×{size[1]}, нужно {ARENA_W}×{ARENA_H}")
+    out.extend(mask_problems(folder))
+
+    schema, doc, probs = _read_doc(folder)
+    if probs:
+        return out + probs
+    cw, ch = _canvas(doc, schema)
+    if (cw, ch) != (ARENA_W, ARENA_H):
+        out.append(f"placements.json ({schema}): холст {cw}×{ch}, нужно {ARENA_W}×{ARENA_H}")
     items = doc.get("placements")
     if not isinstance(items, list):
         out.append("placements.json: поле placements — список")
         return out
+    key = "sprite" if schema == "v1" else "file"
     for i, it in enumerate(items):
         tag = f"размещение {i}"
         if not isinstance(it, dict):
             out.append(f"{tag}: не объект")
             continue
-        sprite = it.get("sprite")
+        sprite = it.get(key)
         x, y = it.get("x"), it.get("y")
-        layer = it.get("layer")
-        collide = it.get("collide")
         if not isinstance(sprite, str):
-            out.append(f"{tag}: нет sprite")
+            out.append(f"{tag}: нет {key}")
             continue
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in (x, y)):
             out.append(f"{tag} ({sprite}): x, y — целые числа")
             continue
-        if layer not in LAYERS:
-            out.append(f"{tag} ({sprite}): layer {layer!r}, допустимо {LAYERS}")
-        if not isinstance(collide, bool):
-            out.append(f"{tag} ({sprite}): collide — true/false")
+        if schema == "v1":
+            if it.get("layer") not in LAYERS:
+                out.append(f"{tag} ({sprite}): layer {it.get('layer')!r}, допустимо {LAYERS}")
+            if not isinstance(it.get("collide"), bool):
+                out.append(f"{tag} ({sprite}): collide — true/false")
         sp_problems, ssize = _sprite_problems(folder, sprite)
         out.extend(f"{tag}: {p}" for p in sp_problems)
         if ssize is not None:
@@ -164,16 +190,20 @@ def load(folder: str) -> ArenaImport:
     probs = problems(folder)
     if probs:
         raise ArenaImportError(probs)
-    with open(os.path.join(folder, "placements.json"), encoding="utf-8") as f:
-        doc = json.load(f)
+    schema, doc, _ = _read_doc(folder)
     result = ArenaImport(folder=folder, arena_w=ARENA_W, arena_h=ARENA_H,
-                         background=os.path.join(folder, "arena.png"))
+                         background=os.path.join(folder, "arena.png"),
+                         schema=schema, composed=(schema == "v2"))
+    key = "sprite" if schema == "v1" else "file"
     for it in doc["placements"]:
-        with Image.open(os.path.join(folder, it["sprite"])) as im:
+        with Image.open(os.path.join(folder, it[key])) as im:
             w, h = im.size
+        if schema == "v1":
+            layer, collide = it["layer"], it["collide"]
+        else:
+            layer, collide = "decor", False   # v2: разметки нет — все спрайты декор (решение автора, ход 32)
         result.placements.append(Placement(
-            sprite=it["sprite"], x=it["x"], y=it["y"], layer=it["layer"],
-            collide=it["collide"], w=w, h=h,
+            sprite=it[key], x=it["x"], y=it["y"], layer=layer, collide=collide, w=w, h=h,
         ))
     walk = walkable_bytes(os.path.join(folder, MASK_NAME))
     result.mask_rects = cover_rects(walk, ARENA_W, ARENA_H)
@@ -184,7 +214,7 @@ def load(folder: str) -> ArenaImport:
 
 
 # ---------------------------------------------------------------------------
-# Маска проходимости (ход 31)
+# Маска проходимости (ход 32: белое = непроходимо)
 # ---------------------------------------------------------------------------
 def mask_problems(folder: str) -> List[str]:
     path = os.path.join(folder, MASK_NAME)
@@ -197,13 +227,13 @@ def mask_problems(folder: str) -> List[str]:
 
 
 def walkable_bytes(mask_path: str, w: int = ARENA_W, h: int = ARENA_H) -> bytes:
-    """Побайтно: 1 — проходимо (яркость ≥ MASK_THRESHOLD), 0 — непроходимо. Строки подряд, сверху вниз."""
+    """Побайтно: 1 — проходимо (яркость < MASK_THRESHOLD, чёрное), 0 — непроходимо (белое). Строки сверху вниз."""
     with Image.open(mask_path) as im:
         if im.size != (w, h):
             raise ArenaImportError([f"{MASK_NAME} {im.size[0]}×{im.size[1]}, нужно {w}×{h}"])
         g = im.convert("L")
         raw = g.tobytes()
-    return bytes(1 if v >= MASK_THRESHOLD else 0 for v in raw)
+    return bytes(1 if v < MASK_THRESHOLD else 0 for v in raw)
 
 
 def cover_rects(walk: bytes, w: int, h: int) -> List[Tuple[int, int, int, int]]:

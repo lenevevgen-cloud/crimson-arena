@@ -29,13 +29,14 @@ def make_fixture_pack(dst: str) -> str:
     tiles = A.generate_all_assets()["tiles"]
     for name in ("crate", "pillar"):
         pygame.image.save(tiles[name], os.path.join(dst, "sprites", name + ".png"))
-    m = Image.new("L", (1280, 720), 255)
-    m.paste(0, (0, 0, 1280, 34))
-    m.paste(0, (0, 686, 1280, 720))
-    m.paste(0, (0, 0, 34, 720))
-    m.paste(0, (1246, 0, 1280, 720))
-    m.paste(0, (300, 220, 500, 340))
-    m.paste(0, (820, 430, 980, 590))
+    # ход 32: БЕЛОЕ = непроходимо (стены), чёрное = проходимо
+    m = Image.new("L", (1280, 720), 0)
+    m.paste(255, (0, 0, 1280, 34))
+    m.paste(255, (0, 686, 1280, 720))
+    m.paste(255, (0, 0, 34, 720))
+    m.paste(255, (1246, 0, 1280, 720))
+    m.paste(255, (300, 220, 500, 340))
+    m.paste(255, (820, 430, 980, 590))
     m.save(os.path.join(dst, "mask.png"))
     doc = {"version": 1, "arena": {"w": 1280, "h": 720}, "placements": [
         {"sprite": "sprites/crate.png", "x": 120, "y": 420, "layer": "obstacle", "collide": True},

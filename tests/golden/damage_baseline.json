@@ -248,7 +248,7 @@
  "ttk.d1.boss6": {
   "dead": true,
   "max_hp": 4536.0,
-  "player_hp_lost": 4852.799999,
+  "player_hp_lost": 4822.799999,
   "shots": 191,
   "ttk_frames": 1141
  },
@@ -311,7 +311,7 @@
  "ttk.d2.boss6": {
   "dead": true,
   "max_hp": 8164.8,
-  "player_hp_lost": 8791.599998,
+  "player_hp_lost": 8811.599998,
   "shots": 341,
   "ttk_frames": 2041
  },

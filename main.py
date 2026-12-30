@@ -414,8 +414,11 @@ WINDOW_TITLE = "Crimson Arena — шутер на выживание"  # заг�
 
 
 def arena_import_floor(pack) -> pygame.Surface:
-    """Пол импортной арены (ход 31, п.2): arena.png 1280×720 и спрайты placements поверх, без масштабирования."""
+    """Пол импортной арены (ход 31, п.2; ход 32): arena.png 1280×720 без масштабирования.
+    Схема v1 — спрайты печатаются поверх фона. Схема v2 (набор лаборатории) — arena.png уже содержит спрайты, печать пропускается."""
     surf = pygame.image.load(pack.background).convert()
+    if pack.composed:
+        return surf
     cache: dict = {}
     for pl in pack.placements:
         spr = cache.get(pl.sprite)

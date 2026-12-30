@@ -103,9 +103,19 @@ def check_floor_colors(assets, legal):
     print("ok: цвета пола — легальные (ядро и смеси t=n/100), без #000000, яркость в ±10 от L0")
 
 
+def LEVELS_ARE_PACK_SET(lvl: int) -> bool:
+    import levels as LV
+    return bool(LV.LEVELS[lvl - 1].arena_pack)
+
+
 def check_start_zone(assets):
     for lvl in range(1, 11):
         th = EXPECT[lvl]
+        if LEVELS_ARE_PACK_SET(lvl):
+            # ход 32: уровень с импортной ареей (набор лаборатории) — пол = авторский arena.png со спрайтами;
+            # процедурные декали ИИ1 к нему не применяются, критерий R120 здесь не про этот пол
+            print(f"  уровень {lvl}: пол импортной арены (arena.png) — проверка декалей пропущена")
+            continue
         g = M.Game()
         g.start_new_run(level_idx=lvl - 1, diff_idx=0)
         g.save = SaveManager(path=os.path.join(os.getcwd(), f"p{lvl}.json"))
@@ -145,6 +155,10 @@ def check_start_zone_field(assets):
     Декали (blood/acid/crater) здесь НЕ проверяются: кислотная лужа ярче пола +10 уже без полей (89–129),
     см. reports/step30.3/fields_h27/decal_check.json. Это отдельное решение автора, не часть интеграции полей."""
     for lvl in range(1, 11):
+        if LEVELS_ARE_PACK_SET(lvl):
+            # ход 32: пакетная арена — поле и процедурный пол не применяются (пол = arena.png), сравнивать не с чем
+            print(f"  уровень {lvl}: пакетная арена — сравнение поля с полом пропущено")
+            continue
         g = M.Game()
         g.start_new_run(level_idx=lvl - 1, diff_idx=0)
         g.save = SaveManager(path=os.path.join(os.getcwd(), f"pf{lvl}.json"))
