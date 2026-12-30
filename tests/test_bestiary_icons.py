@@ -64,27 +64,20 @@ def test_evolution_icons_by_recipe_same_box_as_upgrades() -> None:
         assert any(img.get_at((x, y)).a > 0 for x in range(0, 52, 4) for y in range(0, 52, 4)), f"{evo.uid}: иконка пустая"
 
 
-def test_evolution_icon_has_weapon_badge() -> None:
-    """Иконка эволюции отличается от иконки своего предмета: в углу бейдж оружия по рецепту."""
+def test_evolution_icon_is_base_item_with_gold_ring_no_weapon_composite() -> None:
+    """Ход 35, п.3: иконка эволюции — базовая иконка предмета в тёмном круге с золотым кольцом; без бейджа оружия."""
     icons = T._game().assets["icons"]
     for evo in EVOLUTIONS:
-        a = pygame.image.tobytes(icons[f"evo:{evo.uid}"], "RGBA")
-        b = pygame.image.tobytes(icons[evo.item], "RGBA")
-        assert a != b, f"у эволюции {evo.uid} нет бейджа оружия"
+        img = icons[f"evo:{evo.uid}"]
+        assert img.get_size() == (52, 52), (evo.uid, img.get_size())
+        ring = img.get_at((26, 1))  # верх кольца
+        assert ring.a > 0 and ring.r > 200 and ring.g > 180 and ring.b < 150, (evo.uid, tuple(ring))
 
 
 def test_missing_recipe_part_is_build_error_not_fallback() -> None:
-    """Нет иконки предмета или спрайта оружия — ошибка сборки (KeyError), а не буква и не пустой квадрат."""
-    icons = T._game().assets["icons"]
-    weapons = A._generate_weapon_sprites()
+    """Нет иконки предмета рецепта — ошибка сборки (KeyError), а не буква и не пустой квадрат."""
     try:
-        A._generate_evolution_icons(icons, {})
-    except KeyError:
-        pass
-    else:
-        raise AssertionError("без спрайтов оружия сборка должна падать")
-    try:
-        A._generate_evolution_icons({}, weapons)
+        A._generate_evolution_icons({})
     except KeyError:
         pass
     else:

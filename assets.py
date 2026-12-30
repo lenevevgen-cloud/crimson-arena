@@ -640,7 +640,23 @@ def _generate_monster_sprites() -> Dict[str, Dict[str, List[pygame.Surface]]]:
     from ai3_monsters import override_ai3_sprites  # ИИ3 (ход 18e): роли e3_* — последними, перекрывают ai2 (кроме холмика)
     override_ai3_sprites(result, MONSTER_SIZES)
     _scale_regular_monster_sprites(result)
+    _override_resonator_cycle(result)  # ход 35, п.2: кадры sheet-06 (масштаб уже в файлах) — после общего ×2
     return result
+
+
+RESONATOR_FRAMES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "monster_art", "resonator")
+
+
+def _override_resonator_cycle(result: Dict[str, object]) -> None:
+    """Ход 35, п.2: резонатор — цикл 9 кадров (авторский лист sheet-06, нижний ряд). Файлы res_NN.png уже в игровом
+    масштабе (дробный nearest, тело ~66 px; reports/step35/resonator/build_game_frames.py). Ключи «resonator_idle»
+    и «_l» — одни и те же кадры: зеркала у авторского листа нет."""
+    names = sorted(f for f in os.listdir(RESONATOR_FRAMES_DIR) if f.startswith("res_") and f.endswith(".png"))
+    if len(names) != 9:
+        raise RuntimeError(f"резонатор: ждём 9 кадров в monster_art/resonator, найдено {len(names)}")
+    frames = [pygame.image.load(os.path.join(RESONATOR_FRAMES_DIR, n)).convert_alpha() for n in names]
+    result["resonator_idle"] = frames
+    result["resonator_idle_l"] = frames
 
 
 def _scale_regular_monster_sprites(result: Dict[str, object], factor: Optional[int] = None) -> None:
@@ -1576,30 +1592,22 @@ def _shade_icon(src: pygame.Surface) -> pygame.Surface:
     return out
 
 
-def _generate_evolution_icons(icons: Dict[str, pygame.Surface], weapons: Dict[str, pygame.Surface]) -> Dict[str, pygame.Surface]:
-    """Иконка каждой эволюции по рецепту «оружие + предмет» (шаг 30.1, п.3в): иконка предмета в том же
-    боксе 40×40, что у улучшений, и бейдж со спрайтом базового оружия в углу (золотое кольцо = эволюция).
-    Ключ — "evo:<uid>". Нет иконки предмета или спрайта оружия — KeyError: ошибка сборки, без фолбэка."""
+def _generate_evolution_icons(icons: Dict[str, pygame.Surface]) -> Dict[str, pygame.Surface]:
+    """Иконка каждой эволюции (ход 35, п.3): базовая иконка предмета рецепта в тёмном круге с золотым кольцом.
+    Склейка со спрайтом оружия (бейдж) убрана по решению автора. Ключ — "evo:<uid>".
+    Нет иконки предмета — KeyError: ошибка сборки, без фолбэка."""
     from evolutions import EVOLUTIONS  # локально: evolutions не тянет assets, цикла нет
 
-    # N14 (ход 10): плитка 52 px (было 40), иконка предмета 40 px без масштаба по центру, бейдж 26 px (было 22),
-    # спрайт оружия в бейдже 20 px (было 16) — оружие читается с первого взгляда в карточке кодекса.
-    box, badge_d, item_d = 52, 26, 40
+    box, item_d = 52, 40
+    gold = (255, 226, 110)
     out: Dict[str, pygame.Surface] = {}
     for evo in EVOLUTIONS:
         base = _shade_icon(icons[evo.item])
-        wsrc = weapons[evo.weapon]
         surf = pygame.Surface((box, box), pygame.SRCALPHA)
         pygame.draw.circle(surf, (20, 16, 28, 210), (box // 2, box // 2), box // 2)  # тёмная подложка-круг
         off = (box - item_d) // 2
         surf.blit(base, (off, off))
-        k = min((badge_d - 6) / max(1, wsrc.get_width()), (badge_d - 6) / max(1, wsrc.get_height()))
-        ws = pygame.transform.smoothscale(wsrc, (max(1, round(wsrc.get_width() * k)), max(1, round(wsrc.get_height() * k))))
-        badge = _make_surface((badge_d, badge_d))
-        pygame.draw.circle(badge, (20, 22, 30), (badge_d // 2, badge_d // 2), badge_d // 2)
-        pygame.draw.circle(badge, (255, 226, 110), (badge_d // 2, badge_d // 2), badge_d // 2, 2)
-        badge.blit(ws, ws.get_rect(center=(badge_d // 2, badge_d // 2)))
-        surf.blit(badge, (box - badge_d, box - badge_d))
+        pygame.draw.circle(surf, gold, (box // 2, box // 2), box // 2 - 1, 2)  # золотое кольцо = эволюция
         out[f"evo:{evo.uid}"] = surf
     return out
 
@@ -1873,7 +1881,7 @@ class AssetBuild:
         def icons() -> None:
             import codex_icons  # шаг 30.1, п.4: иконки Кодекса, бейджи классов, спрайты стволов
             ic = _generate_upgrade_icons()
-            ic.update(_generate_evolution_icons(ic, p["weapons"]))  # шаг 30.1, п.3в
+            ic.update(_generate_evolution_icons(ic))  # шаг 30.1, п.3в
             import weapon_sheet  # ход 31, п.1: кропы авторского листа weapon_art/weapons_sheet.png
             art = weapon_sheet.load_weapon_art()
             for wid, spr in p["weapons"].items():

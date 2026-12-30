@@ -93,7 +93,7 @@ def test_passages_stay_open() -> None:
         sc = AI.random_scene(FOLDER, random.Random(seed))
         cols, rows = AI.ARENA_W // AI.GRID_CELL, AI.ARENA_H // AI.GRID_CELL
         blocked = bytearray(cols * rows)
-        AI._mark_rects(blocked, cols, rows, sc.all_collision_rects())
+        AI._mark_rects(blocked, cols, rows, AI._inflate_all(sc.all_collision_rects(), AI.SCENE_CLEAR_PX))  # та же сетка, что в генераторе: тело радиуса 64
         start_cell = (sc.start[0] // AI.GRID_CELL, sc.start[1] // AI.GRID_CELL)
         free, reach = AI._reach_stats(blocked, cols, rows, start_cell)
         assert reach > 0, seed

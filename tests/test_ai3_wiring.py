@@ -96,6 +96,12 @@ def test_state_types_keys_and_mirror() -> None:
         for game_state in states:
             key = f"{mtype}_{game_state}"
             assert d[key] and d[key + "_l"], key
+            if key == "resonator_idle":
+                # ход 35, п.2: цикл sheet-06 (9 кадров) в игровом масштабе; холст — reports/step35/resonator/game_frames.json
+                import json as _json
+                gf = _json.load(open(os.path.join(ROOT, "reports", "step35", "resonator", "game_frames.json"), encoding="utf-8"))
+                assert len(d[key]) == 9 and d[key][0].get_size() == tuple(gf["canvas"]), (key, d[key][0].get_size())
+                continue
             assert len(d[key]) >= 1 and d[key][0].get_size() == (52 * A.MONSTER_BODY_SCALE,) * 2, key  # ход 33: ×2
 
 

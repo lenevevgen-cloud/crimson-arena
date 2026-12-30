@@ -407,6 +407,7 @@ SCENE_GAP = 24
 SCENE_TRIES = 250           # попыток положить один предмет
 SCENE_SCENES = 40           # попыток собрать сцену целиком
 SCENE_ISLAND_PCT = 0.01
+SCENE_CLEAR_PX = 64         # проход для тел монстров: препятствия раздуты на 64 px (радиус босса ≤ 63 px)
 GRID_CELL = 8
 
 
@@ -431,6 +432,11 @@ def _mark_rects(grid: bytearray, cols: int, rows: int, rects, value: int = 1) ->
             base = r * cols
             for c in range(c0, c1 + 1):
                 grid[base + c] = value
+
+
+def _inflate_all(rects, d: int):
+    """Прямоугольники, раздутые на d px со всех сторон (для проходов тел: центр тела держится на расстоянии d)."""
+    return [(x - d, y - d, w + 2 * d, h + 2 * d) for (x, y, w, h) in rects]
 
 
 def _reach_stats(blocked: bytearray, cols: int, rows: int, start_cell: Tuple[int, int]) -> Tuple[int, int]:
@@ -494,7 +500,7 @@ def random_scene(folder: str, rng=None, n_min: int = SCENE_N_MIN, n_max: int = S
     start = find_start(walk, ARENA_W, ARENA_H)
     cols, rows = ARENA_W // GRID_CELL, ARENA_H // GRID_CELL
     mask_grid = bytearray(cols * rows)
-    _mark_rects(mask_grid, cols, rows, mask_rects)
+    _mark_rects(mask_grid, cols, rows, _inflate_all(mask_rects, SCENE_CLEAR_PX))
     start_cell = (start[0] // GRID_CELL, start[1] // GRID_CELL)
 
     for _scene in range(SCENE_SCENES):
@@ -517,7 +523,7 @@ def random_scene(folder: str, rng=None, n_min: int = SCENE_N_MIN, n_max: int = S
                 if not vis:
                     continue
                 trial = bytearray(grid)
-                _mark_rects(trial, cols, rows, vis)
+                _mark_rects(trial, cols, rows, _inflate_all(vis, SCENE_CLEAR_PX))
                 free, reach = _reach_stats(trial, cols, rows, start_cell)
                 if reach == 0 or (free - reach) > SCENE_ISLAND_PCT * free:
                     continue  # старт заперт или появился карман — предмет не ставим

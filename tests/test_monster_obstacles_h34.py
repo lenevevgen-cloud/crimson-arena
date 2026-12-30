@@ -88,49 +88,56 @@ def test_burrower_underground_respects_perimeter() -> None:
 
 
 def test_bosses_reach_hero_on_lab_without_leaving_arena() -> None:
-    """ход 34: боссы ×1.5 на лаборатории (L6–L10 шаблон, препятствия + периметр) доходят до героя,
-    не выходят за арену и не прыгают (обход препятствий). Спавн — по правилу _pick_edge_spawn: вне маски и препятствий."""
+    """ход 34/35: боссы ×1.5 на лаборатории доходят до героя, не выходят за арену и не прыгают.
+    Ход 35: раскладка лаборатории случайна — проверяем 4 фиксированных сида (LAB_SCENE_SEED), по 2 спавна на босса.
+    Спавн — по правилу _pick_edge_spawn: вне маски и препятствий."""
     import math
     import random
     import levels as LV
-    rt = LV.LevelRuntime(5, 0)
-    obs, walls = rt.obstacle_rects, rt.wall_rects()
-    px, py = rt.start_point()
-    rng = random.Random(11)
+    saved_seed = LV.LAB_SCENE_SEED
+    try:
+        for seed in (1, 2, 3, 4):
+            LV.LAB_SCENE_SEED = seed
+            rt = LV.LevelRuntime(5, 0)
+            obs, walls = rt.obstacle_rects, rt.wall_rects()
+            px, py = rt.start_point()
+            rng = random.Random(seed * 17)
 
-    def clear(x, y, r):
-        for q in list(obs) + list(walls):
-            cx = max(q.left, min(x, q.right))
-            cy = max(q.top, min(y, q.bottom))
-            if (x - cx) ** 2 + (y - cy) ** 2 < (r + LV.SPAWN_CLEAR_RADIUS) ** 2:
-                return False
-        return True
+            def clear(x, y, r):
+                for q in list(obs) + list(walls):
+                    cx = max(q.left, min(x, q.right))
+                    cy = max(q.top, min(y, q.bottom))
+                    if (x - cx) ** 2 + (y - cy) ** 2 < (r + LV.SPAWN_CLEAR_RADIUS) ** 2:
+                        return False
+                return True
 
-    for lvl, role in {6: "e3_bonebreaker", 7: "e3_broodmother", 8: "e3_demolisher", 9: "e3_colossus", 10: "e3_reaper"}.items():
-        R = MO.BOSS_RADIUS_34[role]
-        pts = []
-        tries = 0
-        while len(pts) < 3 and tries < 200000:
-            tries += 1
-            x = rng.uniform(72 + R, 1280 - 72 - R)
-            y = rng.uniform(72 + R, 720 - 72 - R)
-            if math.hypot(x - px, y - py) < 320 or not clear(x, y, R):
-                continue
-            pts.append((x, y))
-        assert len(pts) == 3, ("не нашлось точек спавна", role)
-        for sx, sy in pts:
-            m = MO.Monster("boss", sx, sy, hp_scale=1.0, speed_scale=1.0, boss_profile=MO.BOSS_PROFILES[lvl])
-            reached = None
-            for f in range(60 * 30):
-                lx, ly = m.x, m.y
-                m.update(dt=1 / 60, px=px, py=py, arena_w=1280, arena_h=720, obstacles=obs, enemy_bullets=[], walls=walls)
-                assert math.hypot(m.x - lx, m.y - ly) <= 12, ("босс прыгнул", role, f, m.x, m.y)
-                assert 0 <= m.x <= 1280 and 0 <= m.y <= 720, ("босс вышел за арену", role, m.x, m.y)
-                if math.hypot(m.x - px, m.y - py) <= m.radius + 30:
-                    reached = f
-                    break
-            assert reached is not None, ("босс не дошёл до героя за 30 с", role, (sx, sy))
-    print("  боссы L6–L10: 15 спавнов, все дошли до героя (≤ 30 с), без прыжков и выхода за арену")
+            for lvl, role in {6: "e3_bonebreaker", 7: "e3_broodmother", 8: "e3_demolisher", 9: "e3_colossus", 10: "e3_reaper"}.items():
+                R = MO.BOSS_RADIUS_34[role]
+                pts = []
+                tries = 0
+                while len(pts) < 2 and tries < 200000:
+                    tries += 1
+                    x = rng.uniform(72 + R, 1280 - 72 - R)
+                    y = rng.uniform(72 + R, 720 - 72 - R)
+                    if math.hypot(x - px, y - py) < 320 or not clear(x, y, R):
+                        continue
+                    pts.append((x, y))
+                assert len(pts) == 2, ("не нашлось точек спавна", seed, role)
+                for sx, sy in pts:
+                    m = MO.Monster("boss", sx, sy, hp_scale=1.0, speed_scale=1.0, boss_profile=MO.BOSS_PROFILES[lvl])
+                    reached = None
+                    for f in range(60 * 30):
+                        lx, ly = m.x, m.y
+                        m.update(dt=1 / 60, px=px, py=py, arena_w=1280, arena_h=720, obstacles=obs, enemy_bullets=[], walls=walls)
+                        assert math.hypot(m.x - lx, m.y - ly) <= 12, ("босс прыгнул", seed, role, f, m.x, m.y)
+                        assert 0 <= m.x <= 1280 and 0 <= m.y <= 720, ("босс вышел за арену", seed, role, m.x, m.y)
+                        if math.hypot(m.x - px, m.y - py) <= m.radius + 30:
+                            reached = f
+                            break
+                    assert reached is not None, ("босс не дошёл до героя за 30 с", seed, role, (sx, sy))
+    finally:
+        LV.LAB_SCENE_SEED = saved_seed
+    print("  боссы L6–L10: 4 раскладки × 5 боссов × 2 спавна — все дошли до героя (≤ 30 с), без прыжков и выхода за арену")
 
 
 if __name__ == "__main__":

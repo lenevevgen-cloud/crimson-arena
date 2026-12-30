@@ -322,7 +322,7 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
 BODY_RADIUS_9_2: Dict[str, float] = {
     "zombie": 26.0, "sprinter": 27.0, "tank": 32.0, "spitter": 23.0,
     "bomber": 26.0, "shield": 33.0, "toxic": 31.0, "buffer": 29.0,
-    "burrower": 35.0, "collector": 31.0, "wasp": 31.0, "resonator": 33.0,
+    "burrower": 35.0, "collector": 31.0, "wasp": 31.0, "resonator": 28.0,
 }
 # ход 34 (решение автора): боссы ×1.5 (assets.BOSS_BODY_SCALE). Радиус роли = половина видимой ширины кадра 0
 # фазы I после масштаба (замер: 123/114/107/126/114 px → 61.5/57/53.5/63/57). Фаза II — тот же радиус.
