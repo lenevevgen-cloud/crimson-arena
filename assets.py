@@ -1592,23 +1592,28 @@ def _shade_icon(src: pygame.Surface) -> pygame.Surface:
     return out
 
 
+EVOLUTION_ART_SIZE = 48  # ход 37: иконка эволюции 48×48 (вырезка магенты, nearest из 512)
+
+
+def _evolution_art_path(uid: str) -> str:
+    """Путь к спрайту эволюции: папка evolution_art рядом с кодом; в сборке PyInstaller — в _MEIPASS."""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, "evolution_art", f"evo_{uid}.png")
+
+
 def _generate_evolution_icons(icons: Dict[str, pygame.Surface]) -> Dict[str, pygame.Surface]:
-    """Иконка каждой эволюции (ход 35, п.3): базовая иконка предмета рецепта в тёмном круге с золотым кольцом.
-    Склейка со спрайтом оружия (бейдж) убрана по решению автора. Ключ — "evo:<uid>".
-    Нет иконки предмета — KeyError: ошибка сборки, без фолбэка."""
+    """Иконка каждой эволюции (ход 37): спрайт 48×48 из evolution_art/evo_<uid>.png (магента вырезана, nearest из 512).
+    Ключи: "evo:<uid>" — ×1 (48 px), "evo2:<uid>" — ×2 (96 px, целое кратное, nearest, без размытия).
+    Нет спрайта — ошибка сборки (FileNotFoundError), без фолбэка. Аргумент `icons` принят для совместимости
+    с вызовом; иконки предметов здесь не склеиваются (ход 37: иконка эволюции — сам спрайт)."""
     from evolutions import EVOLUTIONS  # локально: evolutions не тянет assets, цикла нет
 
-    box, item_d = 52, 40
-    gold = (255, 226, 110)
     out: Dict[str, pygame.Surface] = {}
     for evo in EVOLUTIONS:
-        base = _shade_icon(icons[evo.item])
-        surf = pygame.Surface((box, box), pygame.SRCALPHA)
-        pygame.draw.circle(surf, (20, 16, 28, 210), (box // 2, box // 2), box // 2)  # тёмная подложка-круг
-        off = (box - item_d) // 2
-        surf.blit(base, (off, off))
-        pygame.draw.circle(surf, gold, (box // 2, box // 2), box // 2 - 1, 2)  # золотое кольцо = эволюция
-        out[f"evo:{evo.uid}"] = surf
+        art = pygame.image.load(_evolution_art_path(evo.uid))
+        assert art.get_size() == (EVOLUTION_ART_SIZE, EVOLUTION_ART_SIZE), (evo.uid, art.get_size())
+        out[f"evo:{evo.uid}"] = art
+        out[f"evo2:{evo.uid}"] = pygame.transform.scale(art, (EVOLUTION_ART_SIZE * 2, EVOLUTION_ART_SIZE * 2))
     return out
 
 

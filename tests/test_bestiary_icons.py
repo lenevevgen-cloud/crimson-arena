@@ -70,38 +70,47 @@ def test_authored_icons_are_distinct_pictures() -> None:
     assert not dup, f"одинаковые значки у разных видов: {dup}"
 
 
-def test_evolution_icons_by_recipe_same_box_as_upgrades() -> None:
-    g = T._game()
-    icons = g.assets["icons"]
+def test_evolution_icons_are_art_48_and_integer_2x() -> None:
+    """Ход 37: иконка эволюции — спрайт 48×48 (×1) и его целое ×2 (96, nearest), без размытия и без склейки."""
+    icons = T._game().assets["icons"]
     for evo in EVOLUTIONS:
-        key = f"evo:{evo.uid}"
-        assert key in icons, f"нет иконки эволюции {evo.uid}"
-        img = icons[key]
-        # W2.9 (часть 1): пак ИИ3 (улучшения, узлы, товары) — 64 px; эволюции вне пака — 52 px.
-        # Шаг 30.1 п. 3в: было 40 px. решение автора: читаемость иконки важнее прежнего инварианта (ход 10, решение 2).
-        assert img.get_size() == (52, 52), (evo.uid, img.get_size())
-        assert icons[evo.item].get_size() == (64, 64), (evo.item, icons[evo.item].get_size())
-        assert any(img.get_at((x, y)).a > 0 for x in range(0, 52, 4) for y in range(0, 52, 4)), f"{evo.uid}: иконка пустая"
+        one = icons[f"evo:{evo.uid}"]
+        two = icons[f"evo2:{evo.uid}"]
+        assert one.get_size() == (48, 48), (evo.uid, one.get_size())
+        assert two.get_size() == (96, 96), (evo.uid, two.get_size())
+        assert any(one.get_at((x, y)).a > 0 for x in range(0, 48, 4) for y in range(0, 48, 4)), f"{evo.uid}: иконка пустая"
+        # целое ×2 nearest: каждый пиксель ×1 — блок 2×2 в ×2
+        for x in range(0, 48, 3):
+            for y in range(0, 48, 3):
+                c = one.get_at((x, y))
+                assert two.get_at((2 * x, 2 * y)) == c and two.get_at((2 * x + 1, 2 * y + 1)) == c, (evo.uid, x, y)
 
 
-def test_evolution_icon_is_base_item_with_gold_ring_no_weapon_composite() -> None:
-    """Ход 35, п.3: иконка эволюции — базовая иконка предмета в тёмном круге с золотым кольцом; без бейджа оружия."""
+def test_evolution_icons_have_no_magenta_key() -> None:
+    """Ход 37: магента #FF00FF вырезана — ни один непрозрачный пиксель спрайта не близок к ней."""
     icons = T._game().assets["icons"]
     for evo in EVOLUTIONS:
         img = icons[f"evo:{evo.uid}"]
-        assert img.get_size() == (52, 52), (evo.uid, img.get_size())
-        ring = img.get_at((26, 1))  # верх кольца
-        assert ring.a > 0 and ring.r > 200 and ring.g > 180 and ring.b < 150, (evo.uid, tuple(ring))
+        for x in range(img.get_width()):
+            for y in range(img.get_height()):
+                c = img.get_at((x, y))
+                if c.a:
+                    d = (c.r - 255) ** 2 + c.g ** 2 + (c.b - 255) ** 2
+                    assert d > 110 ** 2, (evo.uid, x, y, tuple(c))
 
 
-def test_missing_recipe_part_is_build_error_not_fallback() -> None:
-    """Нет иконки предмета рецепта — ошибка сборки (KeyError), а не буква и не пустой квадрат."""
+def test_missing_evolution_art_is_build_error_not_fallback() -> None:
+    """Ход 37: нет спрайта эволюции — ошибка сборки (FileNotFoundError), без фолбэка и склейки."""
+    real = A._evolution_art_path
+    A._evolution_art_path = lambda uid: os.path.join(os.path.dirname(real(uid)), "nope_" + os.path.basename(real(uid)))
     try:
         A._generate_evolution_icons({})
-    except KeyError:
+    except (FileNotFoundError, pygame.error):
         pass
     else:
-        raise AssertionError("без иконок предметов сборка должна падать")
+        raise AssertionError("без спрайта сборка должна падать")
+    finally:
+        A._evolution_art_path = real
 
 
 def test_menu_has_no_records_button_or_best_line() -> None:
