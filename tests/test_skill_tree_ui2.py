@@ -434,22 +434,10 @@ def test_branch_tones_distinct_and_not_gold():
     assert all(v in HT.PALETTE.values() for v in tones.values()), tones
 
 
-def test_arrows_variants_draw():
-    """Докрутка п.9: оба варианта (стрелки / без стрелок) рисуются; по умолчанию — без стрелок."""
-    assert hud.SKILL_ARROWS is False
-    hud_obj, save, path, surf = _make_env()
-    clock = _Clock()
-    skilltree.try_buy(save, skilltree.ROOT_UID)
-    _frame(hud_obj, surf, save, (5, 5), False, clock)
-    off = surf.get_buffer().raw
-    old = hud.SKILL_ARROWS
-    try:
-        hud.SKILL_ARROWS = True
-        _frame(hud_obj, surf, save, (5, 5), False, clock)
-        on = surf.get_buffer().raw
-    finally:
-        hud.SKILL_ARROWS = old
-    assert on != off, "стрелки должны меняли кадр"
+def test_no_arrow_leftovers():
+    """Финал хода 36: вариант Б (без стрелок) — решение автора; флага и функции стрелок в коде нет."""
+    assert not hasattr(hud, "SKILL_ARROWS"), "мёртвый флаг стрелок не должен оставаться"
+    assert not hasattr(hud, "_arrow"), "функция стрелок не должна оставаться"
 
 
 def test_dim_background_overlay():

@@ -146,7 +146,6 @@ SKILL_BRANCH_TONE = {
 }
 SKILL_SHADOW = 2            # тень карточки, px — тёмный тон P00 (п.10)
 SKILL_SELECT_RING = 3       # кольцо выбранного узла снаружи карточки, px
-SKILL_ARROWS = False        # докрутка п.9: вариант А — True (стрелки в середине открытых путей), вариант Б — False
 SKILL_MAP_DIM_ALPHA = 190   # приглушение фона карты уровней (0 — без затемнения, 255 — сплошной фон)
 SKILL_BG = (16, 19, 27)     # фон экрана дерева (как у выбора уровня)
 SKILL_RHOMB_R = 6           # полуразмер ромба прогресса — как в меню v3 (_draw_level_rows, звёзды)
@@ -181,22 +180,6 @@ def _card_point(rect: pygame.Rect, toward: Tuple[int, int], core: bool) -> Tuple
     length = math.hypot(dx, dy) or 1.0
     d = SKILL_CORE_D // 2 - 6      # внутри восьмиугольника: линия не оставляет просвета у ядра
     return (round(cx + dx / length * d), round(cy + dy / length * d))
-
-
-def _arrow(surf: pygame.Surface, color: str, a: Tuple[int, int], b: Tuple[int, int]) -> None:
-    """Стрелка-треугольник в середине открытого пути (вариант А, докрутка п.9): 4 px, обводка P01 1 px."""
-    length = math.hypot(b[0] - a[0], b[1] - a[1])
-    if length < 8:
-        return
-    ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-    pts = [
-        (mx + ux * 4, my + uy * 4),
-        (mx - ux * 2 - uy * 3, my - uy * 2 + ux * 3),
-        (mx - ux * 2 + uy * 3, my - uy * 2 - ux * 3),
-    ]
-    pygame.draw.polygon(surf, _rgb(color), pts)
-    pygame.draw.polygon(surf, _rgb(HT.PALETTE["P01"]), pts, 1)
 
 
 def _skill_card(surf: pygame.Surface, rect: pygame.Rect, locked: bool, tone: str, selected: bool) -> None:
@@ -1983,8 +1966,6 @@ class HUD:
                 # открытый путь — бегущий пунктир (ai1); цвет ветки — только у активной ветки
                 col = tone if node.branch == active_branch else HT.PALETTE["P05"]
                 _dashed_line(layer, _rgb(col), a, b, 2, ROUTE_DASH, ROUTE_GAP, phase=phase)
-                if SKILL_ARROWS:
-                    _arrow(layer, col, a, b)
             else:
                 _dashed_line(layer, _rgb(HT.PALETTE["P04"]), a, b, 2, ROUTE_DASH, ROUTE_GAP)
         for node in skilltree.SKILL_NODES:
