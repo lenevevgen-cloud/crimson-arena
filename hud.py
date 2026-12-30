@@ -28,6 +28,7 @@ import codex
 from bestiary import KIND_BOSS, KIND_MONSTER, MET, MET_LABEL, UNKNOWN_TEXT, UNMET_LABEL, appears_text
 from ru_plural import deaths_line
 from codex import (
+    ARSENAL_CLOSED,
     ARSENAL_OPEN,
     STATUS_LABEL,
     STATUS_OPEN,
@@ -641,8 +642,10 @@ class HUD:
         combo_flash: float = 0.0,
         weapon_open=None,
         banner_on: bool = False,
+        hud_icons: Optional[Dict[str, pygame.Surface]] = None,
     ) -> None:
         """weapon_open — функция wid -> bool из прогресса; None — всё оружие считается открытым.
+        hud_icons — иконки из assets (ход 31, п.1): «wpnhud:<wid>» — слот оружия в бою; без них — weapon_sprites.
         banner_on — на экране баннер (синергия или вид): строка правила Берсерка не рисуется (раздел 4д, решение автора)."""
         """Рисует боевой HUD поверх экрана. next_wave_in — секунды до следующей таймерной волны (None — финальная).
         combo_* — комбо-множитель: множитель, число убийств, доля оставшегося времени (0..1), вспышка вехи (0..1)."""
@@ -757,17 +760,21 @@ class HUD:
                 for li, ltxt in enumerate(name_lines):
                     surf.blit(HT.fit(ltxt, "xs", name_col, slot_w - 12), (x + 6, sy0 + 4 + li * HT.line_height("xs")))
             if owned:
-                wspr = weapon_sprites.get(wid)
+                hud_spr = (hud_icons or {}).get(f"wpnhud:{wid}")  # ход 31, п.1: авторский HUD-кроп (ink от 0,0)
+                wspr = hud_spr if hud_spr is not None else weapon_sprites.get(wid)
                 if wspr is not None:
                     spr = wspr if usable else wspr.copy()
                     if not usable:
                         spr.set_alpha(60)
                     if wrapped:
                         line2_w = HT.measure(name_lines[1], "xs")
-                        # ink значка 24 px от смещения (3, 4): зазор 8 px после второй строки
-                        surf.blit(spr, (x + 6 + line2_w + 8 - 3, sy0 + 16))
+                        if hud_spr is not None:
+                            surf.blit(spr, (x + 6 + line2_w + 8, sy0 + 20))  # зазор 8 px после второй строки
+                        else:
+                            # ink значка 24 px от смещения (3, 4): зазор 8 px после второй строки
+                            surf.blit(spr, (x + 6 + line2_w + 8 - 3, sy0 + 16))
                     else:
-                        surf.blit(spr, (x + 8, sy0 + 24))
+                        surf.blit(spr, (x + 11, sy0 + 28) if hud_spr is not None else (x + 8, sy0 + 24))
 
             if evo_uid:
                 etxt = HT.fit("ЭВО: " + EVOLUTION_MAP[evo_uid].name, "xs", HT.GOLD, slot_w - 12)
@@ -2100,7 +2107,12 @@ class HUD:
 
         evs = codex.evolution_arsenal_entries(save)
         icons = icons or {}
-        paint = lambda s, r, e: self._paint_arsenal_card(s, r, e, icons.get(ARSENAL_ICON_KEY.get(e.kind, "") + e.uid))
+        def icon_for(e):
+            # ход 31, п.1: закрытое оружие — авторский силуэт (wpnsil:), открытое — карточка (wpn:)
+            if e.kind == "weapon" and e.status == ARSENAL_CLOSED and icons.get("wpnsil:" + e.uid) is not None:
+                return icons["wpnsil:" + e.uid]
+            return icons.get(ARSENAL_ICON_KEY.get(e.kind, "") + e.uid)
+        paint = lambda s, r, e: self._paint_arsenal_card(s, r, e, icon_for(e))
         sections = [
             (f"Оружие: открыто {codex.count_arsenal_open(wes)} из {len(wes)}",
              wes, paint, 2, BEST_CARD_W, ARSENAL_W_H),

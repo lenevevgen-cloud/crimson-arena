@@ -3246,6 +3246,7 @@ class Game:
             weapon_open=self.save.weapon_open,
             # баннер вида или синергии на экране: строка правила Берсерка скрыта (раздел 4д)
             banner_on=self.state == STATE_PLAYING and (self.monster_banner is not None or self.synergy_banner is not None),
+            hud_icons=self.assets["icons"],  # ход 31, п.1: слот оружия в бою — авторский HUD-кроп
         )
 
         if self.monster_banner is not None and self.state == STATE_PLAYING:

@@ -1825,8 +1825,17 @@ class AssetBuild:
             import codex_icons  # шаг 30.1, п.4: иконки Кодекса, бейджи классов, спрайты стволов
             ic = _generate_upgrade_icons()
             ic.update(_generate_evolution_icons(ic, p["weapons"]))  # шаг 30.1, п.3в
+            import weapon_sheet  # ход 31, п.1: кропы авторского листа weapon_art/weapons_sheet.png
+            art = weapon_sheet.load_weapon_art()
             for wid, spr in p["weapons"].items():
-                ic[f"wpn:{wid}"] = codex_icons.make_weapon_icon(spr)
+                a = art.get(wid)
+                if a and a.get("codex") is not None:
+                    ic[f"wpn:{wid}"] = weapon_sheet.times(a["codex"], weapon_sheet.CODEX_SCALE)        # карточка Кодекса (открыто), ×2
+                    ic[f"wpnsil:{wid}"] = weapon_sheet.times(a["silhouette"], weapon_sheet.CODEX_SCALE)  # закрытое оружие, ×2
+                    ic[f"wpnlist:{wid}"] = a["list"]                                    # строка списка, шаг 2 px
+                    ic[f"wpnhud:{wid}"] = a["hud"]                                      # слот оружия в бою, шаг 1 px
+                else:
+                    ic[f"wpn:{wid}"] = codex_icons.make_weapon_icon(spr)  # фолбэк: листа нет
             for cid in AI3_CLASS_IDS:  # ход 30, п.2: значок = кадр класса из генератора (как в бою)
                 ic[f"cls:{cid}"] = codex_icons.make_class_icon(p["player_classes"][cid]["down"][8])
             p["icons"] = ic

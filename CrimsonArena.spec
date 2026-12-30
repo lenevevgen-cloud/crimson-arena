@@ -18,7 +18,9 @@ a = Analysis(
            # Спрайты ролей ИИ3 (ход 18e): читаются из _MEIPASS (ai3_monsters._supply_dir)
            (os.path.join(SPECPATH, 'ai3_supply'), 'ai3_supply'),
            # Полы тем (шаг 30.3, пакет ИИ1): читаются из _MEIPASS (assets._ai1_tiles_dir)
-           (os.path.join(SPECPATH, 'scene_ai1', 'tiles'), os.path.join('scene_ai1', 'tiles'))],
+           (os.path.join(SPECPATH, 'scene_ai1', 'tiles'), os.path.join('scene_ai1', 'tiles')),
+           # Лист оружия (ход 31, п.1): кропы для Кодекса и HUD (weapon_sheet.sheet_path)
+           (os.path.join(SPECPATH, 'weapon_art', 'weapons_sheet.png'), 'weapon_art')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
