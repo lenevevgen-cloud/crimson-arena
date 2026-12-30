@@ -7,6 +7,7 @@
 import math
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -19,10 +20,14 @@ import main as M  # noqa: E402
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 40
 R = 480.0
+M.Game()  # разогрев: первый Game() генерирует ассеты процесса (разовая цена запуска, не загрузка уровня)
 bad = cases = 0
+loads = []
 for i in range(N):
+    t0 = time.perf_counter()
     g = M.Game()
     g.start_new_run(level_idx=5, diff_idx=0)
+    loads.append(time.perf_counter() - t0)
     level = g.level_rt.level_def
     W, H = level.arena_w, level.arena_h
     px, py = g.level_rt.start_point()
@@ -43,3 +48,4 @@ for i in range(N):
                 bad += 1
                 print(f"застревание: старт {i}, точка {k}, сторона {side:+.0f}, {t:.1f} с")
 print(f"стартов {N}, проверок {cases}, застреваний {bad}")
+print(f"загрузка уровня 6 (start_new_run, без разогрева): среднее {sum(loads) / len(loads):.2f} с, максимум {max(loads):.2f} с")

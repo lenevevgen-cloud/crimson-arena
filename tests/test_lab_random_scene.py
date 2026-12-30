@@ -121,16 +121,23 @@ def test_accepted_scene_lets_boss_reach_hero_from_ring_points() -> None:
         assert LV._lab_boss_reaches(pack, 1280, 720, 6), f"сид {seed}: принятая сцена не проходит проверку босса"
 
 
-def test_fallback_to_fixed_lab_when_no_random_scene_passes() -> None:
-    """Ход 35, исправление: если ни одна попытка не прошла проверку — фиксированная раскладка лаборатории."""
+def test_layout_without_any_valid_ring_point_is_rejected() -> None:
+    """Ход 35, закрытие: сид 22 — обе горизонтали от старта перекрыты, вертикали за краем. Проверки не было — отказ."""
+    pack = AI.random_scene(FOLDER, rng=random.Random(22))
+    assert not LV._lab_boss_reaches(pack, 1280, 720, 6), "раскладка без проверочных точек не должна приниматься"
+
+
+def test_fallback_is_seed_35_scene_and_it_passes_the_check() -> None:
+    """Ход 35, закрытие: после бюджета подборов — сцена сида 35 (известна как рабочая); она проходит проверку босса."""
     saved = LV.LAB_SCENE_TRIES
     LV.LAB_SCENE_TRIES = 0
     try:
         pack = LV._accepted_lab_scene(FOLDER, random.Random(5), 6, 1280, 720)
     finally:
         LV.LAB_SCENE_TRIES = saved
-    fixed = AI.load_cached(FOLDER)
-    assert _layout(pack) == _layout(fixed) and pack.start == fixed.start, "откат не на фиксированную раскладку"
+    seed35 = AI.random_scene(FOLDER, rng=random.Random(LV.LAB_SCENE_FALLBACK_SEED))
+    assert _layout(pack) == _layout(seed35) and pack.start == seed35.start, "откат не на сцену сида 35"
+    assert LV._lab_boss_reaches(seed35, 1280, 720, 6), "сид 35 не проходит проверку босса"
 
 
 if __name__ == "__main__":

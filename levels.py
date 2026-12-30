@@ -82,10 +82,13 @@ class LevelDef:
 LAB_SCENE_SEED: Optional[int] = None  # ход 35: None — сцена по времени (игра); тесты и эталон боя задают сид
 
 # Ход 35 (исправление после прогона): случайная раскладка принимается, только если босс из проверочных точек
-# доходит до героя. Иначе — следующий сид; после LAB_SCENE_TRIES неудач — фиксированная раскладка (load_cached),
-# которая проходила. Проверка — то же правило, что в tests/test_boss_unstick.py: кольцо 480 px вокруг старта героя,
+# доходит до героя. Бюджет загрузки (решение автора, закрытие хода 35): не больше LAB_SCENE_TRIES подборов сида;
+# дальше сразу фиксированная раскладка — сцена сида LAB_SCENE_FALLBACK_SEED (известна как рабочая: проходит проверку
+# с первой попытки, эталон боя не меняется). Худший случай загрузки — ~1.5 с (замер в tests/test_lab_load_budget.py).
+# Проверка — то же правило, что в tests/test_boss_unstick.py: кольцо 480 px вокруг старта героя,
 # предел 2·путь/скорость + 3 с, контакт — расстояние до героя ≤ радиус + 20.
-LAB_SCENE_TRIES = 8
+LAB_SCENE_TRIES = 2
+LAB_SCENE_FALLBACK_SEED = 35
 LAB_CHECK_RING_R = 480.0
 LAB_CHECK_DT = 1.0 / 60.0
 
@@ -98,6 +101,7 @@ def _lab_boss_reaches(pack, arena_w: int, arena_h: int, level_num: int) -> bool:
         obstacles = [pygame.Rect(*r) for r in pack.all_collision_rects()]
         px, py = float(pack.start[0]), float(pack.start[1])
         prof = BOSS_PROFILES.get(level_num, BOSS_PROFILES[5])
+        checked = 0
         for k in range(4):
             a = k * math.pi / 2
             sx, sy = px + LAB_CHECK_RING_R * math.cos(a), py + LAB_CHECK_RING_R * math.sin(a)
@@ -122,18 +126,20 @@ def _lab_boss_reaches(pack, arena_w: int, arena_h: int, level_num: int) -> bool:
                     t += LAB_CHECK_DT
                 if not reached:
                     return False
-        return True
+            checked += 1
+        # ни одна точка не годна (обе горизонтали перекрыты, вертикали — за краем): проверки не было — отказ
+        return checked > 0
     finally:
         _rnd.setstate(state)
 
 
 def _accepted_lab_scene(folder: str, rng, level_num: int, arena_w: int, arena_h: int):
-    """Случайная сцена, принятая проверкой босса; после LAB_SCENE_TRIES неудач — фиксированная раскладка."""
+    """Случайная сцена, принятая проверкой босса, не дольше LAB_SCENE_TRIES подборов; потом — сид LAB_SCENE_FALLBACK_SEED."""
     for _ in range(LAB_SCENE_TRIES):
         pack = arena_import.random_scene(folder, rng=rng)
         if _lab_boss_reaches(pack, arena_w, arena_h, level_num):
             return pack
-    return arena_import.load_cached(folder)
+    return arena_import.random_scene(folder, rng=random.Random(LAB_SCENE_FALLBACK_SEED))
 
 LEVELS: List[LevelDef] = [
     LevelDef(

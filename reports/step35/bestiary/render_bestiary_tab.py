@@ -1,6 +1,7 @@
 """Ход 35, пересборка: вкладка «Бестиарий» кодекса (все записи открыты) с заданной папкой значков.
 
-Запуск: python render_bestiary_tab.py <папка_значков> <файл.png>
+Запуск: python render_bestiary_tab.py <папка_значков> <файл.png> [top|bottom]
+«bottom» — прокрутка до конца (видны боссы), по умолчанию «top».
 Папка — bestiary_icons/ (после) или копия из HEAD (до). Каждый запуск — отдельный процесс (кэш карточек не мешает).
 """
 import os
@@ -39,5 +40,7 @@ save.codex_seen = set(BS.NEW_TYPES)
 hud = H.HUD(1280, 720)
 surf = pygame.Surface((1280, 720))
 hud.draw_codex(surf, save, 2, set(U.UPGRADE_ORDER), set(), assets["icons"], 0, assets["monsters"])
+scroll = hud.codex_scroll_max if (len(sys.argv) > 3 and sys.argv[3] == "bottom") else 0
+hud.draw_codex(surf, save, 2, set(U.UPGRADE_ORDER), set(), assets["icons"], scroll, assets["monsters"])
 pygame.image.save(surf, out)
-print("saved", out, "icons from", BS.BESTIARY_ICON_DIR)
+print("saved", out, "scroll", scroll, "max", hud.codex_scroll_max, "icons from", BS.BESTIARY_ICON_DIR)
