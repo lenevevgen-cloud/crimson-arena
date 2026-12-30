@@ -167,9 +167,9 @@ def test_routes_only_to_selected_area():
     calls = []
     orig = HUD._dashed_line
 
-    def rec(surf, color, a, b, width=2, dash=10.0, gap=7.0):
+    def rec(surf, color, a, b, width=2, dash=10.0, gap=7.0, phase=0.0):
         calls.append((tuple(color), a, b))
-        return orig(surf, color, a, b, width, dash, gap)
+        return orig(surf, color, a, b, width, dash, gap, phase)
 
     HUD._dashed_line = rec
     try:

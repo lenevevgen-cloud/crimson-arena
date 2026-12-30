@@ -485,19 +485,34 @@ class CodexFace:
         return self._f.render(text, antialias, self._c(color), background)
 
 
-def _dashed_line(surf: pygame.Surface, color, a, b, width: int = 2, dash: float = 10.0, gap: float = 7.0) -> None:
-    """Пунктир между точками (pygame пунктира не умеет): штрихи по dash, пропуски по gap."""
+ROUTE_DASH = 10.0                 # штрих пунктира маршрута, px (как раньше)
+ROUTE_GAP = 7.0                   # пропуск, px (как раньше)
+ROUTE_FLOW_PX_PER_S = 60.0        # ход 32: бегущий штрих — скорость сдвига фазы, px/с (≈ шаг героя, см. отчёт)
+
+
+def route_phase(t: float) -> float:
+    """Ход 32, пункт 4: фаза бегущего пунктира по времени (сдвиг в px, по модулю периода штрих+пропуск)."""
+    return (t * ROUTE_FLOW_PX_PER_S) % (ROUTE_DASH + ROUTE_GAP)
+
+
+def _dashed_line(surf: pygame.Surface, color, a, b, width: int = 2, dash: float = 10.0, gap: float = 7.0,
+                 phase: float = 0.0) -> None:
+    """Пунктир между точками (pygame пунктира не умеет): штрихи по dash, пропуски по gap.
+    phase — сдвиг узора вдоль линии от a к b (ход 32, бегущий пунктир); при phase=0 — прежний рисунок."""
     ax, ay = a
     bx, by = b
     length = math.hypot(bx - ax, by - ay)
     if length < 1:
         return
     ux, uy = (bx - ax) / length, (by - ay) / length
-    t = 0.0
+    period = dash + gap
+    t = -(phase % period)
     while t < length:
+        t0 = max(0.0, t)
         t2 = min(length, t + dash)
-        pygame.draw.line(surf, color, (ax + ux * t, ay + uy * t), (ax + ux * t2, ay + uy * t2), width)
-        t = t2 + gap
+        if t2 > t0:
+            pygame.draw.line(surf, color, (ax + ux * t0, ay + uy * t0), (ax + ux * t2, ay + uy * t2), width)
+        t += period
 
 
 class HUD:
@@ -2511,13 +2526,14 @@ class HUD:
         surf.blit(bg, (x, 12))
         surf.blit(t, (x + 8, 16))
 
-    def _draw_routes(self, surf: pygame.Surface, save: "SaveManager") -> None:
+    def _draw_routes(self, surf: pygame.Surface, save: "SaveManager", t: Optional[float] = None) -> None:
         """Ход 29 (9.8), уточнено замечанием автора (ход 30, задача 4): пунктир — ТОЛЬКО к выбранной области.
         У остальных областей линии нет вовсе (не полупрозрачная, не сокращённая). Без выбора карта без пунктиров.
         Закрытая область — серый пунктир, открытая или пройденная — акцентный. Линия начинается у края зоны
         интерфейса и заканчивается у кольца маркера (маркер рисуется поверх)."""
         if self._open_biome is None:
             return                                     # без выбора — ни одной линии
+        phase = route_phase(pygame.time.get_ticks() / 1000.0 if t is None else t)  # ход 32: бегущий штрих
         ox, oy = self.w // 2, self.h // 2
         half_w, half_h = 250, 165                      # зона интерфейса в центре (как _draw_center_label)
         for biome in [self._open_biome]:
@@ -2535,7 +2551,7 @@ class HUD:
             state = LM.biome_state(biome, lambda i: save.max_cleared_difficulty(i) > 0, save.is_level_unlocked)
             color = LEVEL_LOCKED_RING if state == "locked" else HT.ACCENT
             width = 2 if state == "locked" else 3
-            _dashed_line(surf, color, start, end, width)
+            _dashed_line(surf, color, start, end, width, ROUTE_DASH, ROUTE_GAP, phase=phase)
 
     def _draw_center_label(self, surf: pygame.Surface) -> None:
         """Зона интерфейса в центре карты: пунктир и подписи, пока панель закрыта."""
