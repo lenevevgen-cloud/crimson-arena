@@ -86,7 +86,8 @@ def test_regular_types_use_e3_walk_frames() -> None:
         assert set(entry) == {"right", "left", "up", "down"}, mtype
         for direction, frames in entry.items():
             assert len(frames) == 4, (mtype, direction)
-            assert frames[0].get_size() == (MO.MONSTER_SIZES[mtype] + 32,) * 2, (mtype, direction)
+            k = A.MONSTER_BODY_SCALE  # ход 33, п.9.2: обычные виды ×2 (холст тоже ×2)
+            assert frames[0].get_size() == ((MO.MONSTER_SIZES[mtype] + 32) * k,) * 2, (mtype, direction)
 
 
 def test_state_types_keys_and_mirror() -> None:
@@ -95,7 +96,7 @@ def test_state_types_keys_and_mirror() -> None:
         for game_state in states:
             key = f"{mtype}_{game_state}"
             assert d[key] and d[key + "_l"], key
-            assert len(d[key]) >= 1 and d[key][0].get_size() == (52, 52), key
+            assert len(d[key]) >= 1 and d[key][0].get_size() == (52 * A.MONSTER_BODY_SCALE,) * 2, key  # ход 33: ×2
 
 
 def test_boss_roles_and_phases() -> None:
@@ -214,10 +215,11 @@ def test_regular_shadow_unchanged_zombie() -> None:
     m = MO.Monster("zombie", 0.0, 0.0, hp_scale=1.0, speed_scale=1.0)
     assert MO._boss_shadow_geometry(m, d) is None
     # ход 24: взгляд влево — точка тени зеркальна (dx меняет знак, dy тот же)
+    # ход 33, п.9.2: тело зомби ×2 — точка тени масштабируется вместе с кадром (якорь ×2 по bbox кадра 160 px)
     m.facing = "left"
-    assert MO._engine_shadow_offset(m, d, MO.MONSTER_SIZES.get("zombie", 48)) == (3, 15)
+    assert MO._engine_shadow_offset(m, d, MO.MONSTER_SIZES.get("zombie", 48) * 2) == (6, 32)
     m.facing = "right"
-    assert MO._engine_shadow_offset(m, d, MO.MONSTER_SIZES.get("zombie", 48)) == (-3, 15)
+    assert MO._engine_shadow_offset(m, d, MO.MONSTER_SIZES.get("zombie", 48) * 2) == (-6, 32)
 
 
 def main() -> int:

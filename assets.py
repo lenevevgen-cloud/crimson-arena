@@ -56,6 +56,10 @@ MONSTER_COLORS: Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int]]] = {
     "buffer": ((240, 150, 200), (170, 70, 130)),
 }
 
+# ход 33 (решение автора, 9.2): единый множитель ×2 nearest для ВСЕХ обычных видов (ключи без «boss»).
+# Боссы не масштабируются здесь (см. отчёт хода 33). MONSTER_SIZES — прежние значения, не меняется.
+MONSTER_BODY_SCALE = 2
+
 # Размеры спрайтов монстров (по требованиям: 48 / 64 / 112)
 MONSTER_SIZES: Dict[str, int] = {
     "zombie": 48,
@@ -635,7 +639,28 @@ def _generate_monster_sprites() -> Dict[str, Dict[str, List[pygame.Surface]]]:
     override_w12b_sprites(result)
     from ai3_monsters import override_ai3_sprites  # ИИ3 (ход 18e): роли e3_* — последними, перекрывают ai2 (кроме холмика)
     override_ai3_sprites(result, MONSTER_SIZES)
+    _scale_regular_monster_sprites(result)
     return result
+
+
+def _scale_regular_monster_sprites(result: Dict[str, object], factor: Optional[int] = None) -> None:
+    """ход 33, 9.2: обычные виды (все ключи, кроме «boss…») ×factor nearest — кадры и состояния вместе.
+    Поворот/зеркало не меняются. factor=None — текущий MONSTER_BODY_SCALE (читается при вызове)."""
+    k = MONSTER_BODY_SCALE if factor is None else factor
+    if k == 1:
+        return
+
+    def _up(f: pygame.Surface) -> pygame.Surface:
+        return pygame.transform.scale(f, (f.get_width() * k, f.get_height() * k))
+
+    for key in list(result):
+        if key.startswith("boss"):
+            continue
+        val = result[key]
+        if isinstance(val, dict):
+            result[key] = {d: [_up(f) for f in frames] for d, frames in val.items()}
+        else:
+            result[key] = [_up(f) for f in val]
 
 
 # ---------------------------------------------------------------------------

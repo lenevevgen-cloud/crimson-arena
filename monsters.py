@@ -23,7 +23,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import pygame
 
-from assets import MONSTER_SIZES, _draw_shadow, elite_aura_surface
+from assets import MONSTER_SIZES, MONSTER_BODY_SCALE, _draw_shadow, elite_aura_surface
 from weapons import WEAPON_DROP_POOL, Bullet
 import monsters_new as MN  # новые виды шага 30 (Рыхлитель, Резонатор, Веспа, Сборщик)
 
@@ -138,6 +138,8 @@ def burst_color(mtype: str) -> Tuple[int, int, int]:
     """Цвет частиц смерти монстра данного типа."""
     return MONSTER_BURST_COLORS.get(mtype, (200, 200, 200))
 
+
+from dataclasses import replace as _dc_replace_ms  # ход 33: радиусы 9.2
 
 MONSTER_SPECS: Dict[str, MonsterSpec] = {
     "zombie": MonsterSpec(
@@ -311,6 +313,19 @@ MONSTER_SPECS: Dict[str, MonsterSpec] = {
         push_force=120.0,
     ),
 }
+
+# ход 33 (решение автора, 9.2): тела обычных видов ×2 (assets.MONSTER_BODY_SCALE). Хитбокс — по видимой ширине
+# тела нового масштаба: радиус = ширина тела / 2 (ширина — по кадру «вниз», test_monster_scale_h33).
+# Состояния ИИ3 (burrower/collector/wasp/resonator): радиус — по основному подвижному кадру (leap/run/flight/idle);
+# холмик burrower_mound (100 px) и кража collector_steal не берутся — закопанное и кражa не задают хитбокс.
+BODY_RADIUS_9_2: Dict[str, float] = {
+    "zombie": 26.0, "sprinter": 27.0, "tank": 32.0, "spitter": 23.0,
+    "bomber": 26.0, "shield": 33.0, "toxic": 31.0, "buffer": 29.0,
+    "burrower": 35.0, "collector": 31.0, "wasp": 31.0, "resonator": 33.0,
+}
+MAX_REGULAR_RADIUS: float = max(BODY_RADIUS_9_2.values())  # запас спавна от препятствий (levels._pick_edge_spawn)
+MONSTER_SPECS = {k: (_dc_replace_ms(v, radius=BODY_RADIUS_9_2[k]) if k in BODY_RADIUS_9_2 else v)
+                 for k, v in MONSTER_SPECS.items()}
 
 _HUE_CACHE: Dict[Tuple[int, float], Tuple[pygame.Surface, pygame.Surface]] = {}
 HUE_STATS = {"miss": 0}  # промахи кэша оттенка (шаг 30, часть 3): проверяют тест и run_perf
@@ -1301,7 +1316,7 @@ class Monster:
         elif self.mtype in ENGINE_SHADOW_TYPES and not (self.mtype == "burrower" and self.burrowed):
             # ИИ3 (ход 18e, решение автора «тень всех ролей рисует движок»; ход 20: положение — по нижней-центральной
             # точке bbox кадра роли, а не по фиксированному смещению). Ширина 0.95·size, высота 0.32·size — как было.
-            size = MONSTER_SIZES.get(self.mtype, 48)
+            size = MONSTER_SIZES.get(self.mtype, 48) * (1 if self.mtype == "boss" else MONSTER_BODY_SCALE)  # ход 33: тело ×2
             geo = _boss_shadow_geometry(self, monster_sprites) if self.mtype == "boss" else None
             if geo is not None:
                 # ход 22 (решение автора): тень босса — покадровый офсет и ширина на роль (ai3_monsters.BOSS_SHADOW)

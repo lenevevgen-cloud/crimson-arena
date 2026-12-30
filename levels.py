@@ -12,7 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 import pygame
 
-from monsters import BOSS_PROFILES, ROLE_BOSS_PROFILE, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster  # BOSS_PROFILES — реэкспорт для тестов
+from monsters import BOSS_PROFILES, ROLE_BOSS_PROFILE, ELITE_MIN_LEVEL, ELITE_SPAWN_CHANCE, ELITE_WAVE_CAP, Monster, MAX_REGULAR_RADIUS  # BOSS_PROFILES — реэкспорт для тестов
 import boss_schedule  # ход 26: расписание боссов по сложности
 import arena_import  # ход 31, п.2: импорт арены (папка с arena.png, placements.json, mask.png)
 import os as _os
@@ -432,8 +432,10 @@ class LevelRuntime:
             if math.hypot(pt[0] - player_x, pt[1] - player_y) < MIN_SPAWN_DIST_TO_PLAYER:
                 continue
             blocked = False
+            # ход 33, 9.2: тело обычного вида ×2 — запас от препятствий = радиус самого большого тела (щит)
+            grow = (SPAWN_CLEAR_RADIUS + MAX_REGULAR_RADIUS) * 2
             for rect in self.obstacle_rects:
-                zone = rect.inflate(SPAWN_CLEAR_RADIUS * 2, SPAWN_CLEAR_RADIUS * 2)
+                zone = rect.inflate(grow, grow)
                 if zone.collidepoint(pt):
                     blocked = True
                     break

@@ -83,7 +83,7 @@
  },
  "contact.sprinter": {
   "monster_hp": 26.0,
-  "player_hp_lost": 0.0
+  "player_hp_lost": 128.0
  },
  "contact.tank": {
   "monster_hp": 185.0,
@@ -145,7 +145,7 @@
   "dead": true,
   "player_hp_lost": 0.0,
   "shots": 4,
-  "ttk_frames": 24
+  "ttk_frames": 23
  },
  "ttk.boss1": {
   "dead": true,
@@ -180,14 +180,14 @@
  "ttk.boss9": {
   "dead": true,
   "player_hp_lost": 796.0,
-  "shots": 96,
-  "ttk_frames": 571
+  "shots": 97,
+  "ttk_frames": 577
  },
  "ttk.buffer": {
   "dead": true,
   "player_hp_lost": 0.0,
   "shots": 5,
-  "ttk_frames": 28
+  "ttk_frames": 27
  },
  "ttk.d0.boss10": {
   "dead": true,
@@ -304,7 +304,7 @@
  "ttk.d2.boss5": {
   "dead": true,
   "max_hp": 6417.0,
-  "player_hp_lost": 5579.520002,
+  "player_hp_lost": 5615.680002,
   "shots": 268,
   "ttk_frames": 1603
  },
@@ -345,26 +345,26 @@
  "ttk.spitter": {
   "dead": true,
   "player_hp_lost": 0.0,
-  "shots": 9,
-  "ttk_frames": 52
+  "shots": 5,
+  "ttk_frames": 29
  },
  "ttk.sprinter": {
   "dead": true,
   "player_hp_lost": 0.0,
   "shots": 4,
-  "ttk_frames": 23
+  "ttk_frames": 22
  },
  "ttk.tank": {
   "dead": true,
   "player_hp_lost": 0.0,
   "shots": 10,
-  "ttk_frames": 60
+  "ttk_frames": 59
  },
  "ttk.toxic": {
   "dead": true,
   "player_hp_lost": 0.0,
   "shots": 5,
-  "ttk_frames": 29
+  "ttk_frames": 27
  },
  "ttk.zombie": {
   "dead": true,
@@ -381,25 +381,25 @@
    62.0,
    64.0,
    64.0,
+   64.0,
    66.0,
    68.0,
    70.0,
    70.0,
-   70.0,
-   70.0,
-   72.0,
    72.0,
    74.0,
-   74.0,
-   74.0,
-   76.0,
    76.0,
    78.0,
    78.0,
    78.0,
-   78.0,
-   78.0,
-   78.0
+   80.0,
+   80.0,
+   80.0,
+   82.0,
+   84.0,
+   84.0,
+   84.0,
+   84.0
   ]
  }
 }

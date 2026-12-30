@@ -1,0 +1,167 @@
+PASS  test_monster_scale_h33.py       5.1 с
+PASS  test_build_cache.py            43.4 с
+PASS  test_campfire_anim.py          52.5 с
+PASS  test_clear_release.py          25.5 с
+PASS  test_loading.py                23.2 с
+FAIL  test_damage_regression.py      14.1 с
+PASS  test_arena_pack_runtime.py     12.7 с
+FAIL  test_ai3_wiring.py              8.8 с
+PASS  test_ai1_floors.py              9.9 с
+PASS  test_weapon_sheet.py            8.3 с
+PASS  test_boss_schedule.py           7.6 с
+PASS  test_bestiary_text.py           8.0 с
+PASS  test_acid_weapon.py             8.3 с
+PASS  test_level_select_ui2.py        8.4 с
+PASS  test_banish.py                  8.8 с
+PASS  test_evolution_wave2.py         8.0 с
+PASS  test_finale_music.py            8.4 с
+PASS  test_classes.py                 7.5 с
+PASS  test_boss_hue_prewarm.py        7.6 с
+PASS  test_telemetry.py               7.3 с
+PASS  test_hud_text.py                8.7 с
+PASS  test_hue_prewarm.py             7.9 с
+PASS  test_menu_weapon.py             7.4 с
+PASS  test_hud_clipping.py            7.0 с
+PASS  test_level_select.py            7.6 с
+PASS  test_settings_render.py         7.4 с
+PASS  test_death_freeze.py            8.2 с
+PASS  test_evolutions.py              7.3 с
+PASS  test_evolution_wave3.py         7.8 с
+PASS  test_bestiary.py                7.2 с
+PASS  test_results.py                 7.3 с
+PASS  test_regression.py              7.4 с
+PASS  test_camp.py                    7.2 с
+PASS  test_inventory.py               7.7 с
+PASS  test_shop_cache.py              7.6 с
+PASS  test_menu_fx.py                 7.4 с
+PASS  test_codex_progress.py          7.1 с
+PASS  test_collector.py               7.3 с
+PASS  test_corpses.py                 7.3 с
+PASS  test_juice.py                   7.2 с
+PASS  test_codex_shell.py             7.4 с
+PASS  test_results_record.py          7.4 с
+PASS  test_height.py                  7.5 с
+PASS  test_codex_arsenal.py           7.5 с
+PASS  test_upgrade_skip.py            7.4 с
+PASS  test_synergy.py                 7.5 с
+PASS  test_boss_unstick.py            7.2 с
+PASS  test_upgrade_cards_wrap.py      7.1 с
+PASS  test_cheat_guard.py             7.3 с
+PASS  test_consumables_hud.py         7.9 с
+PASS  test_bestiary_icons.py          7.5 с
+PASS  test_evolution_effects.py       7.3 с
+PASS  test_burrower.py                7.5 с
+PASS  test_damage_point.py            7.2 с
+PASS  test_quit_save.py               7.2 с
+PASS  test_level_card_info.py         7.1 с
+PASS  test_boss_freeze.py             7.2 с
+PASS  test_easter_egg.py              7.6 с
+PASS  test_new_monsters.py            7.1 с
+PASS  test_class_unlock.py            7.3 с
+PASS  test_codex_icons.py             7.8 с
+PASS  test_guillotine_flash.py        7.4 с
+PASS  test_records_removed.py         7.2 с
+PASS  test_wasp.py                    7.6 с
+PASS  test_weapon_unlock.py           7.1 с
+PASS  test_presentation.py            7.8 с
+PASS  test_codex_evolutions.py        7.0 с
+PASS  test_homing_life.py             7.1 с
+PASS  test_sound_fx.py                7.1 с
+PASS  test_death_contours.py          6.9 с
+PASS  test_display_modes.py           7.0 с
+PASS  test_upgrade_banished.py        7.3 с
+PASS  test_ai1_obstacles.py           6.9 с
+PASS  test_ai2_bosses.py              5.3 с
+FAIL  test_ai2_monsters.py            5.0 с
+PASS  test_ui2_port.py                2.5 с
+PASS  test_ui_sprites_log.py          5.0 с
+PASS  test_obstacles.py               0.9 с
+PASS  test_skill_tree_ui2.py          0.7 с
+PASS  test_adaptive_music.py          2.2 с
+PASS  test_arena_import.py            0.6 с
+PASS  test_player_bounds.py           0.6 с
+PASS  test_dash_trail.py              0.4 с
+PASS  test_game_over_ui2.py           0.4 с
+PASS  test_menu_background.py         0.3 с
+PASS  test_fields.py                  0.4 с
+PASS  test_ai2_slice2.py              0.3 с
+PASS  test_catchup.py                 0.3 с
+PASS  test_isolation.py               0.3 с
+PASS  test_hud_h30.py                 0.4 с
+PASS  test_mirror_l9_logic.py         0.3 с
+PASS  test_status_panel.py            0.2 с
+PASS  test_route_flow_h32.py          0.2 с
+PASS  test_typography.py              0.2 с
+PASS  test_resonator.py               0.1 с
+PASS  test_economy.py                 0.1 с
+PASS  test_pain_fury.py               0.1 с
+PASS  test_hero_walk.py               0.1 с
+PASS  test_text_polish.py             0.1 с
+PASS  test_slot_wrap.py               0.1 с
+PASS  test_boss_kill_reset.py         0.1 с
+PASS  test_dash_rule.py               0.1 с
+PASS  test_save_version.py            0.1 с
+PASS  test_version.py                 0.1 с
+PASS  test_hints.py                   0.0 с
+PASS  test_vignette.py                0.1 с
+PASS  test_glyph_quality.py           0.0 с
+PASS  test_ui2_port_v1_historical.py    0.0 с
+
+--- test_ai2_monsters.py ---
+      pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+      ok  test_left_is_mirror_of_right_and_up_down_front
+      ok  test_live_monster_draws_slice_sprite
+      ok  test_slice_frames_have_alpha_and_content
+      Traceback (most recent call last):
+        File "/home/user/crimson-arena/tests/test_ai2_monsters.py", line 107, in <module>
+          sys.exit(main())
+                   ^^^^^^
+        File "/home/user/crimson-arena/tests/test_ai2_monsters.py", line 100, in main
+          t()
+        File "/home/user/crimson-arena/tests/test_ai2_monsters.py", line 39, in test_slice_types_have_full_direction_sets
+          assert frames[0].get_size() == (A.MONSTER_SIZES[mtype] + 32, A.MONSTER_SIZES[mtype] + 32), mtype
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      AssertionError: zombie
+
+--- test_ai3_wiring.py ---
+      pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+      ok  test_boss_roles_and_phases
+      ok  test_boss_shadow_draw_adds_no_second_offset
+      ok  test_boss_shadow_left_mirrors_right
+      ok  test_boss_shadow_seat_below_fraction_every_frame
+      ok  test_boss_shadow_table_matches_frames
+      ok  test_engine_shadow_covers_external_types
+      ok  test_no_pixels_altered_in_frames
+      ok  test_no_white_contour_left_on_cell_edges
+      Traceback (most recent call last):
+        File "/home/user/crimson-arena/tests/test_ai3_wiring.py", line 235, in <module>
+          sys.exit(main())
+                   ^^^^^^
+        File "/home/user/crimson-arena/tests/test_ai3_wiring.py", line 227, in main
+          t()
+        File "/home/user/crimson-arena/tests/test_ai3_wiring.py", line 218, in test_regular_shadow_unchanged_zombie
+          assert MO._engine_shadow_offset(m, d, MO.MONSTER_SIZES.get("zombie", 48)) == (3, 15)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      AssertionError
+
+--- test_damage_regression.py ---
+      pygame-ce 2.5.8 (SDL 2.32.10, Python 3.11.2)
+      Traceback (most recent call last):
+        File "/home/user/crimson-arena/tests/test_damage_regression.py", line 46, in <module>
+          main()
+        File "/home/user/crimson-arena/tests/test_damage_regression.py", line 40, in main
+          assert not diffs, "бой изменился:\n  " + "\n  ".join(diffs[:20])
+      AssertionError: бой изменился:
+        contact.sprinter: было {'monster_hp': 26.0, 'player_hp_lost': 0.0} стало {'player_hp_lost': 128.0, 'monster_hp': 26.0}
+        ttk.bomber: было {'dead': True, 'player_hp_lost': 0.0, 'shots': 4, 'ttk_frames': 24} стало {'ttk_frames': 23, 'shots': 4, 'dead': True, 'player_hp_lost': 0.0}
+        ttk.boss9: было {'dead': True, 'player_hp_lost': 796.0, 'shots': 96, 'ttk_frames': 571} стало {'ttk_frames': 577, 'shots': 97, 'dead': True, 'player_hp_lost': 796.0}
+        ttk.buffer: было {'dead': True, 'player_hp_lost': 0.0, 'shots': 5, 'ttk_frames': 28} стало {'ttk_frames': 27, 'shots': 5, 'dead': True, 'player_hp_lost': 0.0}
+        ttk.d2.boss5: было {'dead': True, 'max_hp': 6417.0, 'player_hp_lost': 5579.520002, 'shots': 268, 'ttk_frames': 1603} стало {'ttk_frames': 1603, 'shots': 268, 'dead': True, 'player_hp_lost': 5615.680002, 'max_hp': 6417.0}
+        ttk.spitter: было {'dead': True, 'player_hp_lost': 0.0, 'shots': 9, 'ttk_frames': 52} стало {'ttk_frames': 29, 'shots': 5, 'dead': True, 'player_hp_lost': 0.0}
+        ttk.sprinter: было {'dead': True, 'player_hp_lost': 0.0, 'shots': 4, 'ttk_frames': 23} стало {'ttk_frames': 22, 'shots': 4, 'dead': True, 'player_hp_lost': 0.0}
+        ttk.tank: было {'dead': True, 'player_hp_lost': 0.0, 'shots': 10, 'ttk_frames': 60} стало {'ttk_frames': 59, 'shots': 10, 'dead': True, 'player_hp_lost': 0.0}
+        ttk.toxic: было {'dead': True, 'player_hp_lost': 0.0, 'shots': 5, 'ttk_frames': 29} стало {'ttk_frames': 27, 'shots': 5, 'dead': True, 'player_hp_lost': 0.0}
+        vampirism: было {'kills': 25, 'player_hp_trace': [62.0, 62.0, 62.0, 62.0, 64.0, 64.0, 66.0, 68.0, 70.0, 70.0, 70.0, 70.0, 72.0, 72.0, 74.0, 74.0, 74.0, 76.0, 76.0, 78.0, 78.0, 78.0, 78.0, 78.0, 78.0]} стало {'player_hp_trace': [62.0, 62.0, 62.0, 62.0, 64.0, 64.0, 64.0, 66.0, 68.0, 70.0, 70.0, 72.0, 74.0, 76.0, 78.0, 78.0, 78.0, 80.0, 80.0, 80.0, 82.0, 84.0, 84.0, 84.0, 84.0], 'kills': 25}
+
+итого: 105/108 файлов зелёные
+суммарно по файлам: 702.1 с; стенка: 351.2 с; параллельно: 2

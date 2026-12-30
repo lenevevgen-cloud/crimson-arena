@@ -36,7 +36,8 @@ def test_slice_types_have_full_direction_sets() -> None:
         assert set(entry) == {"right", "left", "down", "up"}, (mtype, set(entry))
         for direction, frames in entry.items():
             assert len(frames) == 4, (mtype, direction, len(frames))
-            assert frames[0].get_size() == (A.MONSTER_SIZES[mtype] + 32, A.MONSTER_SIZES[mtype] + 32), mtype
+            k = A.MONSTER_BODY_SCALE  # ход 33, п.9.2: обычные виды ×2 (холст тоже ×2)
+            assert frames[0].get_size() == ((A.MONSTER_SIZES[mtype] + 32) * k, (A.MONSTER_SIZES[mtype] + 32) * k), mtype
 
 
 def test_left_is_mirror_of_right_and_up_down_front() -> None:
