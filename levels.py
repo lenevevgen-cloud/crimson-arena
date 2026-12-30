@@ -81,6 +81,60 @@ class LevelDef:
 
 LAB_SCENE_SEED: Optional[int] = None  # ход 35: None — сцена по времени (игра); тесты и эталон боя задают сид
 
+# Ход 35 (исправление после прогона): случайная раскладка принимается, только если босс из проверочных точек
+# доходит до героя. Иначе — следующий сид; после LAB_SCENE_TRIES неудач — фиксированная раскладка (load_cached),
+# которая проходила. Проверка — то же правило, что в tests/test_boss_unstick.py: кольцо 480 px вокруг старта героя,
+# предел 2·путь/скорость + 3 с, контакт — расстояние до героя ≤ радиус + 20.
+LAB_SCENE_TRIES = 8
+LAB_CHECK_RING_R = 480.0
+LAB_CHECK_DT = 1.0 / 60.0
+
+
+def _lab_boss_reaches(pack, arena_w: int, arena_h: int, level_num: int) -> bool:
+    """Все проверочные точки кольца (в арене, не в препятствии) — босс доходит до героя в пределе."""
+    import random as _rnd
+    state = _rnd.getstate()  # конструктор монстра и update тянут глобальный random — состояние возвращаем
+    try:
+        obstacles = [pygame.Rect(*r) for r in pack.all_collision_rects()]
+        px, py = float(pack.start[0]), float(pack.start[1])
+        prof = BOSS_PROFILES.get(level_num, BOSS_PROFILES[5])
+        for k in range(4):
+            a = k * math.pi / 2
+            sx, sy = px + LAB_CHECK_RING_R * math.cos(a), py + LAB_CHECK_RING_R * math.sin(a)
+            if not (60 <= sx <= arena_w - 60 and 60 <= sy <= arena_h - 60):
+                continue
+            if any(r.inflate(60, 60).collidepoint(sx, sy) for r in obstacles):
+                continue
+            # сторона обхода выбирается случайно при создании; проверяем обе — исход не зависит от жребия
+            for side in (1.0, -1.0):
+                boss = Monster("boss", sx, sy, hp_scale=1.0, speed_scale=1.0, boss_profile=prof)
+                boss.detour_side = side
+                limit = 2.0 * max(0.0, LAB_CHECK_RING_R - boss.radius - 20.0) / boss.speed + 3.0
+                bullets: list = []
+                t = 0.0
+                reached = False
+                while t < limit:
+                    if math.hypot(boss.x - px, boss.y - py) <= boss.radius + 20.0:
+                        reached = True
+                        break
+                    boss.update(LAB_CHECK_DT, px, py, arena_w, arena_h, obstacles, bullets)
+                    bullets.clear()
+                    t += LAB_CHECK_DT
+                if not reached:
+                    return False
+        return True
+    finally:
+        _rnd.setstate(state)
+
+
+def _accepted_lab_scene(folder: str, rng, level_num: int, arena_w: int, arena_h: int):
+    """Случайная сцена, принятая проверкой босса; после LAB_SCENE_TRIES неудач — фиксированная раскладка."""
+    for _ in range(LAB_SCENE_TRIES):
+        pack = arena_import.random_scene(folder, rng=rng)
+        if _lab_boss_reaches(pack, arena_w, arena_h, level_num):
+            return pack
+    return arena_import.load_cached(folder)
+
 LEVELS: List[LevelDef] = [
     LevelDef(
         level_num=1,
@@ -366,7 +420,8 @@ class LevelRuntime:
             if self.level_def.arena_random:
                 # ход 35, п.1а: сид по времени — каждый заход своя сцена; без кэша (кэш — только фиксированные наборы)
                 seed = LAB_SCENE_SEED if LAB_SCENE_SEED is not None else _time.time_ns()
-                self.pack = arena_import.random_scene(folder, rng=random.Random(seed))
+                self.pack = _accepted_lab_scene(folder, random.Random(seed), self.level_def.level_num,
+                                                self.level_def.arena_w, self.level_def.arena_h)
             else:
                 self.pack = arena_import.load_cached(folder)
             self.import_rects = [pygame.Rect(*r) for r in self.pack.all_collision_rects()]

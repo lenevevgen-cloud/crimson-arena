@@ -114,6 +114,25 @@ def test_two_runs_differ() -> None:
     print(f"  два захода: {len(la)} и {len(lb)} предметов, раскладки различаются")
 
 
+def test_accepted_scene_lets_boss_reach_hero_from_ring_points() -> None:
+    """Ход 35, исправление: принятая сцена проходит проверку босса (4 точки кольца × 2 стороны обхода)."""
+    for seed in (1, 2, 3):
+        pack = LV._accepted_lab_scene(FOLDER, random.Random(seed), 6, 1280, 720)
+        assert LV._lab_boss_reaches(pack, 1280, 720, 6), f"сид {seed}: принятая сцена не проходит проверку босса"
+
+
+def test_fallback_to_fixed_lab_when_no_random_scene_passes() -> None:
+    """Ход 35, исправление: если ни одна попытка не прошла проверку — фиксированная раскладка лаборатории."""
+    saved = LV.LAB_SCENE_TRIES
+    LV.LAB_SCENE_TRIES = 0
+    try:
+        pack = LV._accepted_lab_scene(FOLDER, random.Random(5), 6, 1280, 720)
+    finally:
+        LV.LAB_SCENE_TRIES = saved
+    fixed = AI.load_cached(FOLDER)
+    assert _layout(pack) == _layout(fixed) and pack.start == fixed.start, "откат не на фиксированную раскладку"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

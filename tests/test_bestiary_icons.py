@@ -50,6 +50,26 @@ def test_one_contain_box_for_all_bestiary_icons() -> None:
         assert max(w, h) >= box - 1, f"{e.key}: иконка не заполняет бокс по большей стороне ({w}×{h}, бокс {box})"
 
 
+def test_every_bestiary_monster_has_its_own_authored_icon() -> None:
+    """Ход 35 (пересборка по карте автора): у каждого обычного вида и каждого босса — свой файл значка."""
+    for mtype in B.BESTIARY_MONSTERS:
+        assert B.override_path(mtype) is not None, f"нет значка вида {mtype}"
+    for n in range(6, 11):
+        assert B.override_path(f"boss:{n}") is not None, f"нет значка босса уровня {n}"
+
+
+def test_authored_icons_are_distinct_pictures() -> None:
+    """Ход 35 (пересборка): один и тот же рисунок не стоит в двух карточках (отравитель и раздуватель перепутались)."""
+    import hashlib
+    keys = list(B.BESTIARY_MONSTERS) + [f"boss:{n}" for n in range(6, 11)]
+    digests = {}
+    for key in keys:
+        with open(B.override_path(key), "rb") as f:
+            digests.setdefault(hashlib.sha256(f.read()).hexdigest(), []).append(key)
+    dup = [v for v in digests.values() if len(v) > 1]
+    assert not dup, f"одинаковые значки у разных видов: {dup}"
+
+
 def test_evolution_icons_by_recipe_same_box_as_upgrades() -> None:
     g = T._game()
     icons = g.assets["icons"]

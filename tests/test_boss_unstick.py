@@ -77,19 +77,38 @@ def test_no_obstacle_baseline() -> None:
 
 
 def test_real_level6_layout() -> None:
-    """Раскладка уровня 6 из main: босс стартует на 800 px и раньше застревал на 352 px."""
+    """Раскладка уровня 6 из main (случайная, ход 35): босс из точек кольца 480 px внутри арены доходит до героя.
+
+    Ход 35, исправление после прогона: раньше точка была за краем арены (1440 px при ширине 1280), а сцена
+    случайна — 6 из 40 раскладок давали застревание. Теперь 3 независимых захода; сцены принимаются проверкой
+    (levels._accepted_lab_scene), так что тест идёт по тому же пути, что игра.
+    """
+    import math as _math
     import main as M
 
-    g = M.Game()
-    g.start_new_run(level_idx=5, diff_idx=0)
-    level = g.level_rt.level_def
-    arena_w, arena_h = level.arena_w, level.arena_h
-    px, py = arena_w / 2.0, arena_h / 2.0
-    boss = _boss(px + 800.0, py, level_num=level.level_num)
-    t = _time_to_contact(boss, px, py, arena_w, arena_h, g.level_rt.obstacle_rects)
-    limit = _threshold(800.0, boss.speed, boss.radius)
-    assert t < limit, f"уровень 6: босс дошёл за {t:.1f} с, порог {limit:.1f} с"
-    print(f"  уровень 6: контакт за {t:.2f} с, порог {limit:.2f} с")
+    R = 480.0
+    for _run in range(3):
+        g = M.Game()
+        g.start_new_run(level_idx=5, diff_idx=0)
+        level = g.level_rt.level_def
+        arena_w, arena_h = level.arena_w, level.arena_h
+        px, py = g.level_rt.start_point()
+        obstacles = g.level_rt.obstacle_rects
+        checked = 0
+        for k in range(4):
+            a = k * _math.pi / 2
+            sx, sy = px + R * _math.cos(a), py + R * _math.sin(a)
+            if not (60 <= sx <= arena_w - 60 and 60 <= sy <= arena_h - 60):
+                continue
+            if any(r.inflate(60, 60).collidepoint(sx, sy) for r in obstacles):
+                continue
+            boss = _boss(sx, sy, level_num=level.level_num)
+            t = _time_to_contact(boss, px, py, arena_w, arena_h, obstacles)
+            limit = _threshold(R, boss.speed, boss.radius)
+            assert t < limit, f"уровень 6 (заход {_run + 1}, точка {k}): босс дошёл за {t:.1f} с, порог {limit:.1f} с"
+            checked += 1
+        assert checked >= 1, "ни одна проверочная точка не в арене"
+    print(f"  уровень 6: 3 захода, проверочные точки на кольце {R:g} px — контакт в пределе")
 
 
 def main() -> int:

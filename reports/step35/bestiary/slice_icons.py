@@ -1,12 +1,12 @@
-"""Ход 35, п.1: нарезка иконок бестиария -> bestiary_icons/<ключ>.png (механизм 3ef4e6b, contain 68 px в игре).
+"""Ход 35, пересборка по карте автора: значки бестиария -> bestiary_icons/<ключ>.png.
 
-Соответствие клеток листа enemy3_author (номера — reports/step35/bestiary/cells_numbered.png):
-  однозначные: 1 zombie, 2 shield, 4 buffer, 5 tank, 7 bomber, 8 sprinter, 9 burrower, 10 collector, 11 wasp;
-  боссы: 14 boss_6 (Костолом), 15 boss_7 (Матка), 16 boss_8 (Подрывник), 17 boss_9 (Колосс), 18 boss_10 (Жнец);
-  резонатор — не из клетки 12, а характерный кадр sheet-06 (решение автора): resonator.png = res_07 (нативный кадр);
-  НЕ РЕЗАНЫ (спорно, вопрос автору): 3 (toxic или spitter?), 6 (spitter или sprinter?), 13 (кобра — нового вида нет).
-  Клетка 12 (кристалл) — заменена кадром sheet-06, значок из неё не пишется.
-Значки кодекса (assets/) не трогаем."""
+Карта клеток (номера — cells_numbered.png, резка — cut_preview.py по компонентам):
+  1 zombie · 2 shield (Щитоносец) · 3 spitter (Плевун) · 4 toxic (Отравитель) · 5 tank ·
+  6 buffer (Раздуватель, свой вид) · 7 bomber · 8 РЕЗЕРВ — не нарезать · 9 burrower · 10 collector ·
+  11 wasp · 12 resonator — значок уже стоит и одобрен, НЕ трогать · 13 sprinter (змея) ·
+  14–18 боссы boss_6…boss_10 — как нарезано, НЕ трогать.
+Файлы 12 и 14–18 этим скриптом не пишутся. Значки кодекса (assets/) не трогаем.
+"""
 import os
 import shutil
 
@@ -14,13 +14,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CELLS = os.path.join(HERE, "cells")
 OUT = os.path.join(ROOT, "bestiary_icons")
-MAP = {1: "zombie", 2: "shield", 4: "buffer", 5: "tank", 7: "bomber", 8: "sprinter", 9: "burrower",
-       10: "collector", 11: "wasp", 14: "boss_6", 15: "boss_7", 16: "boss_8", 17: "boss_9", 18: "boss_10"}
+MAP = {1: "zombie", 2: "shield", 3: "spitter", 4: "toxic", 5: "tank", 6: "buffer", 7: "bomber",
+       9: "burrower", 10: "collector", 11: "wasp", 13: "sprinter"}
 written = []
 for n, key in MAP.items():
     shutil.copyfile(os.path.join(CELLS, f"cell_{n:02d}.png"), os.path.join(OUT, f"{key}.png"))
-    written.append(key)
-shutil.copyfile(os.path.join(ROOT, "reports", "step35", "resonator", "frames", "res_07.png"),
-                os.path.join(OUT, "resonator.png"))
-written.append("resonator")
+    written.append(f"{n}->{key}")
 print("written", len(written), written)
