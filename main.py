@@ -219,6 +219,11 @@ SCREEN_W = 1280
 SCREEN_H = 720
 FPS = 60
 CHEAT_COINS = 5000  # чит Alt+1: монеты в активном забеге
+
+
+def cheats_enabled() -> bool:
+    """Чит Alt+1 — только в разработке. Релизная сборка (PyInstaller, sys.frozen) — чит выключен (решение автора, ход 31)."""
+    return not getattr(sys, "frozen", False)
 DEATH_FREEZE_S = 0.6  # заморозка мира при смерти до итогов, с: маркер E2 виден на арене (шаг 30.3, 3e; на утверждении автора)
 HIT_FREEZE_MONSTER_S = 1.0 / 60.0  # W3.1: замирание цели при попадании — не больше одного кадра (60 FPS), для всех типов; juice.HITSTOP_S не меняем
 HITSTOP_KILL_FRAMES = 3  # hit-stop при убийстве: мир замирает на 3 кадра (игрок и таймеры не замирают)
@@ -1976,6 +1981,12 @@ class Game:
         self.set_display_mode(screen_modes.next_mode(self.display_mode))
 
     def _cheat_alt1(self) -> None:
+        """Q19 (ход 31): чит выключен в релизной сборке (cheats_enabled); в разработке работает как раньше."""
+        if not cheats_enabled():
+            return
+        self._cheat_alt1_apply()
+
+    def _cheat_alt1_apply(self) -> None:
         """
         Чит Alt+1 (в любом состоянии): открывает все уровни в прогрессе (progress.json) и,
         если идёт забег, даёт +CHEAT_COINS монет. Монеты живут только внутри забега
