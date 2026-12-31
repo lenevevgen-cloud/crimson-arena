@@ -556,7 +556,9 @@ def route_phase(t: float) -> float:
 def _dashed_line(surf: pygame.Surface, color, a, b, width: int = 2, dash: float = 10.0, gap: float = 7.0,
                  phase: float = 0.0) -> None:
     """Пунктир между точками (pygame пунктира не умеет): штрихи по dash, пропуски по gap.
-    phase — сдвиг узора вдоль линии от a к b (ход 32, бегущий пунктир); при phase=0 — прежний рисунок."""
+    phase — сдвиг узора вдоль линии (ход 32, бегущий пунктир); при phase=0 — прежний рисунок.
+    Ход 39 (пунктиры, решение автора): штрихи бегут от a к b (дерево — от родителя к потомку, выбор уровня — от края
+    к маркеру). До этого бежали от b к a."""
     ax, ay = a
     bx, by = b
     length = math.hypot(bx - ax, by - ay)
@@ -564,7 +566,7 @@ def _dashed_line(surf: pygame.Surface, color, a, b, width: int = 2, dash: float 
         return
     ux, uy = (bx - ax) / length, (by - ay) / length
     period = dash + gap
-    t = -(phase % period)
+    t = (phase % period) - period
     while t < length:
         t0 = max(0.0, t)
         t2 = min(length, t + dash)

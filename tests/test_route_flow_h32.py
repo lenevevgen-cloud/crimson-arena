@@ -40,11 +40,30 @@ def test_phase_zero_is_old_drawing_and_shift_moves_dashes() -> None:
     assert _pixels(PERIOD) == p0, "полный период — тот же рисунок"
     p3 = _pixels(PERIOD / 3)
     assert p3 != p0, "сдвиг фазы меняет штрихи"
-    assert abs(len(p3) - len(p0)) <= 4, f"плотность штрихов одинакова: {len(p0)} и {len(p3)} px"
+    # плотность — внутри линии (x 20…180): обрезка штриха на концах зависит от фазы и не считается
+    inner0 = sum(1 for (x, _y) in p0 if 20 <= x <= 180)
+    inner3 = sum(1 for (x, _y) in p3 if 20 <= x <= 180)
+    # допуск относительный: дробный сдвиг даёт разное округление концов штрихов шириной 2 px (±1 px на штрих)
+    assert abs(inner3 - inner0) <= 0.05 * inner0, f"плотность штрихов одинакова внутри линии: {inner0} и {inner3} px"
     print("  пунктир: фаза 0 — прежний рисунок; полный период — тот же; треть периода — штрихи сдвинуты")
+
+
+def test_dashes_flow_from_a_to_b() -> None:
+    """Ход 39 (пунктиры, решение автора): бегущий штрих движется от a к b. Фаза +2 px сдвигает узор вправо
+    (a=(5,20) слева, b=(195,20) справа): каждый пиксель узора при фазе 0 оказывается на +2 px при фазе 2."""
+    p0 = _pixels(0.0)
+    p2 = _pixels(2.0)
+    shifted = {(x + 2, y) for (x, y) in p0 if x + 2 < 200}
+    inner = {(x, y) for (x, y) in p2 if x > 8}
+    ok = len(shifted & p2) / max(1, len(shifted))
+    assert ok > 0.95, f"узор не сдвинулся от a к b: совпадение {ok:.2f}"
+    back = {(x - 2, y) for (x, y) in p0 if x - 2 >= 0}
+    assert len(back & p2) / max(1, len(back)) < 0.9, "узор не должен сдвигаться от b к a"
+    print(f"  пунктир: фаза растёт — штрихи бегут от a к b (совпадение {ok:.2f} после сдвига +2 px)")
 
 
 if __name__ == "__main__":
     test_phase_is_periodic_and_monotonic()
     test_phase_zero_is_old_drawing_and_shift_moves_dashes()
+    test_dashes_flow_from_a_to_b()
     print("OK: test_route_flow_h32")
