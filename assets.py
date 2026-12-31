@@ -1896,6 +1896,7 @@ class AssetBuild:
                     ic[f"wpnsil:{wid}"] = weapon_sheet.times(a["silhouette"], weapon_sheet.CODEX_SCALE)  # закрытое оружие, ×2
                     ic[f"wpnlist:{wid}"] = a["list"]                                    # строка списка, шаг 2 px
                     ic[f"wpnhud:{wid}"] = a["hud"]                                      # слот оружия в бою, шаг 1 px
+                    ic[f"wpndrop:{wid}"] = a["codex"]                                   # ход 40: дроп на полу — нативный кодексный рисунок, без масштаба
                 else:
                     ic[f"wpn:{wid}"] = codex_icons.make_weapon_icon(spr)  # фолбэк: листа нет
             for cid in AI3_CLASS_IDS:  # ход 30, п.2: значок = кадр класса из генератора (как в бою)

@@ -72,9 +72,16 @@ class Placement:
     collide: bool
     w: int
     h: int
+    shrink: float = 0.0  # ход 40: усадка коллизии по каждой стороне в долях (0 — по видимой части, как ход 34)
 
     def rect(self) -> Tuple[int, int, int, int]:
         return (self.x, self.y, self.w, self.h)
+
+    def collision_box(self) -> Tuple[int, int, int, int]:
+        """Ход 40: прямоугольник коллизии с усадкой — габарит спрайта, ужатый на shrink по ширине и высоте (центр тот же)."""
+        dx = int(round(self.w * self.shrink / 2))
+        dy = int(round(self.h * self.shrink / 2))
+        return (self.x + dx, self.y + dy, self.w - 2 * dx, self.h - 2 * dy)
 
 
 @dataclass
@@ -94,7 +101,10 @@ class ArenaImport:
         out: List[Tuple[int, int, int, int]] = []
         for p in self.placements:
             if p.collide and p.layer == "obstacle":
-                out.extend(visible_rects(os.path.join(self.folder, p.sprite), p.x, p.y))
+                if p.shrink > 0:  # ход 40: предметы кладбища — прямоугольник с усадкой
+                    out.append(p.collision_box())
+                else:
+                    out.extend(visible_rects(os.path.join(self.folder, p.sprite), p.x, p.y))
         return out
 
     def all_collision_rects(self) -> List[Tuple[int, int, int, int]]:
@@ -202,6 +212,10 @@ def problems(folder: str) -> List[str]:
                 out.append(f"{tag} ({sprite}): layer {it.get('layer')!r}, допустимо {LAYERS}")
             if not isinstance(it.get("collide", False), bool):
                 out.append(f"{tag} ({sprite}): collide — true/false")
+        if "shrink" in it:  # ход 40: усадка коллизии — число от 0 до 0.5 (не включая)
+            sh = it["shrink"]
+            if not isinstance(sh, (int, float)) or isinstance(sh, bool) or not (0 <= sh < 0.5):
+                out.append(f"{tag} ({sprite}): shrink — число от 0 до 0.5")
         sp_problems, ssize = _sprite_problems(folder, sprite)
         out.extend(f"{tag}: {p}" for p in sp_problems)
         if ssize is not None:
@@ -232,6 +246,7 @@ def load(folder: str) -> ArenaImport:
             layer, collide = it.get("layer", "decor"), it.get("collide", False)
         result.placements.append(Placement(
             sprite=it[key], x=it["x"], y=it["y"], layer=layer, collide=collide, w=w, h=h,
+            shrink=float(it.get("shrink", 0.0)),
         ))
     walk = walkable_bytes(os.path.join(folder, MASK_NAME), W, H)
     result.mask_rects = cover_rects(walk, W, H)

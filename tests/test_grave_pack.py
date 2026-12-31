@@ -79,7 +79,11 @@ def test_grave_level_is_pack_2560() -> None:
     assert rt.pack is not None and rt.pack.folder.endswith("arena_grave_ai3"), rt.pack
     assert rt.pack.background is None, "пол — поле grave_01 (ход 39), arena.png в archive/"
     assert len(rt.obstacles) == 0, len(rt.obstacles)
-    assert len(rt.import_rects) == len(rt.pack.all_collision_rects()) == len(rt.pack.mask_rects), len(rt.import_rects)
+    # ход 40: предметы с длинной стороной >= 64 px — коллизии (прямоугольник с усадкой), прочие — декор
+    n_obs = sum(1 for p in rt.pack.placements if p.collide and p.layer == "obstacle")
+    assert n_obs == sum(1 for p in rt.pack.placements if max(p.w, p.h) >= 64), n_obs
+    assert n_obs > 0, "предметы кладбища должны давать коллизии"
+    assert len(rt.import_rects) == len(rt.pack.all_collision_rects()) == len(rt.pack.mask_rects) + n_obs, len(rt.import_rects)
     assert len(rt.import_rects) <= AI.MAX_MASK_RECTS, len(rt.import_rects)
     bx0, by0, bx1, by1 = rt.spawn_box
     walk = _walk()

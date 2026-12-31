@@ -9,146 +9,219 @@
    "file": "sprites/00_stone_cross.png",
    "x": 268,
    "y": 208,
-   "id": "stone_cross"
+   "id": "stone_cross",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/01_rounded_slab.png",
    "x": 491,
    "y": 172,
-   "id": "rounded_slab"
+   "id": "rounded_slab",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/02_broken_headstone.png",
    "x": 352,
    "y": 454,
-   "id": "broken_headstone"
+   "id": "broken_headstone",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/03_withered_bush.png",
    "x": 596,
    "y": 373,
-   "id": "withered_bush"
+   "id": "withered_bush",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/04_rubble.png",
    "x": 961,
    "y": 185,
-   "id": "rubble"
+   "id": "rubble",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/05_skull_ground.png",
    "x": 1383,
    "y": 190,
-   "id": "skull_ground"
+   "id": "skull_ground",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/06_sarcophagus.png",
    "x": 1930,
    "y": 186,
-   "id": "sarcophagus"
+   "id": "sarcophagus",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/07_rubble.png",
    "x": 2051,
    "y": 390,
-   "id": "rubble"
+   "id": "rubble",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/08_arched_stele.png",
    "x": 2285,
    "y": 279,
-   "id": "arched_stele"
+   "id": "arched_stele",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/09_iron_fence.png",
    "x": 190,
    "y": 644,
-   "id": "iron_fence"
+   "id": "iron_fence",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/10_urn.png",
    "x": 326,
    "y": 672,
-   "id": "urn"
+   "id": "urn",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/11_skull_ground.png",
    "x": 333,
    "y": 860,
-   "id": "skull_ground"
+   "id": "skull_ground",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/12_ledger_slab.png",
    "x": 262,
    "y": 1042,
-   "id": "ledger_slab"
+   "id": "ledger_slab",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/13_dry_root.png",
    "x": 551,
    "y": 1158,
-   "id": "dry_root"
+   "id": "dry_root",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/14_stone_cross.png",
    "x": 900,
    "y": 1118,
-   "id": "stone_cross"
+   "id": "stone_cross",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/15_bone_scatter.png",
    "x": 1149,
    "y": 1150,
-   "id": "bone_scatter"
+   "id": "bone_scatter",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/16_withered_bush.png",
    "x": 1445,
    "y": 1126,
-   "id": "withered_bush"
+   "id": "withered_bush",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/17_lantern.png",
    "x": 2130,
    "y": 650,
-   "id": "lantern"
+   "id": "lantern",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/18_dry_root.png",
    "x": 2174,
    "y": 864,
-   "id": "dry_root"
+   "id": "dry_root",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/19_bone_scatter.png",
    "x": 1930,
    "y": 952,
-   "id": "bone_scatter"
+   "id": "bone_scatter",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/20_broken_fence.png",
    "x": 2171,
    "y": 1114,
-   "id": "broken_fence"
+   "id": "broken_fence",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/21_obelisk.png",
    "x": 1117,
    "y": 553,
-   "id": "obelisk"
+   "id": "obelisk",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/22_broken_headstone.png",
    "x": 1280,
    "y": 490,
-   "id": "broken_headstone"
+   "id": "broken_headstone",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   },
   {
    "file": "sprites/23_rounded_slab.png",
    "x": 1272,
    "y": 731,
-   "id": "rounded_slab"
+   "id": "rounded_slab",
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   }
  ],
- "source": "ai3__V2 deliverables/placements.json, координаты ×2, размер и поворот применены к PNG"
+ "source": "ai3__V2 deliverables/placements.json, координаты ×2, размер и поворот применены к PNG",
+ "note_ход40": "коллизии предметов кладбища (ход 40): длинная сторона спрайта >= 64 px -> obstacle, коллизия — прямоугольник габарита с усадкой shrink=0.15 (по 7.5% с каждой стороны); мельче 64 px — decor, проходимы"
 }

@@ -528,6 +528,7 @@ class LevelRuntime:
             left, top, right, bottom = max(bl, wl), max(bt, wt), min(br, wr), min(bb, wb)
             if right <= left or bottom <= top:
                 left, top, right, bottom = bl, bt, br, bb
+        window_box = (left, top, right, bottom)  # ход 40: окно камеры ∩ коробка — первый запас до всей коробки
         fallback = (left, top)
         for _ in range(SPAWN_ATTEMPTS):
             side = random.randint(0, 3)
@@ -557,17 +558,23 @@ class LevelRuntime:
         # ход 39 (поправка): в окне камеры не нашлось точки вне зоны препятствий (кладбище: неровная кромка
         # живописи, зона роста ~100 px). Раньше возвращалась последняя испытанная точка — иногда внутри стены.
         # Теперь — точки коробки интерьера (зона, затем только «не внутри прямоугольника препятствия»).
+        # ход 40: сначала окно камеры ∩ коробка (кромка экрана по решению хода 39), затем вся коробка —
+        # 24 предмета кладбища закрывают кромку у угла камеры, и без этого шага спавн уходил за экран.
         bl, bt, br, bb = self.spawn_box if self.spawn_box is not None else (margin, margin, aw - margin, ah - margin)
         grow = (SPAWN_CLEAR_RADIUS + (body_r if body_r is not None else MAX_REGULAR_RADIUS)) * 2
         rects = self.obstacle_rects
-        for zone_grow in (grow, 0):
-            for _ in range(SPAWN_ATTEMPTS * 8):
-                pt = (random.uniform(bl, br), random.uniform(bt, bb))
-                if math.hypot(pt[0] - player_x, pt[1] - player_y) < MIN_SPAWN_DIST_TO_PLAYER:
-                    continue
-                if any((r.inflate(zone_grow, zone_grow) if zone_grow else r).collidepoint(pt) for r in rects):
-                    continue
-                return pt
+        boxes = [(bl, bt, br, bb)]
+        if self.spawn_box is not None:  # только уровни с коробкой интерьера (L1); остальные — как раньше
+            boxes.insert(0, window_box)
+        for (x0, y0, x1, y1) in boxes:
+            for zone_grow in (grow, 0):
+                for _ in range(SPAWN_ATTEMPTS * 8):
+                    pt = (random.uniform(x0, x1), random.uniform(y0, y1))
+                    if math.hypot(pt[0] - player_x, pt[1] - player_y) < MIN_SPAWN_DIST_TO_PLAYER:
+                        continue
+                    if any((r.inflate(zone_grow, zone_grow) if zone_grow else r).collidepoint(pt) for r in rects):
+                        continue
+                    return pt
         return fallback
 
     def _roll_elite(self, wave_k: int, monsters: List[Monster]) -> bool:

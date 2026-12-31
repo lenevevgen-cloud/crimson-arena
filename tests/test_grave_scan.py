@@ -74,7 +74,14 @@ def test_spawn_box_cells_reachable() -> None:
     cols, rows = W // cell, H // cell
     blocked = bytearray(cols * rows)
     AI._mark_rects(blocked, cols, rows, AI._inflate_all(rt.pack.all_collision_rects(), RADIUS))
-    sc, sr = int(rt.start_point()[0]) // cell, int(rt.start_point()[1]) // cell
+    sx, sy = rt.start_point()
+    sc, sr = int(sx) // cell, int(sy) // cell
+    # ход 40: сетка раздувает прямоугольники квадратом (консервативно), а игра выталкивает круг героя
+    # (player.push_out_of_rect). Старт проверяем по кругу: если круг героя не касается ни одного
+    # прямоугольника, клетка старта — посев, даже когда квадратное раздутие её закрывает.
+    if blocked[sr * cols + sc]:
+        assert _circle_clear(rt.pack.all_collision_rects(), sx, sy, RADIUS), "старт касается коллизии по кругу"
+        blocked[sr * cols + sc] = 0
     comp = _component(blocked, cols, rows, (sc, sr))
     bl, bt, br, bb = rt.spawn_box
     checked = 0
@@ -86,6 +93,16 @@ def test_spawn_box_cells_reachable() -> None:
             assert comp[r * cols + c], f"свободная клетка спавн-коробки ({c}, {r}) отрезана от старта"
     assert checked > 100, checked
     print(f"  спавн-коробка L1: {checked} свободных клеток — все в компоненте старта")
+
+
+def _circle_clear(rects, cx: float, cy: float, r: float) -> bool:
+    """Круг (cx, cy, r) не пересекает ни один прямоугольник (x, y, w, h)."""
+    for (x, y, w, h) in rects:
+        dx = max(x - cx, 0.0, cx - (x + w))
+        dy = max(y - cy, 0.0, cy - (y + h))
+        if dx * dx + dy * dy < r * r:
+            return False
+    return True
 
 
 def _component(blocked, cols, rows, start) -> bytearray:

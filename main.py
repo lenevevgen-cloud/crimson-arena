@@ -3206,7 +3206,8 @@ class Game:
                 glow = 2 + int(abs(math.sin(p.bob_phase * 0.5)) * 2)
                 pygame.draw.rect(self.screen, (255, 210, 80), (sx - 14, sy - 14, 28, 28), glow, border_radius=4)
                 pygame.draw.rect(self.screen, (40, 30, 20), (sx - 12, sy - 12, 24, 24), border_radius=3)
-                wspr = self.assets.get("weapons", {}).get(p.weapon_id)
+                # ход 40: дроп — принятый значок кодекса (нативный рисунок), старый спрайт — запасной
+                wspr = self.assets["icons"].get(f"wpndrop:{p.weapon_id}") or self.assets.get("weapons", {}).get(p.weapon_id)
                 if wspr is not None:
                     self.screen.blit(wspr, wspr.get_rect(center=(sx, sy)))
                 if p is self._replace_target and p.ttl is not None and self._replace_hold > 0.0:
