@@ -154,7 +154,7 @@ def test_stuck_monster_behind_pillar_does_not_block_clear() -> None:
         не позже CLEAR_RELEASE_MAX.
     На старом коде (без обхода препятствий) монстр не доходит до игрока, и (в) падает.
     """
-    g = _game(0)
+    g = _game(1)  # ход 38: у L1 (кладбище) препятствий-ящиков нет; сценарий с колонной — на L2 (pillar)
     while g.level_rt.released < 1 or any(g.level_rt.wave_queues[k] for k in range(1)):
         _step(g)
     for m in list(g.monsters):

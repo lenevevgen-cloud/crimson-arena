@@ -8,6 +8,7 @@ collect() возвращает словарь «сценарий → метри�
 его с tests/golden/damage_baseline.json, который снят ДО правки единой точки урона.
 Запуск как скрипт: python tests/damage_baseline.py > out.json  (печатает эталон).
 """
+import dataclasses
 import json
 import math
 import os
@@ -267,10 +268,19 @@ def collect() -> dict:
     old = _juice.VISUAL_JUICE
     _juice.VISUAL_JUICE = False
     _levels.LAB_SCENE_SEED = LAB_SCENE_SEED_BASELINE  # ход 35: сцена лаборатории фиксирована для эталона
+    saved_l1 = _levels.LEVELS[0]
+    # ход 38: эталон снят на прежней геометрии L1 (арена 1400×1000, ящики, без маски). Кладбище перенесено на
+    # арену 1280×720 с маской — эталон боя измеряет урон, а не карту, поэтому геометрия закреплена здесь.
+    _levels.LEVELS[0] = dataclasses.replace(
+        saved_l1, arena_w=1400, arena_h=1000, arena_pack="", spawn_inside_mask=False,
+        obstacles=[_levels.ObstacleDef(360, 280, "crate"), _levels.ObstacleDef(990, 280, "crate"),
+                   _levels.ObstacleDef(360, 680, "crate"), _levels.ObstacleDef(990, 680, "crate")],
+    )
     try:
         return _collect_scenarios()
     finally:
         _juice.VISUAL_JUICE = old
+        _levels.LEVELS[0] = saved_l1
 
 
 def _collect_scenarios() -> dict:

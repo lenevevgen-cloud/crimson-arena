@@ -77,6 +77,31 @@ class LevelDef:
     boss_hp_mult: float = 1.0   # ход 26: множитель HP босса сложности (расписание)
     arena_pack: str = ""        # ход 31, п.2: папка импортной арены (arena_import); "" — обычная арена уровня
     arena_random: bool = False  # ход 35, п.1а: сцена собирается заново при каждом заходе (база + 5–8 предметов)
+    spawn_inside_mask: bool = False  # ход 38: спавн только внутри проходимого интерьера маски (кладбище, L1)
+
+
+def _spawn_box_inside(pack) -> Tuple[int, int, int, int]:
+    """Ход 38: границы спавна = bbox проходимых пикселей маски, сжатый на запас от стены.
+    Запас = радиус зоны «чистого» спавна (как в _pick_edge_spawn: SPAWN_CLEAR_RADIUS + самое большое тело) + 1,
+    чтобы точки на краю коробки не отбрасывались проверкой препятствий и не попадали в стену."""
+    walk = arena_import.walkable_bytes(_os.path.join(pack.folder, arena_import.MASK_NAME), pack.arena_w, pack.arena_h)
+    w, h = pack.arena_w, pack.arena_h
+    x0, y0, x1, y1 = w, h, -1, -1
+    for y in range(h):
+        row = walk[y * w:(y + 1) * w]
+        i = row.find(b"\x01")
+        if i < 0:
+            continue
+        j = row.rfind(b"\x01")
+        x0, x1 = min(x0, i), max(x1, j)
+        y0, y1 = min(y0, y), max(y1, y)
+    if x1 < 0:
+        raise ValueError("маска без проходимых пикселей")
+    inset = int(SPAWN_CLEAR_RADIUS + MAX_REGULAR_RADIUS + 1)
+    box = (x0 + inset, y0 + inset, x1 - inset, y1 - inset)
+    if box[2] <= box[0] or box[3] <= box[1]:
+        raise ValueError(f"интерьер маски слишком мал для спавна: {box}")
+    return box
 
 
 LAB_SCENE_SEED: Optional[int] = None  # ход 35: None — сцена по времени (игра); тесты и эталон боя задают сид
@@ -146,16 +171,13 @@ LEVELS: List[LevelDef] = [
         level_num=1,
         name="Уровень 1: Застава",
         subtitle="Первые волны мертвецов",
-        arena_w=1400,
-        arena_h=1000,
+        arena_w=1280,   # ход 38: кладбище — арена ai3__V2 (1280×720), маска periметра (черновик)
+        arena_h=720,
         hp_scale=1.0,
         speed_scale=1.0,
-        obstacles=[
-            ObstacleDef(360, 280, "crate"),
-            ObstacleDef(990, 280, "crate"),
-            ObstacleDef(360, 680, "crate"),
-            ObstacleDef(990, 680, "crate"),
-        ],
+        obstacles=[],   # ход 38: старые ящики уровня убраны — препятствия задаёт набор (как у лаборатории)
+        arena_pack="field_art/arena_grave_ai3",
+        spawn_inside_mask=True,
         waves=[
             WaveDef({"zombie": 10}, 0.85),
             WaveDef({"zombie": 12, "sprinter": 4}, 0.70),
@@ -421,6 +443,7 @@ class LevelRuntime:
         # те рисуются тайлом по виду, импортные печатаются в пол (main._bake_level_floor).
         self.pack = None
         self.import_rects: List[pygame.Rect] = []
+        self.spawn_box: Optional[Tuple[int, int, int, int]] = None  # ход 38: границы спавна (interior маски)
         if self.level_def.arena_pack:
             folder = _os.path.join(_ARENA_ROOT, self.level_def.arena_pack)
             if self.level_def.arena_random:
@@ -431,6 +454,8 @@ class LevelRuntime:
             else:
                 self.pack = arena_import.load_cached(folder)
             self.import_rects = [pygame.Rect(*r) for r in self.pack.all_collision_rects()]
+            if self.level_def.spawn_inside_mask:
+                self.spawn_box = _spawn_box_inside(self.pack)
 
     @property
     def obstacle_rects(self) -> List[pygame.Rect]:
@@ -495,6 +520,8 @@ class LevelRuntime:
         right = min(aw - margin, cam_x + screen_w + 30)
         top = max(margin, cam_y - 30)
         bottom = min(ah - margin, cam_y + screen_h + 30)
+        if self.spawn_box is not None:  # ход 38: спавн только внутри проходимого интерьера, с запасом от стены
+            left, top, right, bottom = self.spawn_box
         fallback = (left, top)
         for _ in range(SPAWN_ATTEMPTS):
             side = random.randint(0, 3)

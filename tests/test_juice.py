@@ -159,8 +159,12 @@ def _game_level():
 def test_floor_is_prerendered_once_per_level():
     g = _game_level()
     assert g.floor_surf is not None
-    cols, rows = len(g.floor_map[0]), len(g.floor_map)
-    assert g.floor_surf.get_size() == (cols * 64, rows * 64), "пол — один пререндер на уровень"
+    if g.level_rt.pack is not None:  # ход 38: импортная арена (кладбище L1) — пол = arena.png 1:1, без плиточной сетки
+        ld = g.level_rt.level_def
+        assert g.floor_surf.get_size() == (ld.arena_w, ld.arena_h), "пол импортной арены — arena.png 1:1"
+    else:
+        cols, rows = len(g.floor_map[0]), len(g.floor_map)
+        assert g.floor_surf.get_size() == (cols * 64, rows * 64), "пол — один пререндер на уровень"
     assert g.particles.floor_sink is not None
 
 

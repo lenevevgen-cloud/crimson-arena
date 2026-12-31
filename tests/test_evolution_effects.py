@@ -96,7 +96,7 @@ def test_last_word_ricochet_secondary_rules() -> None:
     tank = _pin(Monster("tank", PX + 200.0, PY, elite=False)); tank.speed = 0.0
     z_b = _pin(_zombie(PX + 200.0, PY + 40.0))
     z_c = _pin(_zombie(PX + 200.0, PY - 40.0))
-    z_far = _pin(_zombie(PX + 600.0, PY))            # 400 px от цели — вне радиуса 320
+    z_far = _pin(_zombie(PX - 600.0, PY))            # 800 px от цели (x=100, внутри арены L1 1280×720) — вне радиуса 320
     mons = [tank, z_b, z_c, z_far]
     bullets = _shoot(g)
     assert bullets and all(b.is_crit for b in bullets), "гарантированный крит"
