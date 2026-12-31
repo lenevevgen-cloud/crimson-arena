@@ -7,19 +7,19 @@
    ],
    [
     170.0,
-    27.0
-   ],
-   [
-    170.0,
-    27.0
-   ],
-   [
-    170.0,
     22.0
    ],
    [
     170.0,
-    17.0
+    7.0
+   ],
+   [
+    170.0,
+    0.0
+   ],
+   [
+    170.0,
+    0.0
    ]
   ]
  },
@@ -113,7 +113,7 @@
   "player_hp_lost": 140.0
  },
  "enemy_bullets.toxic": {
-  "player_hp_lost": 156.0
+  "player_hp_lost": 160.0
  },
  "explosion": {
   "dead": [
@@ -180,8 +180,8 @@
  "ttk.boss9": {
   "dead": true,
   "player_hp_lost": 796.0,
-  "shots": 97,
-  "ttk_frames": 577
+  "shots": 96,
+  "ttk_frames": 571
  },
  "ttk.buffer": {
   "dead": true,
@@ -199,9 +199,9 @@
  "ttk.d0.boss6": {
   "dead": true,
   "max_hp": 2856.0,
-  "player_hp_lost": 2703.599999,
-  "shots": 128,
-  "ttk_frames": 763
+  "player_hp_lost": 2795.999999,
+  "shots": 119,
+  "ttk_frames": 709
  },
  "ttk.d0.boss7": {
   "dead": true,
@@ -248,9 +248,9 @@
  "ttk.d1.boss6": {
   "dead": true,
   "max_hp": 4536.0,
-  "player_hp_lost": 4784.399999,
-  "shots": 197,
-  "ttk_frames": 1177
+  "player_hp_lost": 5037.599999,
+  "shots": 190,
+  "ttk_frames": 1135
  },
  "ttk.d1.boss7": {
   "dead": true,
@@ -312,8 +312,8 @@
   "dead": true,
   "max_hp": 8164.8,
   "player_hp_lost": 8976.399998,
-  "shots": 348,
-  "ttk_frames": 2083
+  "shots": 341,
+  "ttk_frames": 2041
  },
  "ttk.d2.boss7": {
   "dead": true,
@@ -375,6 +375,9 @@
  "vampirism": {
   "kills": 25,
   "player_hp_trace": [
+   60.0,
+   60.0,
+   60.0,
    62.0,
    62.0,
    62.0,
@@ -384,22 +387,19 @@
    64.0,
    66.0,
    68.0,
+   68.0,
+   70.0,
+   70.0,
+   70.0,
+   70.0,
+   70.0,
+   70.0,
+   70.0,
    70.0,
    70.0,
    72.0,
-   74.0,
-   76.0,
-   78.0,
-   78.0,
-   78.0,
-   80.0,
-   80.0,
-   80.0,
-   82.0,
-   84.0,
-   84.0,
-   84.0,
-   84.0
+   72.0,
+   72.0
   ]
  }
 }
