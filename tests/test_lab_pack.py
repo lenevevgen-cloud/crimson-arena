@@ -8,7 +8,8 @@
   - скан достижимости: 40 стартов, из каждого вся свободная площадь (с радиусом героя) — одна компонента;
   - фаззинг движения героя по маске: выходов из проходимой области 0;
   - L1 и L6 не переключены на сцену лаборатории (переключение — после приёмки автора).
-Предметов в пакете пока нет (спрайтов лаборатории нет), поэтому коллизии предметов не проверяются.
+  - примерка набора arena_lab_ai4 (L6, s01–s18): предметы по правилам grave — длинная сторона ≥ 64 px → препятствие
+    с коллизией (усадка 15%), мельче — декор; вне центральных 28%; зазор между предметами ≥ 16 px; у каждого якоря — предмет.
 Запуск: python tests/test_lab_pack.py
 """
 import hashlib
@@ -80,15 +81,68 @@ def _detect_edges():
 
 
 def test_lab_pack_is_master_on_2560() -> None:
-    """Пакет по схеме v1: холст 2560×1440, фон — байт-в-байт мастер ai3_v1, предметов нет, без проблем загрузки."""
+    """Пакет по схеме v1: холст 2560×1440, фон — байт-в-байт мастер ai3_v1, без проблем загрузки, 4 полосы маски."""
     assert not AI.problems(LAB), AI.problems(LAB)
     pack = AI.load(LAB)
     assert (pack.arena_w, pack.arena_h) == (W, H), (pack.arena_w, pack.arena_h)
     assert pack.background is not None and pack.background.endswith("arena.png"), pack.background
     assert _sha(os.path.join(LAB, "arena.png")) == _sha(MASTER), "фон пакета не совпадает с мастером ai3_v1"
-    assert len(pack.placements) == 0, "предметов лаборатории пока нет (спрайты придут позже)"
     assert len(pack.mask_rects) == 4, len(pack.mask_rects)
-    print(f"  пакет лаборатории: {W}×{H}, фон = ai3_v1, предметов 0, полос маски 4")
+    assert len(pack.placements) > 0, "примерка набора: предметы должны стоять"
+    print(f"  пакет лаборатории: {W}×{H}, фон = ai3_v1, предметов {len(pack.placements)}, полос маски 4")
+
+
+def test_props_follow_grave_rules() -> None:
+    """Примерка: все PNG из набора L6 (s01–s18); длинная сторона ≥ 64 → коллизия с усадкой 15%, мельче — декор;
+    центральные 28% свободны; зазор между предметами ≥ 16 px; у каждого якоря есть предмет в радиусе 200 px;
+    каждое окно 400×400 вне центра пересекает предмет."""
+    import glob
+    from PIL import Image
+    pack = AI.load(LAB)
+    zone = _central_zone()
+    zx, zy, zw, zh = zone
+    sprites = {os.path.basename(f) for f in glob.glob(os.path.join(LAB, "sprites", "*.png"))}
+    assert sprites, "нет спрайтов в пакете"
+    assert all(f.endswith(".png") for f in os.listdir(os.path.join(LAB, "sprites"))), "в пакете только PNG"
+    boxes = []
+    for p in pack.placements:
+        name = os.path.basename(p.sprite)
+        assert name in sprites, p.sprite
+        with Image.open(os.path.join(LAB, p.sprite)) as im:
+            assert (p.w, p.h) == im.size, (p.sprite, (p.w, p.h), im.size)
+        big = max(p.w, p.h) >= 64
+        assert p.collide == big and p.layer == ("obstacle" if big else "decor"), (p.sprite, p.w, p.h)
+        if big:
+            assert abs(p.shrink - 0.15) < 1e-9, (p.sprite, p.shrink)
+        bb = (p.x, p.y, p.w, p.h)
+        assert not _inter(bb, zone), ("предмет в центральных 28%", p.sprite)
+        boxes.append(bb)
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i], boxes[j]
+            ax, ay, aw, ah = a[0] - 16, a[1] - 16, a[2] + 32, a[3] + 32
+            assert not _inter((ax, ay, aw, ah), b), ("предметы ближе 16 px", i, j)
+    anchors = json.load(open(os.path.join(SRC_DIR, "anchors.json"), encoding="utf-8"))["anchors"]
+    for a in anchors:
+        near = min(math.hypot((b[0] + b[2] / 2) - a["x"], (b[1] + b[3] / 2) - a["y"]) for b in boxes)
+        assert near <= 200, ("у якоря нет предмета", a["name"], near)
+    x0, y0, x1, y1 = _walls_rect(pack.mask_rects)
+    empty = 0
+    for wy in range(y0, y1 - 400 + 1, 40):
+        for wx in range(x0, x1 - 400 + 1, 40):
+            if wx >= zx and wy >= zy and wx + 400 <= zx + zw and wy + 400 <= zy + zh:
+                continue
+            if not any(_inter((wx, wy, 400, 400), b) for b in boxes):
+                empty += 1
+    assert empty == 0, f"пустых окон 400×400 вне центра: {empty}"
+    print(f"  примерка: {len(boxes)} предметов ({sum(1 for p in pack.placements if p.collide)} препятствий), "
+          f"центр свободен, зазоры ≥16 px, якоря заняты, пустых окон 0")
+
+
+def _inter(a, b) -> bool:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
 
 
 def test_walls_follow_pixel_edges() -> None:

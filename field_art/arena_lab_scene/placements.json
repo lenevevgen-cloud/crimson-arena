@@ -4,6 +4,247 @@
   "w": 2560,
   "h": 1440
  },
- "source": "ход 41: ai3_v1 (2560×1440 без масштабирования); стены по пикселям фона, WALL_MARGIN 6 px; предметов нет — спрайты лаборатории ещё не поставлены",
- "placements": []
+ "source": "ход 41, примерка набора arena_lab_ai4 (L6, s01–s18); раскладка по правилам grave; все спрайты ≥ 64 px → препятствия (усадка 15%)",
+ "placements": [
+  {
+   "sprite": "sprites/s12-bottle-rack-b.png",
+   "x": 2051,
+   "y": 967,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s10-wooden-crate-b.png",
+   "x": 192,
+   "y": 108,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s01-reservoir-broken-a.png",
+   "x": 104,
+   "y": 1055,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s17-moss-stone-a.png",
+   "x": 2342,
+   "y": 1255,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s03-lab-table-a.png",
+   "x": 77,
+   "y": 590,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s16-tripod-retort-fire-b.png",
+   "x": 2360,
+   "y": 544,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s11-bottle-rack-a.png",
+   "x": 480,
+   "y": 174,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s04-lab-table-b.png",
+   "x": 2227,
+   "y": 318,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s06-iron-cage-b.png",
+   "x": 726,
+   "y": 241,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s18-moss-stone-b.png",
+   "x": 1033,
+   "y": 70,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s15-tripod-retort-fire-a.png",
+   "x": 1402,
+   "y": 124,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s07-column-fragment-a.png",
+   "x": 1756,
+   "y": 81,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s08-column-fragment-b.png",
+   "x": 1181,
+   "y": 168,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s09-wooden-crate-a.png",
+   "x": 1748,
+   "y": 188,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s05-iron-cage-a.png",
+   "x": 266,
+   "y": 657,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s02-reservoir-broken-b.png",
+   "x": 912,
+   "y": 150,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s14-chains-hook-b.png",
+   "x": 1062,
+   "y": 227,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s13-chains-hook-a.png",
+   "x": 1549,
+   "y": 246,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s03-lab-table-a.png",
+   "x": 1970,
+   "y": 384,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s09-wooden-crate-a.png",
+   "x": 324,
+   "y": 528,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s15-tripod-retort-fire-a.png",
+   "x": 373,
+   "y": 362,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s07-column-fragment-a.png",
+   "x": 426,
+   "y": 663,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s18-moss-stone-b.png",
+   "x": 536,
+   "y": 476,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s10-wooden-crate-b.png",
+   "x": 1960,
+   "y": 779,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s09-wooden-crate-a.png",
+   "x": 512,
+   "y": 853,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s13-chains-hook-a.png",
+   "x": 741,
+   "y": 1111,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s10-wooden-crate-b.png",
+   "x": 856,
+   "y": 1112,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s15-tripod-retort-fire-a.png",
+   "x": 1268,
+   "y": 1102,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s08-column-fragment-b.png",
+   "x": 1705,
+   "y": 1113,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/s04-lab-table-b.png",
+   "x": 291,
+   "y": 1029,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  }
+ ]
 }
