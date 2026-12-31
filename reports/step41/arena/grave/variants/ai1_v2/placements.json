@@ -1,0 +1,202 @@
+{
+ "version": 1,
+ "arena": {
+  "w": 2560,
+  "h": 1440
+ },
+ "source": "ход 41: ai1_v2 из reports/step41/arena/grave/; кроп 1248×702+16+9 → 2560×1440; стены по пикселям фона; раскладка seed 0",
+ "placements": [
+  {
+   "sprite": "sprites/06_sarcophagus.png",
+   "x": 94,
+   "y": 671,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/12_ledger_slab.png",
+   "x": 2318,
+   "y": 673,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/13_dry_root.png",
+   "x": 367,
+   "y": 195,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/22_broken_headstone.png",
+   "x": 582,
+   "y": 186,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/09_iron_fence.png",
+   "x": 885,
+   "y": 220,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/00_stone_cross.png",
+   "x": 1103,
+   "y": 109,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/14_stone_cross.png",
+   "x": 1371,
+   "y": 176,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/18_dry_root.png",
+   "x": 1827,
+   "y": 156,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/05_skull_ground.png",
+   "x": 2075,
+   "y": 426,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/17_lantern.png",
+   "x": 1581,
+   "y": 219,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/16_withered_bush.png",
+   "x": 1981,
+   "y": 231,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/17_lantern.png",
+   "x": 441,
+   "y": 476,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/21_obelisk.png",
+   "x": 1247,
+   "y": 205,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/00_stone_cross.png",
+   "x": 496,
+   "y": 618,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/08_arched_stele.png",
+   "x": 507,
+   "y": 439,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/21_obelisk.png",
+   "x": 1963,
+   "y": 717,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/09_iron_fence.png",
+   "x": 531,
+   "y": 790,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/20_broken_fence.png",
+   "x": 823,
+   "y": 1106,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/13_dry_root.png",
+   "x": 1143,
+   "y": 1103,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/17_lantern.png",
+   "x": 1574,
+   "y": 1102,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/10_urn.png",
+   "x": 318,
+   "y": 1064,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/02_broken_headstone.png",
+   "x": 2085,
+   "y": 990,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/19_bone_scatter.png",
+   "x": 1690,
+   "y": 1190,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/07_rubble.png",
+   "x": 624,
+   "y": 1114,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  }
+ ]
+}

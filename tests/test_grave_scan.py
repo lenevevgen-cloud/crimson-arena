@@ -20,7 +20,7 @@ import levels as LV  # noqa: E402
 import player as PL  # noqa: E402
 
 ROOT_DIR = os.path.abspath(os.path.join(HERE, ".."))
-GRAVE = os.path.join(ROOT_DIR, "field_art", "arena_grave_ai3")
+GRAVE = os.path.join(ROOT_DIR, "field_art", "arena_grave_scene")
 SCAN_STARTS = 40
 RADIUS = int(round(PL.PLAYER_RADIUS))  # радиус героя, px (сетка — целые клетки)
 

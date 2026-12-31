@@ -1,0 +1,94 @@
+{
+ "variants": [
+  {
+   "name": "ai1_v1",
+   "rect": [
+    52,
+    49,
+    2465,
+    1337
+   ],
+   "seed": 0,
+   "placements": 28,
+   "anchors": [
+    "06_sarcophagus.png",
+    "12_ledger_slab.png"
+   ],
+   "free": 40298,
+   "reach": 40298,
+   "start": [
+    1279.0,
+    720.0
+   ],
+   "torches": {
+    "left": [
+     90,
+     648
+    ],
+    "right": [
+     2487,
+     654
+    ]
+   }
+  },
+  {
+   "name": "ai1_v2",
+   "rect": [
+    66,
+    74,
+    2494,
+    1332
+   ],
+   "seed": 0,
+   "placements": 24,
+   "anchors": [
+    "06_sarcophagus.png",
+    "12_ledger_slab.png"
+   ],
+   "free": 39918,
+   "reach": 39918,
+   "start": [
+    1281.0,
+    721.0
+   ],
+   "torches": {
+    "left": null,
+    "right": [
+     2476,
+     743
+    ]
+   }
+  },
+  {
+   "name": "ai1_v3",
+   "rect": [
+    24,
+    33,
+    2532,
+    1378
+   ],
+   "seed": 0,
+   "placements": 30,
+   "anchors": [
+    "06_sarcophagus.png",
+    "12_ledger_slab.png"
+   ],
+   "free": 44386,
+   "reach": 44386,
+   "start": [
+    1279.0,
+    720.0
+   ],
+   "torches": {
+    "left": [
+     56,
+     716
+    ],
+    "right": [
+     2506,
+     712
+    ]
+   }
+  }
+ ]
+}

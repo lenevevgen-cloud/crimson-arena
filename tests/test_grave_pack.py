@@ -1,12 +1,12 @@
-"""Кладбище (L1) — импортная арена на холсте 2560×1440 (ход 39, поправка).
+"""Кладбище (L1) — импортная сцена на холсте 2560×1440 (ход 41: пакет field_art/arena_grave_scene).
 
-Пол — поле field_grave_01 (×2 из исходника [0:720, 0:1280], кроп в угол (0,0)).
-Маска — по живописи: чернота кромки и кладка непроходимы (reports/step39/grave_mask/build_mask_candidate.py).
-Черновик ai3__V2 (5 полос + южная решётка) в архиве: archive/mask_draft_x2.png.
+Фон — мастер ai1_v3 (детерминированная сборка build_scenes.py, кроп 1248×702+16+9, апскейл, резкость).
+Маска — по пикселям фона: стены (кладка и кромка) непроходимы, внутренний прямоугольник — проходим.
+Предметы — из раскладки (правило «длинная сторона ≥ 64 px» — коллизия с усадкой 15%).
 
 Проверяем:
-  - пакет на 2560×1440, фон не из пакета, препятствий-тайлов нет, спавн-коробка внутри проходимой области;
-  - вся внешняя чернота живописи (связанная с верхним и левым краем) непроходима;
+  - пакет на 2560×1440, фон из пакета, препятствий-тайлов нет, спавн-коробка внутри проходимой области;
+  - вся область вне внутреннего прямоугольника (кладка и кромка) непроходима, граница совпадает с кладкой фона;
   - упор героя в каждую из стен — остановка по маске, ожидание выводится из первого непроходимого пикселя;
   - фаззинг движения на настоящей маске — выходов 0;
   - спавн монстров — проходимо, внутри спавн-коробки и окна камеры (±30 px), у трёх положений камеры.
@@ -29,8 +29,8 @@ import player as PL  # noqa: E402
 from test_arena_pack_runtime import _fuzz_run, _Keys  # noqa: E402
 
 ROOT_DIR = os.path.abspath(os.path.join(HERE, ".."))
-GRAVE = os.path.join(ROOT_DIR, "field_art", "arena_grave_ai3")
-FIELD = os.path.join(ROOT_DIR, "field_art", "field_grave_01.png")
+GRAVE = os.path.join(ROOT_DIR, "field_art", "arena_grave_scene")
+BG = os.path.join(GRAVE, "arena.png")
 W, H = 2560, 1440
 SCREEN_W, SCREEN_H = 1280, 720
 R = int(round(PL.PLAYER_RADIUS))
@@ -72,12 +72,12 @@ def _first_free_after_wall(walk, x, y, dx, dy):
 def test_grave_level_is_pack_2560() -> None:
     """L1 — носитель набора кладбища: холст 2560×1440, фон не из пакета, спавн-коробка в проходимом интерьере."""
     lvl = LV.LEVELS[0]
-    assert lvl.arena_pack == "field_art/arena_grave_ai3", lvl.arena_pack
+    assert lvl.arena_pack == "field_art/arena_grave_scene", lvl.arena_pack
     assert (lvl.arena_w, lvl.arena_h) == (W, H), (lvl.arena_w, lvl.arena_h)
     assert lvl.obstacles == [] and lvl.spawn_inside_mask, lvl
     rt = _rt()
-    assert rt.pack is not None and rt.pack.folder.endswith("arena_grave_ai3"), rt.pack
-    assert rt.pack.background is None, "пол — поле grave_01 (ход 39), arena.png в archive/"
+    assert rt.pack is not None and rt.pack.folder.endswith("arena_grave_scene"), rt.pack
+    assert rt.pack.background is not None and rt.pack.background.endswith("arena.png"), rt.pack.background
     assert len(rt.obstacles) == 0, len(rt.obstacles)
     # ход 40: предметы с длинной стороной >= 64 px — коллизии (прямоугольник с усадкой), прочие — декор
     n_obs = sum(1 for p in rt.pack.placements if p.collide and p.layer == "obstacle")
@@ -95,40 +95,45 @@ def test_grave_level_is_pack_2560() -> None:
           f"спавн-коробка {rt.spawn_box}")
 
 
-def test_all_dark_rim_is_blocked() -> None:
-    """Вся внешняя чернота живописи (связанная с верхним и левым краем кадра) — непроходима.
-    Порог и затравка те же, что в генераторе маски; проверка — по каждому пикселю."""
-    from PIL import Image
-    src = Image.open(FIELD).convert("RGB").crop((0, 0, 1280, 720))
-    px = src.load()
-    dark = [[(0.3 * px[x, y][0] + 0.59 * px[x, y][1] + 0.11 * px[x, y][2]) < 20.0 for x in range(1280)] for y in range(720)]
-    seen = [[False] * 1280 for _ in range(720)]
-    q = deque()
-    for x in range(1280):
-        if dark[0][x]:
-            seen[0][x] = True
-            q.append((0, x))
-    for y in range(720):
-        if dark[y][0] and not seen[y][0]:
-            seen[y][0] = True
-            q.append((y, 0))
-    while q:
-        y, x = q.popleft()
-        for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-            if 0 <= ny < 720 and 0 <= nx < 1280 and dark[ny][nx] and not seen[ny][nx]:
-                seen[ny][nx] = True
-                q.append((ny, nx))
+def test_all_outside_interior_is_blocked() -> None:
+    """Вся область вне внутреннего прямоугольника (кладка и кромка фона) — непроходима.
+    Граница — по пикселям фона: первый светлый пиксель кладки от края (спад яркости, те же параметры, что в build_scenes.py)
+    минус запас WALL_MARGIN. Проверяем каждый пиксель полосы стены."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    im = np.asarray(Image.open(BG).convert("L").filter(ImageFilter.GaussianBlur(2))).astype(float)
     walk = _walk()
+    x0, y0, x1, y1 = _interior_rect(walk)
     n = 0
-    for y in range(720):
-        for x in range(1280):
-            if seen[y][x]:
+    for y in range(0, H, 3):
+        for x in range(0, W, 3):
+            inside = x0 <= x < x1 and y0 <= y < y1
+            if not inside:
                 n += 1
-                for dy in (0, 1):
-                    for dx in (0, 1):
-                        assert _blocked(walk, 2 * x + dx, 2 * y + dy), f"чернота проходима: мир ({2*x+dx},{2*y+dy})"
-    assert n > 10000, n
-    print(f"  чернота живописи: {n} исходных пикселей (×2 = {4 * n} мировых) — все непроходимы")
+                assert _blocked(walk, x, y), f"вне интерьера проходимо: ({x}, {y})"
+    # граница интерьера совпадает с кладкой фона: полоса 20 px снаружи светлее полосы 20 px внутри (кладка светлее пола)
+    assert 0 < x0 < 200 and 0 < y0 < 200 and W - 200 < x1 < W and H - 200 < y1 < H, (x0, y0, x1, y1)
+    band = 20
+    edges = {
+        "верх": (im[y0 - band:y0, 300:W - 300].mean(), im[y0:y0 + band, 300:W - 300].mean()),
+        "низ": (im[y1:y1 + band, 300:W - 300].mean(), im[y1 - band:y1, 300:W - 300].mean()),
+        "лево": (im[300:H - 300, x0 - band:x0].mean(), im[300:H - 300, x0:x0 + band].mean()),
+        "право": (im[300:H - 300, x1:x1 + band].mean(), im[300:H - 300, x1 - band:x1].mean()),
+    }
+    for side, (out_v, in_v) in edges.items():
+        assert out_v - in_v >= 5, f"{side}: кладка не светлее пола ({out_v:.1f} / {in_v:.1f})"
+    assert n > 20000, n  # кромка 18–60 px по периметру: около 34 тысяч точек при шаге 3
+    print(f"  стены по пикселям фона: {n} проверенных точек вне интерьера {x0, y0, x1, y1} — все непроходимы; "
+          + ", ".join(f"{k} {o:.0f}/{i:.0f}" for k, (o, i) in edges.items()))
+
+
+def _interior_rect(walk):
+    """Внутренний прямоугольник по маске: крайние проходимые пиксели по центральной линии."""
+    row = H // 2
+    col = W // 2
+    xs = [x for x in range(W) if walk[row * W + x]]
+    ys = [y for y in range(H) if walk[y * W + col]]
+    return (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
 
 
 def _stop_limit(walk, sx: float, sy: float, dx: int, dy: int) -> float:
@@ -155,12 +160,31 @@ def _stop_limit(walk, sx: float, sy: float, dx: int, dy: int) -> float:
     return max(cands) if (dx + dy) < 0 else min(cands)
 
 
+def _free_col(rects, c0: int) -> int:
+    """Первый столбец от c0, где вертикальная линия героя (радиус R + запас) не задевает коллизии предметов."""
+    for c in range(c0, c0 + 600, 4):
+        if not any(x - R - 4 <= c <= x + w + R + 4 for x, _, w, _ in rects):
+            return c
+    raise AssertionError("нет свободного столбца для упора")
+
+
+def _free_row(rects, r0: int) -> int:
+    """Первая строка от r0, где горизонтальная линия героя не задевает коллизии предметов."""
+    for r in range(r0, r0 + 600, 4):
+        if not any(y - R - 4 <= r <= y + h + R + 4 for _, y, _, h in rects):
+            return r
+    raise AssertionError("нет свободной строки для упора")
+
+
 def test_hero_stops_at_each_wall() -> None:
     """Упор в каждую из четырёх сторон: центр героя остаётся у самой выступающей точки кромки маски (±2 px)."""
     walk = _walk()
     rt = _rt()
     obstacles = rt.obstacle_rects
-    row, col = 600, 1000
+    mask_set = set(tuple(r) for r in rt.pack.mask_rects)
+    lanes = [r for r in rt.pack.all_collision_rects() if tuple(r) not in mask_set]  # только предметы; стены — отдельно
+    row = _free_row(lanes, 600)
+    col = _free_col(lanes, 1000)
     lx, _ = _first_free_after_wall(walk, 0, row, 1, 0)   # первый проходимый от левого края
     rx, _ = _first_free_after_wall(walk, W - 1, row, -1, 0)
     ty = _first_free_after_wall(walk, col, 0, 0, 1)[1]

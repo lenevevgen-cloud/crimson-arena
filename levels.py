@@ -176,7 +176,7 @@ LEVELS: List[LevelDef] = [
         hp_scale=1.0,
         speed_scale=1.0,
         obstacles=[],   # ход 38: старые ящики уровня убраны — препятствия задаёт набор (как у лаборатории)
-        arena_pack="field_art/arena_grave_ai3",
+        arena_pack="field_art/arena_grave_scene",  # ход 41: сцена ai1_v3 (2560×1440, стены и предметы по пикселям фона)
         spawn_inside_mask=True,
         waves=[
             WaveDef({"zombie": 10}, 0.85),

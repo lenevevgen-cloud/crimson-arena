@@ -1,0 +1,250 @@
+{
+ "version": 1,
+ "arena": {
+  "w": 2560,
+  "h": 1440
+ },
+ "source": "ход 41: ai1_v3 из reports/step41/arena/grave/; кроп 1248×702+16+9 → 2560×1440; стены по пикселям фона; раскладка seed 0",
+ "placements": [
+  {
+   "sprite": "sprites/06_sarcophagus.png",
+   "x": 52,
+   "y": 667,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/12_ledger_slab.png",
+   "x": 2356,
+   "y": 642,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/05_skull_ground.png",
+   "x": 67,
+   "y": 102,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/04_rubble.png",
+   "x": 123,
+   "y": 384,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/00_stone_cross.png",
+   "x": 432,
+   "y": 370,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/09_iron_fence.png",
+   "x": 840,
+   "y": 86,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/16_withered_bush.png",
+   "x": 972,
+   "y": 155,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/11_skull_ground.png",
+   "x": 1261,
+   "y": 270,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/23_rounded_slab.png",
+   "x": 1329,
+   "y": 141,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/15_bone_scatter.png",
+   "x": 1755,
+   "y": 221,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/08_arched_stele.png",
+   "x": 2239,
+   "y": 411,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/00_stone_cross.png",
+   "x": 499,
+   "y": 128,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/05_skull_ground.png",
+   "x": 720,
+   "y": 256,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/23_rounded_slab.png",
+   "x": 1166,
+   "y": 170,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/01_rounded_slab.png",
+   "x": 861,
+   "y": 232,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/23_rounded_slab.png",
+   "x": 1444,
+   "y": 233,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/18_dry_root.png",
+   "x": 1898,
+   "y": 224,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/11_skull_ground.png",
+   "x": 488,
+   "y": 584,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/07_rubble.png",
+   "x": 472,
+   "y": 675,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/23_rounded_slab.png",
+   "x": 1965,
+   "y": 469,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/17_lantern.png",
+   "x": 1961,
+   "y": 874,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/08_arched_stele.png",
+   "x": 992,
+   "y": 1107,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/19_bone_scatter.png",
+   "x": 1500,
+   "y": 1110,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/22_broken_headstone.png",
+   "x": 289,
+   "y": 677,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/09_iron_fence.png",
+   "x": 481,
+   "y": 999,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/17_lantern.png",
+   "x": 562,
+   "y": 837,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/04_rubble.png",
+   "x": 317,
+   "y": 1085,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/08_arched_stele.png",
+   "x": 1941,
+   "y": 1124,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/13_dry_root.png",
+   "x": 2362,
+   "y": 1116,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  },
+  {
+   "sprite": "sprites/05_skull_ground.png",
+   "x": 669,
+   "y": 1149,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
+  }
+ ]
+}

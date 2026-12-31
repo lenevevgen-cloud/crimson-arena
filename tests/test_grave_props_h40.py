@@ -9,7 +9,7 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import arena_import as AI  # noqa: E402
 
-GRAVE = os.path.join(HERE, "..", "field_art", "arena_grave_ai3")
+GRAVE = os.path.join(HERE, "..", "field_art", "arena_grave_scene")
 LONG_SIDE = 64
 SHRINK = 0.15
 
