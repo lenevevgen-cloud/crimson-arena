@@ -1,0 +1,223 @@
+"""Лаборатория — сцена field_art/arena_lab_scene (ход 41, «сборка сцены LAB»).
+
+Проверяем:
+  - пакет по схеме v1, холст 2560×1440, фон arena.png — байт-в-байт мастер ai3_v1 из reports/step41/arena/lab/;
+  - четыре полосы маски: интерьер совпадает с границами, найденными детектором по пикселям фона;
+  - контраст кромки по всем четырём сторонам не ниже 20 единиц (полоса 20 px);
+  - якоря (люки и решётки) внутри интерьера и вне центральных 28% (ориентиры для будущих предметов);
+  - скан достижимости: 40 стартов, из каждого вся свободная площадь (с радиусом героя) — одна компонента;
+  - фаззинг движения героя по маске: выходов из проходимой области 0;
+  - L1 и L6 не переключены на сцену лаборатории (переключение — после приёмки автора).
+Предметов в пакете пока нет (спрайтов лаборатории нет), поэтому коллизии предметов не проверяются.
+Запуск: python tests/test_lab_pack.py
+"""
+import hashlib
+import json
+import math
+import os
+import random
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+import pygame  # noqa: E402
+import arena_import as AI  # noqa: E402
+import levels as LV  # noqa: E402
+import player as PL  # noqa: E402
+from test_arena_pack_runtime import _Keys, _rect_dist  # noqa: E402
+
+ROOT_DIR = os.path.abspath(os.path.join(HERE, ".."))
+LAB = os.path.join(ROOT_DIR, "field_art", "arena_lab_scene")
+SRC_DIR = os.path.join(ROOT_DIR, "reports", "step41", "arena", "lab")
+MASTER = os.path.join(SRC_DIR, "ai3_v1.png")
+W, H = 2560, 1440
+R = int(round(PL.PLAYER_RADIUS))
+CENTRAL_SHARE = 0.28
+CONTRAST_MIN = 20.0
+SCAN_STARTS = 40
+FUZZ_FRAMES = 6000
+K = 8
+
+
+def _sha(path: str) -> str:
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def _central_zone():
+    s = CENTRAL_SHARE ** 0.5
+    cw, ch = round(W * s), round(H * s)
+    return ((W - cw) // 2, (H - ch) // 2, cw, ch)
+
+
+def _walls_rect(rects):
+    """Интерьер по четырём полосам маски (те же правила, что в test_grave_variants)."""
+    top = max(r[1] + r[3] for r in rects if r[1] == 0)
+    bottom = min(r[1] for r in rects if r[1] + r[3] == H)
+    left = max(r[0] + r[2] for r in rects if r[0] == 0 and r[2] < W and r[1] > 0 and r[1] + r[3] < H)
+    right = min(r[0] for r in rects if r[0] + r[2] == W and r[1] > 0 and r[1] + r[3] < H)
+    return (left, top, right, bottom)
+
+
+def _detect_edges():
+    """Детектор спада яркости от края (те же параметры, что в grave/build_scenes.py и reports/…/lab/build_lab.py)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    im = np.asarray(Image.open(os.path.join(LAB, "arena.png")).convert("L").filter(ImageFilter.GaussianBlur(2))).astype(float)
+    h, w = im.shape
+
+    def edge(p):
+        return max(range(10, 170), key=lambda i: p[max(0, i - K):i].mean() - p[i:i + K].mean())
+
+    top = edge(im[:, 300:w - 300].mean(axis=1))
+    bottom = edge(im[:, 300:w - 300].mean(axis=1)[::-1])
+    left = edge(im[300:h - 300, :].mean(axis=0))
+    right = edge(im[300:h - 300, :].mean(axis=0)[::-1])
+    return im, (left + 6, top + 6, w - right - 6, h - bottom - 6), (top, bottom, left, right)
+
+
+def test_lab_pack_is_master_on_2560() -> None:
+    """Пакет по схеме v1: холст 2560×1440, фон — байт-в-байт мастер ai3_v1, предметов нет, без проблем загрузки."""
+    assert not AI.problems(LAB), AI.problems(LAB)
+    pack = AI.load(LAB)
+    assert (pack.arena_w, pack.arena_h) == (W, H), (pack.arena_w, pack.arena_h)
+    assert pack.background is not None and pack.background.endswith("arena.png"), pack.background
+    assert _sha(os.path.join(LAB, "arena.png")) == _sha(MASTER), "фон пакета не совпадает с мастером ai3_v1"
+    assert len(pack.placements) == 0, "предметов лаборатории пока нет (спрайты придут позже)"
+    assert len(pack.mask_rects) == 4, len(pack.mask_rects)
+    print(f"  пакет лаборатории: {W}×{H}, фон = ai3_v1, предметов 0, полос маски 4")
+
+
+def test_walls_follow_pixel_edges() -> None:
+    """Интерьер маски совпадает с границами, найденными детектором по пикселям фона; контраст кромки ≥ 20 по сторонам."""
+    pack = AI.load(LAB)
+    im, detected, (top, bottom, left, right) = _detect_edges()
+    interior = _walls_rect(pack.mask_rects)
+    assert interior == detected, (interior, detected)
+    h, w = im.shape
+    b = 20
+    contrasts = {
+        "верх": im[top - b:top, 300:w - 300].mean() - im[top:top + b, 300:w - 300].mean(),
+        "низ": im[h - bottom:h - bottom + b, 300:w - 300].mean() - im[h - bottom - b:h - bottom, 300:w - 300].mean(),
+        "лево": im[300:h - 300, left - b:left].mean() - im[300:h - 300, left:left + b].mean(),
+        "право": im[300:h - 300, w - right:w - right + b].mean() - im[300:h - 300, w - right - b:w - right].mean(),
+    }
+    for side, c in contrasts.items():
+        assert c >= CONTRAST_MIN, f"{side}: контраст кромки {c:.1f} < {CONTRAST_MIN}"
+    # проходимость: каждый пиксель вне интерьера непроходим (выборка шагом 3 px)
+    walk = AI.walkable_bytes(os.path.join(LAB, AI.MASK_NAME), W, H)
+    x0, y0, x1, y1 = interior
+    n = 0
+    for y in range(0, H, 3):
+        for x in range(0, W, 3):
+            if not (x0 <= x < x1 and y0 <= y < y1):
+                n += 1
+                assert walk[y * W + x] == 0, f"вне интерьера проходимо: ({x}, {y})"
+    assert n > 10000, n
+    print(f"  интерьер {interior}; контраст кромки {', '.join(f'{k} {v:.0f}' for k, v in contrasts.items())}; "
+          f"точек вне интерьера {n} — все непроходимы")
+
+
+def test_anchors_inside_interior_outside_center() -> None:
+    """Якоря (люки и решётки мастера) — внутри интерьера и вне центральных 28% (ориентиры для будущих предметов)."""
+    pack = AI.load(LAB)
+    x0, y0, x1, y1 = _walls_rect(pack.mask_rects)
+    zx, zy, zw, zh = _central_zone()
+    with open(os.path.join(SRC_DIR, "anchors.json"), encoding="utf-8") as fh:
+        anchors = json.load(fh)["anchors"]
+    primary = [a for a in anchors if a["primary"]]
+    assert len(primary) >= 1, "нужен хотя бы один якорь"
+    for a in anchors:
+        assert x0 < a["x"] < x1 and y0 < a["y"] < y1, ("якорь вне интерьера", a)
+        assert not (zx <= a["x"] <= zx + zw and zy <= a["y"] <= zy + zh), ("якорь в центральных 28%", a)
+    print(f"  якоря: {len(anchors)} (основных {len(primary)}) — внутри интерьера, вне центральных 28%")
+
+
+def _reach_scan(pack, rng: random.Random) -> tuple:
+    cell = AI.GRID_CELL
+    cols, rows = W // cell, H // cell
+    blocked = bytearray(cols * rows)
+    AI._mark_rects(blocked, cols, rows, AI._inflate_all(pack.all_collision_rects(), R))
+    free = blocked.count(0)
+    x0, y0, x1, y1 = _walls_rect(pack.mask_rects)
+    starts = []
+    for _ in range(20000):
+        x, y = rng.randint(x0 + 40, x1 - 40), rng.randint(y0 + 40, y1 - 40)
+        if not blocked[(y // cell) * cols + (x // cell)]:
+            starts.append((x, y))
+            if len(starts) == SCAN_STARTS:
+                break
+    assert len(starts) == SCAN_STARTS, (len(starts), "мало свободных стартов")
+    for x, y in starts:
+        reach = AI._reach_stats(blocked, cols, rows, (x // cell, y // cell))[1]
+        assert reach == free, f"старт ({x}, {y}): достижимо {reach} из {free}"
+    return free, len(starts)
+
+
+def test_reach_scan_40_starts() -> None:
+    """Скан достижимости: 40 стартов в интерьере, из каждого вся свободная площадь (с радиусом героя) — одна компонента."""
+    free, n = _reach_scan(AI.load(LAB), random.Random(41))
+    print(f"  скан лаборатории: {n} стартов, достижимо {free}/{free} свободных клеток (сетка 8 px)")
+
+
+def _fuzz(pack, rng: random.Random) -> int:
+    walk = AI.walkable_bytes(os.path.join(pack.folder, AI.MASK_NAME), W, H)
+    obstacles = [pygame.Rect(*r) for r in pack.all_collision_rects()]
+    x0, y0, x1, y1 = _walls_rect(pack.mask_rects)
+    p = PL.Player((x0 + x1) / 2, (y0 + y1) / 2)
+    dirs = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)]
+    held = ()
+    exits = 0
+    dt = 1.0 / 60.0
+    for frame in range(FUZZ_FRAMES):
+        if frame % 40 == 0:
+            held = tuple(k for k, on in zip((pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_s), rng.choice(
+                [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1), (1, 0, 1, 0), (0, 1, 0, 1), (0, 0, 0, 0)]
+            )) if on)
+        if frame % 900 == 450:
+            p.start_dash(*rng.choice(dirs))
+        mouse = (p.x + rng.uniform(-300, 300), p.y + rng.uniform(-300, 300))
+        p.update(dt, _Keys(held), mouse, W, H, obstacles)
+        x, y = p.x, p.y
+        ix, iy = int(x), int(y)
+        bad = not (0 <= x <= W and 0 <= y <= H) or walk[min(max(iy, 0), H - 1) * W + min(max(ix, 0), W - 1)] == 0
+        if not bad:
+            for r in obstacles:
+                if _rect_dist(x, y, r) < p.radius - 0.5:
+                    bad = True
+                    break
+        if bad:
+            exits += 1
+    return exits
+
+
+def test_fuzz_lab_no_exit() -> None:
+    """Фаззинг движения и рывков по маске лаборатории: выходов из проходимой области 0."""
+    exits = _fuzz(AI.load(LAB), random.Random(41))
+    assert exits == 0, exits
+    print(f"  фаззинг лаборатории: {FUZZ_FRAMES} кадров, выходов 0")
+
+
+def test_levels_not_switched() -> None:
+    """L1 остаётся на сцене кладбища, L6 — на наборе лаборатории ai4: переключение — после приёмки автора."""
+    assert LV.LEVELS[0].arena_pack == "field_art/arena_grave_scene", LV.LEVELS[0].arena_pack
+    assert LV.LEVELS[5].arena_pack == "field_art/arena_lab_ai4", LV.LEVELS[5].arena_pack
+    print("  L1 — арена кладбища, L6 — набор лаборатории ai4: без переключения")
+
+
+def main() -> int:
+    pygame.init()
+    pygame.display.set_mode((1280, 720))
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    for t in tests:
+        t()
+        print(f"ok  {t.__name__}")
+    print(f"итого: {len(tests)}/{len(tests)} тестов зелёные")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
