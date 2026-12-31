@@ -38,14 +38,18 @@ from typing import List, Optional, Tuple
 
 from PIL import Image
 
-ARENA_W = 1280
+ARENA_W = 1280              # холст по умолчанию (старые наборы), см. ALLOWED_CANVASES
 ARENA_H = 720
+# ход 39: холст пакета задаёт маска (mask.png). Допустимо: 1280×720 (наборы хода 31–38) и 2560×1440 (L1, L6 — ход 39).
+ALLOWED_CANVASES = ((1280, 720), (2560, 1440))
+# масштаб отступов сцены лаборатории относительно холста 1280×720 (толщина полосы маски растёт вместе с холстом)
+SCENE_COUNTS_BY_WIDTH = {1280: (5, 8), 2560: (12, 18)}  # ход 39: число предметов сцены на холст (решение по ходу 39)
 LAYERS = ("decor", "obstacle")
 FORMAT_VERSION = 1
 SCHEMA_V2 = "lab-placements/v2"
 MASK_NAME = "mask.png"
 MASK_THRESHOLD = 128        # яркость ≥ 128 — НЕПРОХОДИМО (белое = стены, решение автора хода 32)
-MAX_MASK_RECTS = 1500       # предохранитель: слишком дробная маска — ошибка, а не тормоз в бою
+MAX_MASK_RECTS = 64         # предохранитель: дробная маска — ошибка импорта. Замер ход 39 (2560x1440): кладбище 5, лаборатория 4 (все 60 сидов сцены); запас x13
 VISIBLE_CELL = 8            # ход 34: ячейка сетки видимой части спрайта, px
 VISIBLE_MIN_COVER = 0.5     # ячейка блокирует, если непрозрачна хотя бы на эту долю
 VISIBLE_ALPHA = 128         # пиксель считается видимым при альфе >= 128
@@ -78,7 +82,7 @@ class ArenaImport:
     folder: str
     arena_w: int
     arena_h: int
-    background: str
+    background: Optional[str]   # arena.png; None — пол строит игра (процедурный), спрайты печатаются поверх
     schema: str = "v1"
     composed: bool = False      # True: arena.png уже содержит спрайты (v2), печатать поверх не нужно
     placements: List[Placement] = field(default_factory=list)
@@ -148,22 +152,28 @@ def _canvas(doc: dict, schema: str) -> Tuple[Optional[int], Optional[int]]:
     return c.get("width"), c.get("height")
 
 
+def canvas_of(folder: str) -> Optional[Tuple[int, int]]:
+    """Холст пакета = размер mask.png; None, если маски нет или её размер не допустим (ход 39)."""
+    size = background_size(os.path.join(folder, MASK_NAME))
+    return size if size in ALLOWED_CANVASES else None
+
+
 def problems(folder: str) -> List[str]:
     """Все нарушения формата (без исключений) — для сухого прогона на произвольном наборе."""
     out: List[str] = []
+    canvas = canvas_of(folder)
     size = background_size(os.path.join(folder, "arena.png"))
-    if size is None:
-        out.append("нет arena.png")
-    elif size != (ARENA_W, ARENA_H):
-        out.append(f"arena.png {size[0]}×{size[1]}, нужно {ARENA_W}×{ARENA_H}")
+    if size is not None and canvas is not None and size != canvas:
+        out.append(f"arena.png {size[0]}×{size[1]}, нужно {canvas[0]}×{canvas[1]} (как маска)")
     out.extend(mask_problems(folder))
+    W, H = canvas if canvas is not None else (ARENA_W, ARENA_H)
 
     schema, doc, probs = _read_doc(folder)
     if probs:
         return out + probs
     cw, ch = _canvas(doc, schema)
-    if (cw, ch) != (ARENA_W, ARENA_H):
-        out.append(f"placements.json ({schema}): холст {cw}×{ch}, нужно {ARENA_W}×{ARENA_H}")
+    if canvas is not None and (cw, ch) != (W, H):
+        out.append(f"placements.json ({schema}): холст {cw}×{ch}, нужно {W}×{H}")
     items = doc.get("placements")
     if not isinstance(items, list):
         out.append("placements.json: поле placements — список")
@@ -196,8 +206,8 @@ def problems(folder: str) -> List[str]:
         out.extend(f"{tag}: {p}" for p in sp_problems)
         if ssize is not None:
             w, h = ssize
-            if x < 0 or y < 0 or x + w > ARENA_W or y + h > ARENA_H:
-                out.append(f"{tag} ({sprite}): выходит за арену {ARENA_W}×{ARENA_H}")
+            if x < 0 or y < 0 or x + w > W or y + h > H:
+                out.append(f"{tag} ({sprite}): выходит за арену {W}×{H}")
     return out
 
 
@@ -207,9 +217,11 @@ def load(folder: str) -> ArenaImport:
     if probs:
         raise ArenaImportError(probs)
     schema, doc, _ = _read_doc(folder)
-    result = ArenaImport(folder=folder, arena_w=ARENA_W, arena_h=ARENA_H,
-                         background=os.path.join(folder, "arena.png"),
-                         schema=schema, composed=(schema == "v2"))
+    W, H = canvas_of(folder) or (ARENA_W, ARENA_H)
+    art = os.path.join(folder, "arena.png")
+    result = ArenaImport(folder=folder, arena_w=W, arena_h=H,
+                         background=art if os.path.isfile(art) else None,
+                         schema=schema, composed=(schema == "v2" and os.path.isfile(art)))
     key = "sprite" if schema == "v1" else "file"
     for it in doc["placements"]:
         with Image.open(os.path.join(folder, it[key])) as im:
@@ -221,11 +233,11 @@ def load(folder: str) -> ArenaImport:
         result.placements.append(Placement(
             sprite=it[key], x=it["x"], y=it["y"], layer=layer, collide=collide, w=w, h=h,
         ))
-    walk = walkable_bytes(os.path.join(folder, MASK_NAME))
-    result.mask_rects = cover_rects(walk, ARENA_W, ARENA_H)
+    walk = walkable_bytes(os.path.join(folder, MASK_NAME), W, H)
+    result.mask_rects = cover_rects(walk, W, H)
     if len(result.mask_rects) > MAX_MASK_RECTS:
         raise ArenaImportError([f"маска дробная: {len(result.mask_rects)} прямоугольников > {MAX_MASK_RECTS}"])
-    result.start = find_start(walk, ARENA_W, ARENA_H)
+    result.start = find_start(walk, W, H)
     return result
 
 
@@ -237,14 +249,17 @@ def mask_problems(folder: str) -> List[str]:
     size = background_size(path)
     if size is None:
         return [f"нет {MASK_NAME}"]
-    if size != (ARENA_W, ARENA_H):
-        return [f"{MASK_NAME} {size[0]}×{size[1]}, нужно {ARENA_W}×{ARENA_H}"]
+    if size not in ALLOWED_CANVASES:
+        return [f"{MASK_NAME} {size[0]}×{size[1]}, допустимо 1280×720 или 2560×1440"]
     return []
 
 
-def walkable_bytes(mask_path: str, w: int = ARENA_W, h: int = ARENA_H) -> bytes:
-    """Побайтно: 1 — проходимо (яркость < MASK_THRESHOLD, чёрное), 0 — непроходимо (белое). Строки сверху вниз."""
+def walkable_bytes(mask_path: str, w: Optional[int] = None, h: Optional[int] = None) -> bytes:
+    """Побайтно: 1 — проходимо (яркость < MASK_THRESHOLD, чёрное), 0 — непроходимо (белое). Строки сверху вниз.
+    Без w, h размер берётся из самой маски (ход 39: холст = маска)."""
     with Image.open(mask_path) as im:
+        if w is None or h is None:
+            w, h = im.size
         if im.size != (w, h):
             raise ArenaImportError([f"{MASK_NAME} {im.size[0]}×{im.size[1]}, нужно {w}×{h}"])
         g = im.convert("L")
@@ -480,25 +495,35 @@ def _catalog(folder: str) -> List[Tuple[str, int, int]]:
     return out
 
 
-def random_scene(folder: str, rng=None, n_min: int = SCENE_N_MIN, n_max: int = SCENE_N_MAX) -> ArenaImport:
-    """Случайная сцена из базы arena-base.png и предметов набора. Бросает ArenaImportError, если сцену не собрать."""
+def scene_counts(width: int) -> Tuple[int, int]:
+    """Число предметов сцены для холста такой ширины (ход 39: 2560 — больше холст, больше предметов)."""
+    return SCENE_COUNTS_BY_WIDTH.get(width, (SCENE_N_MIN, SCENE_N_MAX))
+
+
+def random_scene(folder: str, rng=None, n_min: Optional[int] = None, n_max: Optional[int] = None) -> ArenaImport:
+    """Случайная сцена: холст = маска пакета, предметы набора. Фон (arena-base.png) не нужен — пол строит игра.
+    Бросает ArenaImportError, если сцену не собрать."""
     import random as _random
     rng = rng or _random.Random()
-    base_path = os.path.join(folder, SCENE_BASE_NAME)
-    if not os.path.isfile(base_path):
-        raise ArenaImportError([f"нет {SCENE_BASE_NAME} в {folder}"])
-    with Image.open(base_path) as im:
-        if im.size != (ARENA_W, ARENA_H):
-            raise ArenaImportError([f"{SCENE_BASE_NAME} {im.size[0]}×{im.size[1]}, нужно {ARENA_W}×{ARENA_H}"])
+    walk_path = os.path.join(folder, MASK_NAME)
+    canvas = canvas_of(folder)
+    if canvas is None:
+        raise ArenaImportError(mask_problems(folder) or [f"{MASK_NAME}: холст не допустим"])
+    W, H = canvas
+    k = W / ARENA_W                                  # масштаб отступов относительно холста 1280×720
+    edge = int(round(SCENE_EDGE * k))                # полоса маски растёт вместе с холстом
+    if n_min is None or n_max is None:
+        d_min, d_max = scene_counts(W)
+        n_min, n_max = (d_min if n_min is None else n_min), (d_max if n_max is None else n_max)
     catalog = _catalog(folder)
     if len(catalog) < n_max:
         raise ArenaImportError([f"в наборе {len(catalog)} предметов, нужно не меньше {n_max}"])
-    walk = walkable_bytes(os.path.join(folder, MASK_NAME))
-    mask_rects = cover_rects(walk, ARENA_W, ARENA_H)
+    walk = walkable_bytes(walk_path, W, H)
+    mask_rects = cover_rects(walk, W, H)
     if len(mask_rects) > MAX_MASK_RECTS:
         raise ArenaImportError([f"маска дробная: {len(mask_rects)} прямоугольников > {MAX_MASK_RECTS}"])
-    start = find_start(walk, ARENA_W, ARENA_H)
-    cols, rows = ARENA_W // GRID_CELL, ARENA_H // GRID_CELL
+    start = find_start(walk, W, H)
+    cols, rows = W // GRID_CELL, H // GRID_CELL
     mask_grid = bytearray(cols * rows)
     _mark_rects(mask_grid, cols, rows, _inflate_all(mask_rects, SCENE_CLEAR_PX))
     start_cell = (start[0] // GRID_CELL, start[1] // GRID_CELL)
@@ -512,8 +537,8 @@ def random_scene(folder: str, rng=None, n_min: int = SCENE_N_MIN, n_max: int = S
         for f, w, h in order:
             ok = False
             for _try in range(SCENE_TRIES):
-                x = rng.randint(SCENE_EDGE, ARENA_W - SCENE_EDGE - w)
-                y = rng.randint(SCENE_EDGE, ARENA_H - SCENE_EDGE - h)
+                x = rng.randint(edge, W - edge - w)
+                y = rng.randint(edge, H - edge - h)
                 bb = (x, y, x + w, y + h)
                 if any(_bbox_gap(bb, b) < SCENE_GAP for b in boxes):
                     continue
@@ -535,7 +560,7 @@ def random_scene(folder: str, rng=None, n_min: int = SCENE_N_MIN, n_max: int = S
             if not ok:
                 continue  # предмет не влез — остальные всё равно ставим, пока не меньше n_min
         if len(placed) >= n_min:
-            return ArenaImport(folder=folder, arena_w=ARENA_W, arena_h=ARENA_H, background=base_path,
+            return ArenaImport(folder=folder, arena_w=W, arena_h=H, background=None,
                                schema="random", composed=False, placements=placed,
                                mask_rects=list(mask_rects), start=start)
     raise ArenaImportError([f"случайную сцену не собрать за {SCENE_SCENES} попыток"])

@@ -33,7 +33,8 @@ def test_scene_size_and_catalog() -> None:
     for seed in range(30):
         sc = AI.random_scene(FOLDER, random.Random(seed))
         n = len(sc.placements)
-        assert AI.SCENE_N_MIN <= n <= AI.SCENE_N_MAX, (seed, n)
+        lo, hi = AI.scene_counts(sc.arena_w)  # ход 39: число предметов — по холсту (2560: 12–18)
+        assert lo <= n <= hi, (seed, n)
         names = [p.sprite for p in sc.placements]
         assert len(set(names)) == n, ("повтор предмета", seed)
         assert set(names) <= catalog, seed
@@ -47,9 +48,10 @@ def test_start_clear_and_margins() -> None:
     for seed in range(30):
         sc = AI.random_scene(FOLDER, random.Random(seed))
         sx, sy = sc.start
+        edge = AI.SCENE_EDGE * sc.arena_w // AI.ARENA_W  # отступ от края масштабируется с холстом (ход 39)
         for p in sc.placements:
-            assert AI.SCENE_EDGE <= p.x and p.x + p.w <= AI.ARENA_W - AI.SCENE_EDGE, (seed, p.sprite)
-            assert AI.SCENE_EDGE <= p.y and p.y + p.h <= AI.ARENA_H - AI.SCENE_EDGE, (seed, p.sprite)
+            assert edge <= p.x and p.x + p.w <= sc.arena_w - edge, (seed, p.sprite)
+            assert edge <= p.y and p.y + p.h <= sc.arena_h - edge, (seed, p.sprite)
             for vx, vy, vw, vh in AI.visible_rects(os.path.join(FOLDER, p.sprite), p.x, p.y):
                 assert AI._rect_point_dist((vx, vy, vx + vw, vy + vh), sx, sy) >= AI.SCENE_START_CLEAR - 1e-6, (seed, p.sprite)
 
@@ -66,7 +68,7 @@ def test_collisions_follow_visible_part() -> None:
     for p in sc.placements:
         vis = AI.visible_rects(os.path.join(FOLDER, p.sprite), p.x, p.y)
         vx, vy, vw, vh = max(vis, key=lambda r: r[2] * r[3])
-        if vx - 80 < 0 or vx + vw + 200 > 1280:
+        if vx - 80 < 0 or vx + vw + 200 > sc.arena_w:  # ход 39: границы — холст сцены (2560)
             continue
         ry = vy + vh // 2
         if any(q.collidepoint(vx - 60, ry) for q in rects):
@@ -75,7 +77,7 @@ def test_collisions_follow_visible_part() -> None:
         box = pygame.Rect(vx, vy, vw, vh)
         min_d = 1e9
         for _ in range(240):  # обход сверху/снизу допустим — проверяем, что центр не входит в предмет
-            m.update(dt=1 / 60, px=vx + vw + 200.0, py=float(ry), arena_w=1280, arena_h=720,
+            m.update(dt=1 / 60, px=vx + vw + 200.0, py=float(ry), arena_w=sc.arena_w, arena_h=sc.arena_h,
                      obstacles=rects, enemy_bullets=[], walls=[])
             cx = min(max(m.x, box.left), box.right)
             cy = min(max(m.y, box.top), box.bottom)
@@ -91,7 +93,7 @@ def test_collisions_follow_visible_part() -> None:
 def test_passages_stay_open() -> None:
     for seed in range(30):
         sc = AI.random_scene(FOLDER, random.Random(seed))
-        cols, rows = AI.ARENA_W // AI.GRID_CELL, AI.ARENA_H // AI.GRID_CELL
+        cols, rows = sc.arena_w // AI.GRID_CELL, sc.arena_h // AI.GRID_CELL
         blocked = bytearray(cols * rows)
         AI._mark_rects(blocked, cols, rows, AI._inflate_all(sc.all_collision_rects(), AI.SCENE_CLEAR_PX))  # та же сетка, что в генераторе: тело радиуса 64
         start_cell = (sc.start[0] // AI.GRID_CELL, sc.start[1] // AI.GRID_CELL)
@@ -105,26 +107,42 @@ def test_two_runs_differ() -> None:
     b = LV.LevelRuntime(5, 0)
     la, lb = _layout(a.pack), _layout(b.pack)
     assert la != lb, "два захода подряд дали одну раскладку"
-    assert a.pack.background.endswith("arena-base.png") and b.pack.background.endswith("arena-base.png")
+    # ход 39: фона из набора нет (пол процедурный), предметы печатаются поверх; холст 2560×1440
+    assert a.pack.background is None and b.pack.background is None
     assert not a.pack.composed, "фон без спрайтов — спрайты печатаются при загрузке"
     from main import arena_import_floor  # noqa: E402
-    floor = arena_import_floor(a.pack)
-    assert floor.get_size() == (1280, 720), floor.get_size()
-    assert a.start_point() == (640.0, 360.0)
+    base = pygame.Surface((a.pack.arena_w, a.pack.arena_h))
+    floor = arena_import_floor(a.pack, base=base)
+    assert floor.get_size() == (2560, 1440), floor.get_size()
+    assert a.start_point() == (1280.0, 720.0), a.start_point()
     print(f"  два захода: {len(la)} и {len(lb)} предметов, раскладки различаются")
 
 
 def test_accepted_scene_lets_boss_reach_hero_from_ring_points() -> None:
     """Ход 35, исправление: принятая сцена проходит проверку босса (4 точки кольца × 2 стороны обхода)."""
     for seed in (1, 2, 3):
-        pack = LV._accepted_lab_scene(FOLDER, random.Random(seed), 6, 1280, 720)
-        assert LV._lab_boss_reaches(pack, 1280, 720, 6), f"сид {seed}: принятая сцена не проходит проверку босса"
+        pack = LV._accepted_lab_scene(FOLDER, random.Random(seed), 6, 2560, 1440)
+        assert LV._lab_boss_reaches(pack, 2560, 1440, 6), f"сид {seed}: принятая сцена не проходит проверку босса"
 
 
 def test_layout_without_any_valid_ring_point_is_rejected() -> None:
-    """Ход 35, закрытие: сид 22 — обе горизонтали от старта перекрыты, вертикали за краем. Проверки не было — отказ."""
-    pack = AI.random_scene(FOLDER, rng=random.Random(22))
-    assert not LV._lab_boss_reaches(pack, 1280, 720, 6), "раскладка без проверочных точек не должна приниматься"
+    """Ход 35, закрытие (ход 39: на холсте 2560×1440 сид 22 — не пример; пример — детерминированный).
+    Все четыре точки кольца 480 px перекрыты препятствиями — проверки не было, отказ (checked == 0)."""
+    import math
+    cx, cy = 1280, 720
+    rects = []
+    for k in range(4):
+        a = k * math.pi / 2
+        rects.append((int(cx + 480 * math.cos(a)) - 100, int(cy + 480 * math.sin(a)) - 100, 200, 200))
+    pack = AI.ArenaImport(folder=FOLDER, arena_w=2560, arena_h=1440, background=None, schema="random",
+                          composed=False, placements=[], mask_rects=rects, start=(cx, cy))
+    assert not LV._lab_boss_reaches(pack, 2560, 1440, 6), "кольцо без проверочных точек не должно приниматься"
+
+
+def test_layout_where_boss_cannot_reach_is_rejected() -> None:
+    """Сид 2 (ход 39, холст 2560×1440): проверка босса не доходит до героя — раскладка отклоняется."""
+    pack = AI.random_scene(FOLDER, rng=random.Random(2))
+    assert not LV._lab_boss_reaches(pack, 2560, 1440, 6), "раскладка, где босс не доходит, не должна приниматься"
 
 
 def test_fallback_is_seed_35_scene_and_it_passes_the_check() -> None:
@@ -132,12 +150,12 @@ def test_fallback_is_seed_35_scene_and_it_passes_the_check() -> None:
     saved = LV.LAB_SCENE_TRIES
     LV.LAB_SCENE_TRIES = 0
     try:
-        pack = LV._accepted_lab_scene(FOLDER, random.Random(5), 6, 1280, 720)
+        pack = LV._accepted_lab_scene(FOLDER, random.Random(5), 6, 2560, 1440)
     finally:
         LV.LAB_SCENE_TRIES = saved
     seed35 = AI.random_scene(FOLDER, rng=random.Random(LV.LAB_SCENE_FALLBACK_SEED))
     assert _layout(pack) == _layout(seed35) and pack.start == seed35.start, "откат не на сцену сида 35"
-    assert LV._lab_boss_reaches(seed35, 1280, 720, 6), "сид 35 не проходит проверку босса"
+    assert LV._lab_boss_reaches(seed35, 2560, 1440, 6), "сид 35 не проходит проверку босса"
 
 
 if __name__ == "__main__":

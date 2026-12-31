@@ -153,6 +153,15 @@ def covered_size(field_id: str, need_w: int, need_h: int) -> Tuple[int, int, int
     return k, min(sw * k, need_w), min(sh * k, need_h)
 
 
+def covers_arena(level_number: int, need_w: int, need_h: int) -> bool:
+    """Ход 39: поле уровня покрывает арену целиком (без клэмпа и без шва). Нет поля — False."""
+    fid = field_for_level(level_number)
+    if fid is None:
+        return False
+    _k, cw, ch = covered_size(fid, need_w, need_h)
+    return (cw, ch) == (need_w, need_h)
+
+
 def level_field_layers(level_number: int, need_w: int, need_h: int) -> Optional[Tuple[pygame.Surface, pygame.Rect]]:
     """Поле для уровня под арену: (поверхность, прямоугольник покрытия) или None."""
     fid = field_for_level(level_number)

@@ -161,7 +161,8 @@ def test_floor_is_prerendered_once_per_level():
     assert g.floor_surf is not None
     if g.level_rt.pack is not None:  # ход 38: импортная арена (кладбище L1) — пол = arena.png 1:1, без плиточной сетки
         ld = g.level_rt.level_def
-        assert g.floor_surf.get_size() == (ld.arena_w, ld.arena_h), "пол импортной арены — arena.png 1:1"
+        # ход 39: пакет без фона — процедурный пол (как L2–L10), не меньше арены; стены и предметы — поверх
+        assert g.floor_surf.get_width() >= ld.arena_w and g.floor_surf.get_height() >= ld.arena_h, g.floor_surf.get_size()
     else:
         cols, rows = len(g.floor_map[0]), len(g.floor_map)
         assert g.floor_surf.get_size() == (cols * 64, rows * 64), "пол — один пререндер на уровень"

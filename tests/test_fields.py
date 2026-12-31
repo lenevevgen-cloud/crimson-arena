@@ -51,6 +51,10 @@ def test_coverage_matches_arenas() -> None:
         k, cw, ch = F.covered_size(F.LEVEL_FIELD[n], lvl.arena_w, lvl.arena_h)
         assert k in (1, 2)
         # ход 27 (вариант A): поля L1–L10 покрывают арену целиком без клэмпа (hogg_01 только на L7: 2000 ≤ 2048)
+        # ход 39: L6 — холст 2560, поле lab_02 покрывает 2048 px: поле не накладывается (covers_arena == False)
+        if n == 6:
+            assert (cw, ch) == (2048, lvl.arena_h) and not F.covers_arena(n, lvl.arena_w, lvl.arena_h), (cw, ch)
+            continue
         assert (cw, ch) == (lvl.arena_w, lvl.arena_h), n
 
 

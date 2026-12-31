@@ -171,8 +171,8 @@ LEVELS: List[LevelDef] = [
         level_num=1,
         name="Уровень 1: Застава",
         subtitle="Первые волны мертвецов",
-        arena_w=1280,   # ход 38: кладбище — арена ai3__V2 (1280×720), маска periметра (черновик)
-        arena_h=720,
+        arena_w=2560,   # ход 39: кладбище — холст 2560×1440 (маска и предметы из пакета, пол — процедурный, как L2–L10)
+        arena_h=1440,
         hp_scale=1.0,
         speed_scale=1.0,
         obstacles=[],   # ход 38: старые ящики уровня убраны — препятствия задаёт набор (как у лаборатории)
@@ -280,8 +280,8 @@ LEVELS: List[LevelDef] = [
         level_num=6,
         name="Уровень 6: Лаборатория",
         subtitle="Плотные волны и Танки",
-        arena_w=1280,   # ход 32, п.9.3: арена набора лаборатории (arena.png 1280×720)
-        arena_h=720,
+        arena_w=2560,   # ход 39: холст набора лаборатории 2560×1440 (маска ×2, пол — процедурный, как L2–L10)
+        arena_h=1440,
         hp_scale=1.68,
         speed_scale=1.16,
         obstacles=[],   # ход 32: старые тайлы уровня убраны — препятствия и фон задаёт набор (arena_pack)
@@ -521,7 +521,13 @@ class LevelRuntime:
         top = max(margin, cam_y - 30)
         bottom = min(ah - margin, cam_y + screen_h + 30)
         if self.spawn_box is not None:  # ход 38: спавн только внутри проходимого интерьера, с запасом от стены
-            left, top, right, bottom = self.spawn_box
+            # ход 39: коробка интерьера ∩ окно камеры (кромка экрана ± 30 px) — спавн у экрана, не по всему полю.
+            # Пустое пересечение (камера целиком за интерьером) — сама коробка интерьера.
+            bl, bt, br, bb = self.spawn_box
+            wl, wt, wr, wb = left, top, right, bottom
+            left, top, right, bottom = max(bl, wl), max(bt, wt), min(br, wr), min(bb, wb)
+            if right <= left or bottom <= top:
+                left, top, right, bottom = bl, bt, br, bb
         fallback = (left, top)
         for _ in range(SPAWN_ATTEMPTS):
             side = random.randint(0, 3)

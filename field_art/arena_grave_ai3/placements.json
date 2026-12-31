@@ -1,5 +1,154 @@
 {
  "schema": "lab-placements/v2",
- "canvas": {"width": 1280, "height": 720},
- "placements": []
+ "canvas": {
+  "width": 2560,
+  "height": 1440
+ },
+ "placements": [
+  {
+   "file": "sprites/00_stone_cross.png",
+   "x": 268,
+   "y": 208,
+   "id": "stone_cross"
+  },
+  {
+   "file": "sprites/01_rounded_slab.png",
+   "x": 491,
+   "y": 172,
+   "id": "rounded_slab"
+  },
+  {
+   "file": "sprites/02_broken_headstone.png",
+   "x": 352,
+   "y": 454,
+   "id": "broken_headstone"
+  },
+  {
+   "file": "sprites/03_withered_bush.png",
+   "x": 596,
+   "y": 373,
+   "id": "withered_bush"
+  },
+  {
+   "file": "sprites/04_rubble.png",
+   "x": 961,
+   "y": 185,
+   "id": "rubble"
+  },
+  {
+   "file": "sprites/05_skull_ground.png",
+   "x": 1383,
+   "y": 190,
+   "id": "skull_ground"
+  },
+  {
+   "file": "sprites/06_sarcophagus.png",
+   "x": 1930,
+   "y": 186,
+   "id": "sarcophagus"
+  },
+  {
+   "file": "sprites/07_rubble.png",
+   "x": 2051,
+   "y": 390,
+   "id": "rubble"
+  },
+  {
+   "file": "sprites/08_arched_stele.png",
+   "x": 2285,
+   "y": 279,
+   "id": "arched_stele"
+  },
+  {
+   "file": "sprites/09_iron_fence.png",
+   "x": 190,
+   "y": 644,
+   "id": "iron_fence"
+  },
+  {
+   "file": "sprites/10_urn.png",
+   "x": 326,
+   "y": 672,
+   "id": "urn"
+  },
+  {
+   "file": "sprites/11_skull_ground.png",
+   "x": 333,
+   "y": 860,
+   "id": "skull_ground"
+  },
+  {
+   "file": "sprites/12_ledger_slab.png",
+   "x": 262,
+   "y": 1042,
+   "id": "ledger_slab"
+  },
+  {
+   "file": "sprites/13_dry_root.png",
+   "x": 551,
+   "y": 1158,
+   "id": "dry_root"
+  },
+  {
+   "file": "sprites/14_stone_cross.png",
+   "x": 900,
+   "y": 1118,
+   "id": "stone_cross"
+  },
+  {
+   "file": "sprites/15_bone_scatter.png",
+   "x": 1149,
+   "y": 1150,
+   "id": "bone_scatter"
+  },
+  {
+   "file": "sprites/16_withered_bush.png",
+   "x": 1445,
+   "y": 1126,
+   "id": "withered_bush"
+  },
+  {
+   "file": "sprites/17_lantern.png",
+   "x": 2130,
+   "y": 650,
+   "id": "lantern"
+  },
+  {
+   "file": "sprites/18_dry_root.png",
+   "x": 2174,
+   "y": 864,
+   "id": "dry_root"
+  },
+  {
+   "file": "sprites/19_bone_scatter.png",
+   "x": 1930,
+   "y": 952,
+   "id": "bone_scatter"
+  },
+  {
+   "file": "sprites/20_broken_fence.png",
+   "x": 2171,
+   "y": 1114,
+   "id": "broken_fence"
+  },
+  {
+   "file": "sprites/21_obelisk.png",
+   "x": 1117,
+   "y": 553,
+   "id": "obelisk"
+  },
+  {
+   "file": "sprites/22_broken_headstone.png",
+   "x": 1280,
+   "y": 490,
+   "id": "broken_headstone"
+  },
+  {
+   "file": "sprites/23_rounded_slab.png",
+   "x": 1272,
+   "y": 731,
+   "id": "rounded_slab"
+  }
+ ],
+ "source": "ai3__V2 deliverables/placements.json, координаты ×2, размер и поворот применены к PNG"
 }

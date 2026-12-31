@@ -99,6 +99,7 @@ def test_bosses_reach_hero_on_lab_without_leaving_arena() -> None:
         for seed in (1, 2, 3, 4):
             LV.LAB_SCENE_SEED = seed
             rt = LV.LevelRuntime(5, 0)
+            AW, AH = rt.level_def.arena_w, rt.level_def.arena_h  # ход 39: L6 — 2560×1440
             obs, walls = rt.obstacle_rects, rt.wall_rects()
             px, py = rt.start_point()
             rng = random.Random(seed * 17)
@@ -117,8 +118,8 @@ def test_bosses_reach_hero_on_lab_without_leaving_arena() -> None:
                 tries = 0
                 while len(pts) < 2 and tries < 200000:
                     tries += 1
-                    x = rng.uniform(72 + R, 1280 - 72 - R)
-                    y = rng.uniform(72 + R, 720 - 72 - R)
+                    x = rng.uniform(72 + R, AW - 72 - R)
+                    y = rng.uniform(72 + R, AH - 72 - R)
                     if math.hypot(x - px, y - py) < 320 or not clear(x, y, R):
                         continue
                     pts.append((x, y))
@@ -128,9 +129,9 @@ def test_bosses_reach_hero_on_lab_without_leaving_arena() -> None:
                     reached = None
                     for f in range(60 * 30):
                         lx, ly = m.x, m.y
-                        m.update(dt=1 / 60, px=px, py=py, arena_w=1280, arena_h=720, obstacles=obs, enemy_bullets=[], walls=walls)
+                        m.update(dt=1 / 60, px=px, py=py, arena_w=AW, arena_h=AH, obstacles=obs, enemy_bullets=[], walls=walls)
                         assert math.hypot(m.x - lx, m.y - ly) <= 12, ("босс прыгнул", seed, role, f, m.x, m.y)
-                        assert 0 <= m.x <= 1280 and 0 <= m.y <= 720, ("босс вышел за арену", seed, role, m.x, m.y)
+                        assert 0 <= m.x <= AW and 0 <= m.y <= AH, ("босс вышел за арену", seed, role, m.x, m.y)
                         if math.hypot(m.x - px, m.y - py) <= m.radius + 30:
                             reached = f
                             break

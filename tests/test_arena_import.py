@@ -99,7 +99,9 @@ def test_each_violation_reported() -> None:
 def test_missing_files_and_version() -> None:
     d = tempfile.mkdtemp(prefix="arena_empty_")
     probs = AI.problems(d)
-    assert "нет arena.png" in probs and "нет placements.json" in probs and "нет mask.png" in probs, probs
+    # ход 39: arena.png необязателен (пол строит игра); без маски и placements — нарушения
+    assert "нет placements.json" in probs and "нет mask.png" in probs, probs
+    assert not any("arena.png" in p for p in probs), probs
     d2 = tempfile.mkdtemp(prefix="arena_ver_")
     _make_arena(d2)
     with open(os.path.join(d2, "placements.json"), "w", encoding="utf-8") as f:
@@ -113,18 +115,20 @@ LAB_AI4 = os.path.join(ROOT, "field_art", "arena_lab_ai4")
 
 def test_lab_ai4_adapter_v2() -> None:
     """Ход 32, основной набор лаборатории lab/ai4 (схема lab-placements/v2).
-    Адаптер: все спрайты decor (разметки нет), arena.png уже содержит спрайты (composed), периметр маски — стены.
+    Адаптер: разметка obstacle с коллизией (ход 34), фон не нужен (ход 39), периметр маски — стены.
     Поставка reports/step30.4/biomes/lab/ai4 не переписана; копия — field_art/arena_lab_ai4."""
     assert AI.problems(LAB_AI4) == [], AI.problems(LAB_AI4)
     a = AI.load(LAB_AI4)
-    assert a.schema == "v2" and a.composed, (a.schema, a.composed)
+    # ход 39: холст 2560×1440, arena.png перенесён в archive/ — фон не используется, предметы печатаются поверх пола
+    assert a.schema == "v2" and not a.composed and a.background is None, (a.schema, a.composed, a.background)
+    assert (a.arena_w, a.arena_h) == (2560, 1440), (a.arena_w, a.arena_h)
     # ход 34: игровая копия — 18 предметов s01–s18 (s19–s24 удалены из игры), разметка obstacle в placements.json
     assert len(a.placements) == 18, len(a.placements)
     assert {p.layer for p in a.placements} == {"obstacle"} and all(p.collide for p in a.placements)
     assert a.collision_rects() and all(w > 0 and h > 0 for _, _, w, h in a.collision_rects()), "коллизии по видимой части"
-    assert sorted(a.mask_rects) == sorted([(0, 0, 1280, 72), (1208, 72, 72, 576), (0, 72, 72, 576), (0, 648, 1280, 72)]), a.mask_rects
-    assert a.start == (640, 360), a.start  # центр — проходим по маске (чёрное)
-    print("  лаборатория ai4: v2 принята; 24 спрайта — decor (композит в arena.png); периметр маски 72 px — стены")
+    assert sorted(a.mask_rects) == sorted([(0, 0, 2560, 144), (2416, 144, 144, 1152), (0, 144, 144, 1152), (0, 1296, 2560, 144)]), a.mask_rects
+    assert a.start == (1280, 720), a.start  # центр — проходим по маске (чёрное)
+    print("  лаборатория ai4 (2560×1440): v2 принята; 18 предметов — obstacle с коллизией, фон не нужен; периметр маски 144 px — стены")
 
 
 def test_v2_violations_reported() -> None:
@@ -173,8 +177,40 @@ def test_cover_rects_is_exact_union() -> None:
     print("  покрытие маски: 12 случайных масок — объединение точно совпадает с непроходимыми пикселями")
 
 
+def test_fractured_mask_guard() -> None:
+    """Ход 39: предохранитель MAX_MASK_RECTS. Шахматка 2560x1440 (тысячи прямоугольников) — ошибка импорта;
+    готовые маски кладбища и лаборатории проходят (замер: 5 и 4 прямоугольника)."""
+    import random as _random
+    field = os.path.join(ROOT, "field_art")
+    d = tempfile.mkdtemp(prefix="arena_frac_")
+    folder = os.path.join(d, "arena_lab_ai4")
+    shutil.copytree(os.path.join(field, "arena_lab_ai4"), folder)
+    W, H = 2560, 1440
+    img = Image.new("L", (W, H), 255)
+    px = img.load()
+    for y in range(0, H, 32):
+        for x in range(0, W, 32):
+            if ((x // 32) + (y // 32)) % 2 == 0:
+                for yy in range(y, y + 32):
+                    for xx in range(x, x + 32):
+                        px[xx, yy] = 0
+    img.save(os.path.join(folder, AI.MASK_NAME))
+    try:
+        AI.random_scene(folder, rng=_random.Random(1))
+    except AI.ArenaImportError as e:
+        assert "дробн" in str(e), str(e)
+    else:
+        raise AssertionError("дробная маска прошла импорт: предохранитель не сработал")
+    for name in ("arena_grave_ai3", "arena_lab_ai4"):
+        walk = AI.walkable_bytes(os.path.join(field, name, AI.MASK_NAME), W, H)
+        n = len(AI.cover_rects(walk, W, H))
+        assert n <= AI.MAX_MASK_RECTS, (name, n)
+    print(f"  предохранитель маски: шахматка отклонена, готовые маски в пределе {AI.MAX_MASK_RECTS}")
+
+
 def main() -> int:
     test_cover_rects_is_exact_union()
+    test_fractured_mask_guard()
     test_valid_import_and_collisions()
     test_each_violation_reported()
     test_missing_files_and_version()

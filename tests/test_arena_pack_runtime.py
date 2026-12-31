@@ -138,33 +138,36 @@ def test_fuzz_lab_level6_no_exit() -> None:
 
 
 def test_level6_is_lab_set() -> None:
-    """Ход 32: уровень 6 — носитель набора лаборатории; старые тайлы уровня убраны, арена 1280×720."""
+    """Ход 32, ход 39: уровень 6 — носитель набора лаборатории; холст 2560×1440, препятствий-тайлов нет, фон процедурный."""
     lvl = LV.LEVELS[5]
-    assert lvl.arena_pack == "field_art/arena_lab_ai4" and (lvl.arena_w, lvl.arena_h) == (1280, 720), lvl
+    assert lvl.arena_pack == "field_art/arena_lab_ai4" and (lvl.arena_w, lvl.arena_h) == (2560, 1440), lvl
     assert lvl.obstacles == [], lvl.obstacles
     rt = LV.LevelRuntime(5, 0)
-    # ход 34: импорт — коллизии по видимой части 18 предметов + 4 полосы периметра маски
+    assert rt.pack.background is None, "ход 39: arena.png набора в archive/, пол строит игра"
+    # импорт: коллизии по видимой части предметов сцены + 4 полосы периметра маски
     assert len(rt.obstacles) == 0 and len(rt.import_rects) == len(rt.pack.all_collision_rects()), (len(rt.obstacles), len(rt.import_rects))
     sx, sy = rt.start_point()
     for r in rt.obstacle_rects:
         assert _rect_dist(sx, sy, r) >= PL.PLAYER_RADIUS, (r, sx, sy)
-    print(f"  уровень 6: арена 1280×720, препятствий-тайлов 0, периметр 4 полосы, старт ({sx:.0f}, {sy:.0f}) свободен")
+    print(f"  уровень 6: холст 2560×1440, препятствий-тайлов 0, периметр 4 полосы, старт ({sx:.0f}, {sy:.0f}) свободен")
 
 
-def test_lab_floor_not_double_printed() -> None:
-    """Схема v2: arena.png уже содержит спрайты — пол = arena.png пиксель в пиксель (без повторной печати)."""
+def test_lab_floor_walls_and_props() -> None:
+    """Ход 39: пол L6 без фона — процедурный базовый слой; стены по маске нарисованы, предметы набора напечатаны."""
     import main as M
     pack = AI.load(os.path.join(ROOT_DIR, "field_art", "arena_lab_ai4"))
-    surf = M.arena_import_floor(pack)
-    raw = pygame.image.load(pack.background)
-    assert surf.get_size() == (1280, 720)
-    for (x, y) in ((5, 5), (640, 360), (1000, 500), (300, 600)):
-        assert surf.get_at((x, y))[:3] == raw.get_at((x, y))[:3], (x, y)
-    print("  пол лаборатории: arena.png без повторной печати спрайтов (v2 composed)")
+    base = pygame.Surface((pack.arena_w, pack.arena_h))
+    base.fill((200, 200, 200))
+    surf = M.arena_import_floor(pack, base=base)
+    assert surf.get_size() == (2560, 1440), surf.get_size()
+    M.paint_mask_walls(surf, pack.mask_rects)
+    assert surf.get_at((1000, 40))[:3] != (200, 200, 200), "верхняя стена не нарисована"
+    assert surf.get_at((1000, 720))[:3] == (200, 200, 200), "внутри поля пол не должен меняться стенами"
+    print("  пол лаборатории: стены по маске нарисованы, предметы набора печатаются поверх процедурного слоя")
 
 
 def _fuzz_run(rt, walk, frames):
-        aw, ah = 1280, 720
+        aw, ah = rt.level_def.arena_w, rt.level_def.arena_h  # ход 39: размер мира — из уровня (2560×1440 на L1/L6)
         obstacles = rt.obstacle_rects
         p = PL.Player(*rt.start_point())
         rnd = random.Random(31)

@@ -124,10 +124,11 @@ def test_marker_drawn_only_in_freeze() -> None:
     g.state = M.STATE_PLAYING
     g._fade_t = 0.0  # входной фейд уровня не должен закрывать кадр
     g.player.x, g.player.y = 500.0, 400.0
+    g._update_camera()  # ход 39: камера ставится от героя (как в update); мир 2560×1440, старт камеры не совпадает с 500,400
     g.draw()
 
     def box() -> tuple:
-        sx, sy = int(g.player.x - g.cam_x), int(g.player.y + juice.DEATH_MARKER_DY - g.cam_y)  # камера сглаженная
+        sx, sy = int(g.player.x - g.cam_x), int(g.player.y + juice.DEATH_MARKER_DY - g.cam_y)
         return (sx - 22, sy - 12, sx + 23, sy + 13)
 
     assert len(_e2_pixels(g.screen, box())) == 0, "вне заморозки маркера нет"

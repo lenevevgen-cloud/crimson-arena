@@ -25,6 +25,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import pygame
 import display as screen_modes  # режимы экрана (шаг 29б)
 from juice import GUILLO_FLASH_S  # вспышка импульса Гильотины (шаг 29б)
+from juice import ambient_count  # ход 39: точки фона по площади мира (пакетный уровень)
 import juice as juice_fx  # VISUAL_JUICE читается в момент попадания: харнесс выключает его на ходу (шаг 30.1)
 
 import skilltree
@@ -413,10 +414,28 @@ def floor_variant_index(gx: int, gy: int, level_number: int) -> int:
 WINDOW_TITLE = "Crimson Arena — шутер на выживание"  # заголовок окна ОС (шаг 30, часть 3, п.7)
 
 
-def arena_import_floor(pack) -> pygame.Surface:
-    """Пол импортной арены (ход 31, п.2; ход 32): arena.png 1280×720 без масштабирования.
-    Схема v1 — спрайты печатаются поверх фона. Схема v2 (набор лаборатории) — arena.png уже содержит спрайты, печать пропускается."""
-    surf = pygame.image.load(pack.background).convert()
+def paint_mask_walls(surf: pygame.Surface, rects) -> None:
+    """Стены по маске на процедурном полу (ход 39): непроходимые прямоугольники маски — тёмный камень с рамкой.
+    Временный вид до новых ИИ-фонов 2560×1440 (фаза 2, решение автора): коллизия идёт от маски, рамка — только видимость."""
+    base, edge, rim = (52, 46, 50), (96, 88, 92), (24, 20, 24)
+    for (x, y, w, h) in rects:
+        surf.fill(base, (x, y, w, h))
+        surf.fill(rim, (x, y, w, 3))
+        surf.fill(rim, (x, y + h - 3, w, 3))
+        surf.fill(rim, (x, y, 3, h))
+        surf.fill(rim, (x + w - 3, y, 3, h))
+        surf.fill(edge, (x + 3, y + 3, w - 6, 3) if w >= h else (x + 3, y + 3, 3, h - 6))  # подсветка по длинной стороне
+
+
+def arena_import_floor(pack, base: Optional[pygame.Surface] = None) -> pygame.Surface:
+    """Пол импортной арены (ход 31, п.2; ход 32; ход 39).
+    С фоном (arena.png): схема v1 — спрайты печатаются поверх фона; схема v2 — arena.png уже содержит спрайты, печать пропускается.
+    Без фона (ход 39): пол — переданный процедурный base; спрайты набора печатаются поверх."""
+    if pack.background is not None:
+        surf = pygame.image.load(pack.background).convert()
+    else:
+        assert base is not None, "пакет без arena.png: нужен процедурный пол"
+        surf = base
     if pack.composed:
         return surf
     cache: dict = {}
@@ -669,15 +688,25 @@ class Game:
         tiles = level_tileset(self.assets, lvl)
         rows, cols = len(self.floor_map), len(self.floor_map[0])
         pack = self.level_rt.pack if self.level_rt is not None else None
-        if pack is not None:
-            # ход 31, п.2: импортная арена — фон arena.png, спрайты печатаются по порядку placements (один раз)
+        if pack is not None and pack.background is not None:
+            # ход 31, п.2: импортная арена с фоном arena.png, спрайты печатаются по порядку placements (один раз)
             self.floor_surf = arena_import_floor(pack)
         else:
             self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
-            self._apply_level_field(lvl)
+            if pack is None or arena_fields.covers_arena(lvl, self.level_rt.level_def.arena_w, self.level_rt.level_def.arena_h):
+                self._apply_level_field(lvl)  # ход 39: на импортном мире поле — только при полном покрытии (без шва)
+            if pack is not None:
+                # ход 39: пакет без фона — пол как на L2–L10, стены по маске, предметы набора поверх
+                paint_mask_walls(self.floor_surf, pack.mask_rects)
+                self.floor_surf = arena_import_floor(pack, base=self.floor_surf)
         self._apply_obstacle_debug(lvl)  # ход 28: отладка масок; OBSTACLE_DEBUG = none — не рисует
         self.particles.floor_sink = self._stamp_floor
-        self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl)  # фон биома, сид — номер уровня
+        if pack is not None and pack.background is None:  # ход 39: пакетный мир 2560×1440 — точки фона по площади арены
+            aw_, ah_ = self.level_rt.level_def.arena_w, self.level_rt.level_def.arena_h
+            self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl,
+                                   count=ambient_count(aw_, ah_))
+        else:
+            self.ambient = Ambient(cols * 64, rows * 64, theme_for_level(lvl), lvl)  # фон биома, сид — номер уровня
 
     def _apply_obstacle_debug(self, lvl: int) -> None:
         """Ход 28: отладочный слой клеток масок поверх пола. По умолчанию (none) — ничего не делает;

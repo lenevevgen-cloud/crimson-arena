@@ -53,6 +53,12 @@ VIGNETTE_COLOR = (200, 22, 28) # цвет краёв при низком HP: п�
 
 # Фоновые объекты по биому (ТЗ 20–30 штук на уровень)
 AMBIENT_COUNT = 24
+AMBIENT_REF_AREA = 1280 * 720  # ход 39: плотность AMBIENT_COUNT — на кадр 1280×720
+
+
+def ambient_count(width: int, height: int) -> int:
+    """Число точек фона по площади мира (ход 39): на 1280×720 — AMBIENT_COUNT, на 2560×1440 — ×4."""
+    return max(1, round(AMBIENT_COUNT * width * height / AMBIENT_REF_AREA))
 
 
 # ---------------------------------------------------------------------------
@@ -445,14 +451,14 @@ AMBIENT_STYLE = {
 
 
 class Ambient:
-    def __init__(self, width: int, height: int, theme: str, seed: int) -> None:
+    def __init__(self, width: int, height: int, theme: str, seed: int, count: int = AMBIENT_COUNT) -> None:
         rng = random.Random(f"ambient-{theme}-{seed}")
         self.color, self.r = AMBIENT_STYLE.get(theme, AMBIENT_STYLE["default"])
         self.w, self.h = width, height
-        # элемент: [x, y, phase, speed]
+        # элемент: [x, y, phase, speed]; count — число точек (ход 39: по площади мира, см. ambient_count)
         self.items = [
             [rng.uniform(0, width), rng.uniform(0, height), rng.uniform(0, math.tau), rng.uniform(8.0, 18.0)]
-            for _ in range(AMBIENT_COUNT)
+            for _ in range(count)
         ]
         self.t = 0.0
 

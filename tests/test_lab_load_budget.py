@@ -24,7 +24,7 @@ import levels as LV  # noqa: E402
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "field_art", "arena_lab_ai4")
 BUDGET_S = 2.5
-W, H = 1280, 720
+W, H = 2560, 1440  # ход 39: холст лаборатории на L6
 
 
 def test_budget_constants() -> None:
@@ -34,11 +34,11 @@ def test_budget_constants() -> None:
 
 def test_worst_case_real_failing_seed_within_budget() -> None:
     t0 = time.perf_counter()
-    pack = LV._accepted_lab_scene(FOLDER, random.Random(4), 6, W, H)  # сид 4: первая попытка не проходит проверку
+    pack = LV._accepted_lab_scene(FOLDER, random.Random(2), 6, W, H)  # сид 2 (холст 2560×1440): первая попытка не проходит проверку
     dt = time.perf_counter() - t0
     assert pack is not None
     assert dt <= BUDGET_S, f"загрузка {dt:.2f} с > бюджет {BUDGET_S} с"
-    print(f"  сид 4 (провал первой попытки): {dt:.2f} с")
+    print(f"  сид 2 (провал первой попытки, холст 2560×1440): {dt:.2f} с")
 
 
 def test_worst_case_both_attempts_fail_within_budget() -> None:
@@ -46,7 +46,7 @@ def test_worst_case_both_attempts_fail_within_budget() -> None:
     LV._lab_boss_reaches = lambda *a, **k: False  # обе попытки провалены: два подбора + откат
     try:
         t0 = time.perf_counter()
-        pack = LV._accepted_lab_scene(FOLDER, random.Random(4), 6, W, H)
+        pack = LV._accepted_lab_scene(FOLDER, random.Random(2), 6, W, H)
         dt = time.perf_counter() - t0
     finally:
         LV._lab_boss_reaches = saved
