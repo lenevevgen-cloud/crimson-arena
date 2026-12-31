@@ -554,6 +554,20 @@ class LevelRuntime:
                     break
             if not blocked:
                 return pt
+        # ход 39 (поправка): в окне камеры не нашлось точки вне зоны препятствий (кладбище: неровная кромка
+        # живописи, зона роста ~100 px). Раньше возвращалась последняя испытанная точка — иногда внутри стены.
+        # Теперь — точки коробки интерьера (зона, затем только «не внутри прямоугольника препятствия»).
+        bl, bt, br, bb = self.spawn_box if self.spawn_box is not None else (margin, margin, aw - margin, ah - margin)
+        grow = (SPAWN_CLEAR_RADIUS + (body_r if body_r is not None else MAX_REGULAR_RADIUS)) * 2
+        rects = self.obstacle_rects
+        for zone_grow in (grow, 0):
+            for _ in range(SPAWN_ATTEMPTS * 8):
+                pt = (random.uniform(bl, br), random.uniform(bt, bb))
+                if math.hypot(pt[0] - player_x, pt[1] - player_y) < MIN_SPAWN_DIST_TO_PLAYER:
+                    continue
+                if any((r.inflate(zone_grow, zone_grow) if zone_grow else r).collidepoint(pt) for r in rects):
+                    continue
+                return pt
         return fallback
 
     def _roll_elite(self, wave_k: int, monsters: List[Monster]) -> bool:

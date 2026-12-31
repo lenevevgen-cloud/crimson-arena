@@ -693,11 +693,15 @@ class Game:
             self.floor_surf = arena_import_floor(pack)
         else:
             self.floor_surf = bake_floor(cols, rows, 64, lambda c, r: tiles[f"floor_{floor_variant_index(c, r, lvl)}"])
-            if pack is None or arena_fields.covers_arena(lvl, self.level_rt.level_def.arena_w, self.level_rt.level_def.arena_h):
+            covers = pack is not None and arena_fields.covers_arena(lvl, self.level_rt.level_def.arena_w, self.level_rt.level_def.arena_h)
+            if pack is None or covers:
                 self._apply_level_field(lvl)  # ход 39: на импортном мире поле — только при полном покрытии (без шва)
             if pack is not None:
-                # ход 39: пакет без фона — пол как на L2–L10, стены по маске, предметы набора поверх
-                paint_mask_walls(self.floor_surf, pack.mask_rects)
+                # ход 39: пакет без фона — пол как на L2–L10, стены по маске, предметы набора поверх.
+                # Поле покрывает арену (кладбище): живопись уже показывает кромку — плоские стены поверх не рисуются
+                # (маска — только коллизия, контур совпадает с кладкой поля).
+                if not covers:
+                    paint_mask_walls(self.floor_surf, pack.mask_rects)
                 self.floor_surf = arena_import_floor(pack, base=self.floor_surf)
         self._apply_obstacle_debug(lvl)  # ход 28: отладка масок; OBSTACLE_DEBUG = none — не рисует
         self.particles.floor_sink = self._stamp_floor

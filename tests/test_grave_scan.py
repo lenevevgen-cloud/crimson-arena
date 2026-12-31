@@ -1,7 +1,7 @@
 """Ход 39: L1 (кладбище, холст 2560×1440) — скан достижимости и проверка расписания босса.
 
 Решения автора (ход 39): «босс и достижимость сканов L1 обязательны». Босса на L1 по расписанию нет (boss_schedule,
-LevelDef.waves без has_boss) — проверяем это явно. Скан достижимости: 40 стартовых точек внутри интерьера маски;
+LevelDef.waves без has_boss) — проверяем это явно. Скан достижимости: 40 стартовых точек внутри коробки интерьера (свободные по маске);
 из каждой точки достижима вся свободная площадь (сетка 8 px, препятствия раздуты на радиус героя).
 Запуск: python tests/test_grave_scan.py
 """
@@ -45,20 +45,19 @@ def test_reachability_scan_40_starts() -> None:
     AI._mark_rects(blocked, cols, rows, AI._inflate_all(pack.all_collision_rects(), RADIUS))
     free = blocked.count(0)
     rng = random.Random(39)
-    # 40 стартов: детерминированная сетка по интерьеру + равномерный шум; только свободные клетки
-    starts = []
-    xs = [200 + i * 2000 // 9 for i in range(10)]
-    ys = [200 + j * 1000 // 5 for j in range(6)]  # 60 кандидатов; свободные — первые 40
-    for x in xs:
-        for y in ys:
-            starts.append((x + rng.randint(-40, 40), y + rng.randint(-40, 40)))
+    # 40 стартов: детерминированная выборка точек внутри коробки интерьера (ход 39, поправка — маска по живописи
+    # неровная, сетка давала 39 свободных точек из 60); берём только точки вне препятствий (клетка сетки свободна)
+    rt = LV.LevelRuntime(0, 0)
+    bl, bt, br, bb = rt.spawn_box
+    starts = [(rng.randint(bl, br), rng.randint(bt, bb)) for _ in range(4000)]
     free_starts = []
     for (x, y) in starts:
         c, r = x // cell, y // cell
         if 0 <= c < cols and 0 <= r < rows and not blocked[r * cols + c]:
             free_starts.append((x, y))
-    assert len(free_starts) >= SCAN_STARTS, (len(free_starts), "мало свободных стартов для скана")
-    free_starts = free_starts[:SCAN_STARTS]
+            if len(free_starts) == SCAN_STARTS:
+                break
+    assert len(free_starts) == SCAN_STARTS, (len(free_starts), "мало свободных стартов для скана")
     worst = None
     for (x, y) in free_starts:
         reach = AI._reach_stats(blocked, cols, rows, (x // cell, y // cell))[1]
