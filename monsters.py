@@ -617,6 +617,7 @@ class Pickup:
     bob_phase: float = 0.0
     value: int = 0  # для coin — номинал в монетах
     ttl: Optional[float] = None  # оружие на полу при полных слотах: секунды до исчезновения (шаг 27 E)
+    ammo: Optional[int] = None   # ход 40: снимок запаса патронов при броске оружия; подъём возвращает ровно его (None — стартовый запас)
     hinted: bool = False         # подсказка «зажми [F] + 1-4» у этого дропа уже показана
     spin: float = 0.0            # монета: время вращения, с (кадр = spin / SPIN_FRAME_S, шаг 30.3 H)
     pull_from: Optional[Tuple[float, float]] = None  # монета: старт дуги подбора; None — подбора нет

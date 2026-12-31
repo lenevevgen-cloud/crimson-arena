@@ -1048,26 +1048,30 @@ class HUD:
         tmp.set_alpha(DASH_RING_ALPHA)
         surf.blit(tmp, (int(sx) - size // 2, int(sy) - size // 2))
 
-    def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int) -> None:
-        """Таймер оружия на полу (шаг 27 E, N15 ход 10, вариант «а» — решение автора). Рисуется ПОСЛЕ препятствий
-        (main.py): цифры не перекрываются ящиком/колонной. Крупные цифры над дропом на тёмной плашке P00:
-        целые секунды (`lg`), десятые мельче («19,4»). Последние 5 секунд — красным и мигает (пропуск кадров раз в 150 мс)."""
-        tenths = max(0, int(ttl * 10 + 1e-9))
-        whole, frac = tenths // 10, tenths % 10
+    def draw_floor_timer(self, surf: pygame.Surface, sx: int, sy: int, ttl: float, now_ms: int,
+                         total: float = 20.0) -> None:
+        """Таймер оружия на полу — привязан к предмету (ход 40, решение автора; до хода 40 — крупные цифры).
+        Тонкая полоска остатка над спрайтом и мелкие целые секунды над ней, в масштабе игрового мира.
+        Без затемнения экрана и без крупного шрифта. Последние 5 с — красным и мигает (пропуск фазы).
+        Рисуется ПОСЛЕ препятствий (main.py), чтобы ящик или колонна не перекрывали полоску."""
+        if ttl <= 0.0:
+            return
         urgent = ttl <= 5.0
         if urgent and (now_ms // 150) % 2 == 1:
-            return  # мигание: в «выключенной» фазе число не рисуем
+            return  # мигание: в «выключенной» фазе полоска и цифры не рисуются
         col = HT.DANGER if urgent else HT.GOLD_LT
-        w_txt = HT.render(str(whole), "lg", col)
-        f_txt = HT.render(f",{frac}", "xs", col)
-        x0 = sx - (w_txt.get_width() + f_txt.get_width()) // 2
-        y = sy - 56
-        pad = 4
-        plate = pygame.Rect(x0 - pad, y - pad, w_txt.get_width() + f_txt.get_width() + 2 * pad,
-                            w_txt.get_height() + 2 * pad)
-        pygame.draw.rect(surf, HT.PALETTE["P00"], plate, border_radius=4)
-        surf.blit(w_txt, (x0, y))
-        surf.blit(f_txt, (x0 + w_txt.get_width(), y + 8))
+        bw, bh = 28, 3
+        x, y = sx - bw // 2, sy - 22
+        frac = max(0.0, min(1.0, ttl / total))
+        pygame.draw.rect(surf, HT.PALETTE["P00"], (x - 1, y - 1, bw + 2, bh + 2), border_radius=1)
+        pygame.draw.rect(surf, col, (x, y, max(1, int(bw * frac)), bh))
+        secs = int(ttl + 0.999)  # целые секунды вверх: 20 в начале, 1 в последнюю
+        txt = HT.render(str(secs), "xs", col)
+        pad = 2
+        plate = pygame.Rect(sx - txt.get_width() // 2 - pad, y - 2 - txt.get_height() - pad,
+                            txt.get_width() + 2 * pad, txt.get_height() + 2 * pad)
+        pygame.draw.rect(surf, HT.PALETTE["P00"], plate, border_radius=3)
+        surf.blit(txt, (sx - txt.get_width() // 2, plate.y + pad))
 
     def draw_replace_hold(self, surf: pygame.Surface, sx: int, sy: int, ratio: float) -> None:
         """Полоска удержания замены под дропом (шаг 27 E): растёт за REPLACE_HOLD_S; при 100% — цифры работают как замена."""

@@ -595,25 +595,33 @@ class Player:
         """Четыре позиции инвентаря: id оружия или None. Пистолет — всегда слот 1."""
         return [self.owned_weapons[i] if i < len(self.owned_weapons) else None for i in range(INVENTORY_SLOTS)]
 
-    def acquire_weapon(self, wid: str) -> bool:
-        """Подбор в пустой слот (шаг 27 E). True — место было. Активное оружие не меняется; патроны — стартовые."""
+    def acquire_weapon(self, wid: str, ammo: Optional[int] = None) -> bool:
+        """Подбор в пустой слот (шаг 27 E). True — место было. Активное оружие не меняется.
+        ammo (ход 40) — снимок запаса с броска: возвращается ровно он; None — стартовый запас, как раньше."""
         spec = WEAPONS.get(wid)
         if spec is None or wid in self.owned_weapons or len(self.owned_weapons) >= INVENTORY_SLOTS:
             return False
         self.owned_weapons.append(wid)
-        self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
+        if ammo is not None:
+            self.ammo[wid] = min(spec.max_ammo, ammo)
+        else:
+            self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
         return True
 
-    def replace_slot(self, idx: int, wid: str) -> Optional[str]:
+    def replace_slot(self, idx: int, wid: str, ammo: Optional[int] = None) -> Optional[str]:
         """Осознанная замена слота idx (шаг 27 E). Слот 1 (пистолет) не заменяется.
         Возвращает выбитое оружие (его кладут на пол) или None, если замена невозможна.
-        Если заменён активный слот, в руках оказывается новое оружие."""
+        Если заменён активный слот, в руках оказывается новое оружие.
+        ammo (ход 40) — снимок запаса нового оружия с его дропа; None — стартовый запас, как раньше."""
         if idx <= 0 or idx >= len(self.owned_weapons) or wid not in WEAPONS or wid in self.owned_weapons:
             return None
         old = self.owned_weapons[idx]
         self.owned_weapons[idx] = wid
         spec = WEAPONS[wid]
-        self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
+        if ammo is not None:
+            self.ammo[wid] = min(spec.max_ammo, ammo)
+        else:
+            self.ammo[wid] = min(spec.max_ammo, self.ammo.get(wid, 0) + spec.start_ammo)
         if self.current_weapon == old:
             self.current_weapon = wid
             self.spinup = 0.0

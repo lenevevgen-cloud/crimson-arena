@@ -1747,7 +1747,7 @@ class Game:
                 self.player.x, self.player.y, f"+{ammo} {ammo_word(ammo)}, +{coins} {coins_word(coins)}", color=(255, 220, 110)
             )
             return "dup"
-        if self.player.acquire_weapon(wid):
+        if self.player.acquire_weapon(wid, ammo=p.ammo):  # ход 40: снимок с броска возвращается как есть
             self.telemetry.weapon_pickups += 1
             self.particles.spawn_damage_text(self.player.x, self.player.y, f"Оружие: {name}", color=(255, 220, 120))
             return "equip"
@@ -1807,13 +1807,15 @@ class Game:
         if idx == 0:
             self.particles.spawn_damage_text(self.player.x, self.player.y - 20, "Пистолет не заменяется", color=(200, 200, 210))
             return
-        old = self.player.replace_slot(idx, new_wid)
+        old_wid = self.player.owned_weapons[idx] if 0 < idx < len(self.player.owned_weapons) else None  # ход 40: снимок выбитого
+        old_ammo = None if (old_wid is None or WEAPONS[old_wid].infinite_ammo) else self.player.ammo.get(old_wid, 0)
+        old = self.player.replace_slot(idx, new_wid, ammo=p.ammo)
         if old is None:
             return
         self.pickups = [q for q in self.pickups if q is not p]
         drop_x = self.player.x + math.cos(self.player.aim_angle) * REPLACED_DROP_OFFSET  # шаг 30.1: вне радиуса подбора
         drop_y = self.player.y + math.sin(self.player.aim_angle) * REPLACED_DROP_OFFSET
-        self.pickups.append(Pickup(x=drop_x, y=drop_y, kind=f"weapon:{old}", radius=16.0, ttl=WEAPON_FLOOR_TTL))
+        self.pickups.append(Pickup(x=drop_x, y=drop_y, kind=f"weapon:{old}", radius=16.0, ttl=WEAPON_FLOOR_TTL, ammo=old_ammo))
         self.telemetry.weapon_replacements += 1
         self.sound.play("pickup")
         self.particles.spawn_damage_text(
@@ -3232,7 +3234,7 @@ class Game:
             if p.kind.startswith("weapon:") and p.ttl is not None:
                 bob = math.sin(p.bob_phase) * 3.0
                 self.hud.draw_floor_timer(self.screen, int(p.x - cx), int(p.y - cy + bob), p.ttl,
-                                          pygame.time.get_ticks())
+                                          pygame.time.get_ticks(), total=WEAPON_FLOOR_TTL)
 
         self._draw_puddles(cx, cy)
         self._draw_death_contours(cx, cy)  # контуры прошлых смертей — только на арене того же уровня (шаг 29 F)
