@@ -4,7 +4,7 @@
   "w": 2560,
   "h": 1440
  },
- "source": "ход 41, примерка набора arena_lab_ai4 (L6, s01–s18); раскладка по правилам grave; все спрайты ≥ 64 px → препятствия (усадка 15%)",
+ "source": "ход 41, примерка набора arena_lab_ai4 (L6, s01–s18); раскладка по правилам grave; все спрайты ≥ 64 px → препятствия; коллизия: силуэт (shrink 0) для 12 id, прямоугольник с усадкой 15% для 6 id (правка 1)",
  "placements": [
   {
    "sprite": "sprites/s12-bottle-rack-b.png",
@@ -12,7 +12,7 @@
    "y": 967,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s10-wooden-crate-b.png",
@@ -28,7 +28,7 @@
    "y": 1055,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s17-moss-stone-a.png",
@@ -44,7 +44,7 @@
    "y": 590,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s16-tripod-retort-fire-b.png",
@@ -52,7 +52,7 @@
    "y": 544,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s11-bottle-rack-a.png",
@@ -60,7 +60,7 @@
    "y": 174,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s04-lab-table-b.png",
@@ -68,7 +68,7 @@
    "y": 318,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s06-iron-cage-b.png",
@@ -76,7 +76,7 @@
    "y": 241,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s18-moss-stone-b.png",
@@ -92,7 +92,7 @@
    "y": 124,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s07-column-fragment-a.png",
@@ -100,7 +100,7 @@
    "y": 81,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s08-column-fragment-b.png",
@@ -108,7 +108,7 @@
    "y": 168,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s09-wooden-crate-a.png",
@@ -140,7 +140,7 @@
    "y": 227,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s13-chains-hook-a.png",
@@ -148,7 +148,7 @@
    "y": 246,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s03-lab-table-a.png",
@@ -156,7 +156,7 @@
    "y": 384,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s09-wooden-crate-a.png",
@@ -172,7 +172,7 @@
    "y": 362,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s07-column-fragment-a.png",
@@ -180,7 +180,7 @@
    "y": 663,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s18-moss-stone-b.png",
@@ -212,7 +212,7 @@
    "y": 1111,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s10-wooden-crate-b.png",
@@ -228,7 +228,7 @@
    "y": 1102,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s08-column-fragment-b.png",
@@ -236,7 +236,7 @@
    "y": 1113,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   },
   {
    "sprite": "sprites/s04-lab-table-b.png",
@@ -244,7 +244,7 @@
    "y": 1029,
    "layer": "obstacle",
    "collide": true,
-   "shrink": 0.15
+   "shrink": 0.0
   }
  ]
 }

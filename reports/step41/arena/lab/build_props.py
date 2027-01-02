@@ -10,6 +10,15 @@
   - перебор сидов: покрытие окон, достижимость (скан по сетке 8 px), круг старта;
   - различие препятствие/декор: длинная сторона ≥ 64 px → препятствие с коллизией (прямоугольник, усадка 15%);
     мельче 64 px → декор без коллизии. В наборе все 18 спрайтов ≥ 64 px (s18 — ровно 64, авторская разметка h34 — препятствие).
+Правка 1 (коллизия по силуэту): для вытянутых спрайтов и тех, у кого силуэт далёк от прямоугольника, коллизия —
+по видимой части (альфа), тот же алгоритм, что у схемы v2 (arena_import.visible_rects). В схеме v1 это shrink = 0
+(загрузчик уже выбирает видимую часть при shrink = 0). Остальные — прямоугольник с усадкой 15%.
+Таблица «id → тип → усадка/источник» — в REPORT_props_fit.md, §9.
+
+Правка 2 (эрозия на радиус героя 34 px): свободное пространство центра героя = клетки, где круг радиуса 34 px
+не касается ни маски, ни коллизий. Требование: эта область связна (ни одного недостижимого кармана), из 40 стартов
+достижима вся. Если карман есть — перебор сидов с этим условием.
+
 Запись: field_art/arena_lab_scene/ — arena.png и mask.png не меняются; sprites/*.png и placements.json (схема v1) переписываются.
 L1 и L6 не переключаются.
 
@@ -44,6 +53,20 @@ HERO_R = 15
 MAX_SEEDS = 400
 ROUND_R = 95   # зона у круглого люка, куда предмет не заходит (радиус люка ~70 px + запас)
 GRATE_R = 70   # то же для решётки
+
+
+# Тип коллизии по id (правка 1). SILHOUETTE — по видимой части (альфа), RECT — прямоугольник с усадкой 15%.
+# Список автора: вытянутые (столы, колонны, стеллажи, цепи). Сверх списка: s01, s06, s15, s16 — силуэт далёк от
+# прямоугольника (доля непрозрачного внутри габарита < 0.55): s01 0.52, s06 0.49, s15 0.34, s16 0.34.
+# Остальные 6 — близки к прямоугольнику (≥ 0.55): s02 0.58, s05 0.65, s09 0.69, s10 0.64, s17 0.60, s18 0.58.
+SILHOUETTE_IDS = {"s03", "s04", "s07", "s08", "s11", "s12", "s13", "s14", "s01", "s06", "s15", "s16"}
+RECT_SHRINK = 0.15
+EROSION_R = 34  # правка 2: радиус для эрозии свободного пространства (ARENA_INSET; сам герой — PLAYER_RADIUS 15)
+EROSION_CELL = 8
+
+
+def collision_mode(item_id: str) -> str:
+    return "silhouette" if item_id in SILHOUETTE_IDS else "rect"
 
 
 def load_set() -> list:
@@ -177,14 +200,76 @@ def empty_windows(placed, rect) -> int:
 
 def collision_rect(bb):
     x, y, w, h = bb
-    dx, dy = round(w * SHRINK / 2), round(h * SHRINK / 2)
+    dx, dy = round(w * RECT_SHRINK / 2), round(h * RECT_SHRINK / 2)
     return (x + dx, y + dy, w - 2 * dx, h - 2 * dy)
+
+
+def item_collision(item, x, y) -> list:
+    """Коллизии одного предмета: силуэт (видимая часть, как у v2) или прямоугольник с усадкой 15%."""
+    if max(item["w"], item["h"]) < COLLIDE_MIN:
+        return []  # декора нет в наборе; мелкие — без коллизии
+    if collision_mode(item["id"]) == "silhouette":
+        return list(AI.visible_rects(os.path.join(SET_DIR, item["file"]), x, y))
+    return [collision_rect((x, y, item["w"], item["h"]))]
+
+
+def eroded_components(rects, rect, radius=EROSION_R, cell=EROSION_CELL):
+    """Свободное пространство центра героя: клетки (центры), где круг радиуса radius не касается прямоугольников.
+    Возвращает (число свободных клеток, список размеров компонент по убыванию, маска связности)."""
+    import numpy as np
+    cols, rows = W // cell, H // cell
+    X = (np.arange(cols) * cell + cell / 2)[None, :]
+    Y = (np.arange(rows) * cell + cell / 2)[:, None]
+    blocked = np.zeros((rows, cols), dtype=bool)
+    for (x, y, w, h) in rects:
+        dx = np.maximum(np.maximum(x - X, 0), X - (x + w))
+        dy = np.maximum(np.maximum(y - Y, 0), Y - (y + h))
+        blocked |= (dx * dx + dy * dy) < radius * radius
+    free = ~blocked
+    comp = np.full((rows, cols), -1, dtype=np.int32)
+    sizes = []
+    for r0 in range(rows):
+        for c0 in range(cols):
+            if not free[r0, c0] or comp[r0, c0] >= 0:
+                continue
+            cid = len(sizes)
+            stack = [(r0, c0)]
+            comp[r0, c0] = cid
+            n = 0
+            while stack:
+                r, c = stack.pop()
+                n += 1
+                for rr, cc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                    if 0 <= rr < rows and 0 <= cc < cols and free[rr, cc] and comp[rr, cc] < 0:
+                        comp[rr, cc] = cid
+                        stack.append((rr, cc))
+            sizes.append(n)
+    order = sorted(range(len(sizes)), key=lambda i: -sizes[i])
+    return int(free.sum()), [sizes[i] for i in order], comp
+
+
+def all_rects(rect, placed) -> list:
+    out = LB.mask_rects(rect)
+    for it, x, y, _bb in placed:
+        out.extend(item_collision(it, x, y))
+    return out
+
+
+def erosion_check(rect, placed) -> dict:
+    """Правка 2: эрозия на 34 px поверх маски и коллизий; связность свободного пространства; старт свободен."""
+    rects = all_rects(rect, placed)
+    free, sizes, _comp = eroded_components(rects, rect)
+    sx, sy = W // 2, H // 2
+    cell = EROSION_CELL
+    start_free = _comp[sy // cell, sx // cell] >= 0
+    return {"free": free, "components": len(sizes), "pockets": len(sizes) - 1,
+            "main": sizes[0] if sizes else 0, "small_sizes": sizes[1:6], "start_free": bool(start_free)}
 
 
 def reach_check(rect, placed) -> dict:
     cell = AI.GRID_CELL
     cols, rows = W // cell, H // cell
-    rects = LB.mask_rects(rect) + [collision_rect(p[3]) for p in placed if max(p[0]["w"], p[0]["h"]) >= COLLIDE_MIN]
+    rects = all_rects(rect, placed)
     blocked = bytearray(cols * rows)
     AI._mark_rects(blocked, cols, rows, AI._inflate_all(rects, HERO_R))
     free = blocked.count(0)
@@ -205,12 +290,17 @@ def write_pack(placed, rect) -> None:
         big = max(it["w"], it["h"]) >= COLLIDE_MIN
         dst = os.path.join(PACK, "sprites", os.path.basename(it["file"]))
         shutil.copyfile(os.path.join(SET_DIR, it["file"]), dst)
+        if big and collision_mode(it["id"]) == "rect":
+            shrink = RECT_SHRINK
+        else:
+            shrink = 0.0  # силуэт: загрузчик берёт видимую часть по альфе (тот же visible_rects, что у v2)
         items.append({"sprite": "sprites/" + os.path.basename(it["file"]), "x": x, "y": y,
                       "layer": "obstacle" if big else "decor", "collide": bool(big),
-                      "shrink": SHRINK if big else 0.0})
+                      "shrink": shrink})
     doc = {"version": 1, "arena": {"w": W, "h": H},
            "source": "ход 41, примерка набора arena_lab_ai4 (L6, s01–s18); раскладка по правилам grave; "
-                     "все спрайты ≥ 64 px → препятствия (усадка 15%)",
+                     "все спрайты ≥ 64 px → препятствия; коллизия: силуэт (shrink 0) для 12 id, прямоугольник с усадкой 15% "
+                     "для 6 id (правка 1)",
            "placements": items}
     with open(os.path.join(PACK, "placements.json"), "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)
@@ -223,6 +313,7 @@ def main() -> None:
     print("набор:", len(items), "спрайтов; якорей:", len(anchors), "интерьер:", master_rect)
     best = None
     tried = 0
+    rejected_erosion = []
     for seed in range(MAX_SEEDS):
         tried += 1
         placed = layout_once(seed, master_rect, items, anchors)
@@ -234,11 +325,15 @@ def main() -> None:
         rc = reach_check(master_rect, placed)
         if rc["start_blocked"] or rc["reach"] != rc["free"]:
             continue
-        best = (seed, placed, rc)
+        er = erosion_check(master_rect, placed)
+        if er["pockets"] or not er["start_free"]:
+            rejected_erosion.append((seed, er["pockets"], er["small_sizes"]))
+            continue
+        best = (seed, placed, rc, er)
         break
     if best is None:
         raise SystemExit(f"ни один сид из {tried} не прошёл покрытие и достижимость")
-    seed, placed, rc = best
+    seed, placed, rc, er = best
     ids = [p[0]["id"] for p in placed]
     repeats = len(ids) - len(set(ids))
     write_pack(placed, master_rect)
@@ -247,7 +342,8 @@ def main() -> None:
         "unique_sprites": len(set(ids)), "repeats": repeats,
         "obstacles": sum(1 for p in placed if max(p[0]["w"], p[0]["h"]) >= COLLIDE_MIN),
         "decor": sum(1 for p in placed if max(p[0]["w"], p[0]["h"]) < COLLIDE_MIN),
-        "empty_windows": 0, "reach": rc,
+        "empty_windows": 0, "reach": rc, "erosion34": er,
+        "rejected_by_erosion": rejected_erosion[:10],
     }, ensure_ascii=False))
 
 

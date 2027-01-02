@@ -1,5 +1,5 @@
 """Превью примерки LAB-спрайтов (ход 41): обзор ai3_v1 с голубой маской и напечатанными спрайтами набора L6,
-рамки коллизии — жёлтые; кадры кромки 1280×720 — левый-верхний и правый-верхний углы, с маской и спрайтами.
+рамки коллизии (по альфе для силуэтных id, прямоугольник с усадкой 15% — для остальных) — жёлтые; кадры кромки 1280×720 — левый-верхний и правый-верхний углы, с маской и спрайтами.
 
 Запуск: python reports/step41/arena/lab/render_props_preview.py
 """
@@ -39,9 +39,8 @@ def main() -> None:
         spr = Image.open(os.path.join(PACK, p.sprite)).convert("RGBA")
         img.alpha_composite(spr, (p.x, p.y))
     d = ImageDraw.Draw(img)
-    for p in pack.placements:
-        if p.collide:
-            d.rectangle((p.x, p.y, p.x + p.w - 1, p.y + p.h - 1), outline=(255, 220, 0, 255), width=2)
+    for (x, y, w, h) in pack.collision_rects():  # правка 1: рамки по фактической коллизии (силуэт или прямоугольник 15%)
+        d.rectangle((x, y, x + w - 1, y + h - 1), outline=(255, 220, 0, 255), width=2)
     s = 0.28 ** 0.5
     cw, ch = round(W * s), round(H * s)
     zx, zy = (W - cw) // 2, (H - ch) // 2

@@ -9,7 +9,11 @@
   - фаззинг движения героя по маске: выходов из проходимой области 0;
   - L1 и L6 не переключены на сцену лаборатории (переключение — после приёмки автора).
   - примерка набора arena_lab_ai4 (L6, s01–s18): предметы по правилам grave — длинная сторона ≥ 64 px → препятствие
-    с коллизией (усадка 15%), мельче — декор; вне центральных 28%; зазор между предметами ≥ 16 px; у каждого якоря — предмет.
+    с коллизией, мельче — декор; вне центральных 28%; зазор между предметами ≥ 16 px; у каждого якоря — предмет.
+  - правка 1 (ход 41): коллизия по силуэту (альфа, схема v2 — shrink 0) для вытянутых и далёких от прямоугольника id
+    (s01, s03, s04, s06, s07, s08, s11, s12, s13, s14, s15, s16); остальные — прямоугольник с усадкой 15%.
+  - правка 2 (ход 41): эрозия свободного пространства на радиус 34 px поверх маски и коллизий — без карманов,
+    из 40 стартов достижима вся свободная площадь; односторонних тупиков в сетке нет (переход симметричный).
 Запуск: python tests/test_lab_pack.py
 """
 import hashlib
@@ -39,6 +43,11 @@ R = int(round(PL.PLAYER_RADIUS))
 CENTRAL_SHARE = 0.28
 CONTRAST_MIN = 20.0
 SCAN_STARTS = 40
+EROSION_R = 34          # правка 2: радиус эрозии, ARENA_INSET (тело героя в игре — PLAYER_RADIUS 15)
+EROSION_CELL = 8
+RECT_SHRINK = 0.15
+# правка 1: коллизия по силуэту (видимая часть по альфе), остальные — прямоугольник с усадкой 15%
+SILHOUETTE_IDS = {"s01", "s03", "s04", "s06", "s07", "s08", "s11", "s12", "s13", "s14", "s15", "s16"}
 FUZZ_FRAMES = 6000
 K = 8
 
@@ -113,7 +122,8 @@ def test_props_follow_grave_rules() -> None:
         big = max(p.w, p.h) >= 64
         assert p.collide == big and p.layer == ("obstacle" if big else "decor"), (p.sprite, p.w, p.h)
         if big:
-            assert abs(p.shrink - 0.15) < 1e-9, (p.sprite, p.shrink)
+            want = 0.0 if name[:3] in SILHOUETTE_IDS else RECT_SHRINK
+            assert abs(p.shrink - want) < 1e-9, (p.sprite, p.shrink, want)
         bb = (p.x, p.y, p.w, p.h)
         assert not _inter(bb, zone), ("предмет в центральных 28%", p.sprite)
         boxes.append(bb)
@@ -137,6 +147,91 @@ def test_props_follow_grave_rules() -> None:
     assert empty == 0, f"пустых окон 400×400 вне центра: {empty}"
     print(f"  примерка: {len(boxes)} предметов ({sum(1 for p in pack.placements if p.collide)} препятствий), "
           f"центр свободен, зазоры ≥16 px, якоря заняты, пустых окон 0")
+
+
+def test_silhouette_collision_covers_visible_part() -> None:
+    """Правка 1: для силуэтных id коллизия — по альфе (покрывает видимую часть, не больше габарита),
+    для остальных — прямоугольник с усадкой 15%."""
+    from PIL import Image
+    pack = AI.load(LAB)
+    table = []
+    for p in pack.placements:
+        if not p.collide:
+            continue
+        name = os.path.basename(p.sprite)
+        rects = AI.visible_rects(os.path.join(LAB, p.sprite), p.x, p.y) if p.shrink == 0 else [p.collision_box()]
+        if name[:3] not in SILHOUETTE_IDS:
+            assert rects == [p.collision_box()], (p.sprite, rects)
+            continue
+        with Image.open(os.path.join(LAB, p.sprite)) as im:
+            a = im.convert("RGBA").getchannel("A")
+        w, h = a.size
+        px = a.tobytes()
+        opaque = [(i % w, i // w) for i, v in enumerate(px) if v >= AI.VISIBLE_ALPHA]
+        covered = sum(1 for (x, y) in opaque if any(rx <= p.x + x < rx + rw and ry <= p.y + y < ry + rh
+                                                    for (rx, ry, rw, rh) in rects))
+        share = covered / max(1, len(opaque))
+        area = sum(rw * rh for (_, _, rw, rh) in rects)
+        assert share >= 0.75, (p.sprite, share)  # разреженные ячейки (< VISIBLE_MIN_COVER) не блокируют по правилу v2: тонкие края проходимы
+        assert area <= p.w * p.h, (p.sprite, area, p.w * p.h)
+        table.append((p.sprite, share, area / (p.w * p.h)))
+    assert len(table) == sum(1 for p in pack.placements if p.collide and os.path.basename(p.sprite)[:3] in SILHOUETTE_IDS)
+    print(f"  силуэтные коллизии: {len(table)} предметов; видимая часть покрыта ≥ 75% (мин. "
+          f"{min(t[1] for t in table):.2f}), площадь коллизий ≤ габарита (макс. {max(t[2] for t in table):.2f})")
+
+
+def _erosion_grid(pack):
+    """Свободное пространство центра героя: клетки 8 px, где круг радиуса EROSION_R не касается маски и коллизий."""
+    import numpy as np
+    rects = pack.all_collision_rects()
+    cols, rows = W // EROSION_CELL, H // EROSION_CELL
+    X = (np.arange(cols) * EROSION_CELL + EROSION_CELL / 2)[None, :]
+    Y = (np.arange(rows) * EROSION_CELL + EROSION_CELL / 2)[:, None]
+    blocked = np.zeros((rows, cols), dtype=bool)
+    for (x, y, w, h) in rects:
+        dx = np.maximum(np.maximum(x - X, 0), X - (x + w))
+        dy = np.maximum(np.maximum(y - Y, 0), Y - (y + h))
+        blocked |= (dx * dx + dy * dy) < EROSION_R * EROSION_R
+    return blocked
+
+
+def _bfs(free, cols, rows, start):
+    seen = bytearray(cols * rows)
+    q = [start]
+    seen[start[1] * cols + start[0]] = 1
+    n = 0
+    while q:
+        c, r = q.pop()
+        n += 1
+        for cc, rr in ((c - 1, r), (c + 1, r), (c, r - 1), (c, r + 1)):
+            if 0 <= cc < cols and 0 <= rr < rows and free[rr * cols + cc] and not seen[rr * cols + cc]:
+                seen[rr * cols + cc] = 1
+                q.append((cc, rr))
+    return n
+
+
+def test_hero_erosion_34_no_pockets() -> None:
+    """Правка 2: эрозия на радиус героя 34 px поверх маски и коллизий. Свободное пространство — одна компонента
+    (без недостижимых карманов); из каждого из 40 стартов (сид 41) достижима вся свободная площадь; старт в центре свободен."""
+    pack = AI.load(LAB)
+    blocked = _erosion_grid(pack)
+    cols, rows = W // EROSION_CELL, H // EROSION_CELL
+    free = bytearray(0 if b else 1 for b in blocked.ravel())
+    total = sum(free)
+    # компоненты: карманы = всё свободное, что не достижимо из одного старта
+    first = next(i for i, v in enumerate(free) if v)
+    comp = _bfs(free, cols, rows, (first % cols, first // cols))
+    assert comp == total, ("недостижимые карманы", total - comp, total)
+    rng = random.Random(41)
+    idx = [i for i, v in enumerate(free) if v]
+    starts = rng.sample(idx, SCAN_STARTS)
+    for i in starts:
+        got = _bfs(free, cols, rows, (i % cols, i // cols))
+        assert got == total, ("старт не достигает всей зоны", i, got, total)
+    cx, cy = (W // 2) // EROSION_CELL, (H // 2) // EROSION_CELL
+    assert free[cy * cols + cx], "старт в центре не свободен после эрозии 34 px"
+    print(f"  эрозия {EROSION_R} px: свободно {total} клеток {EROSION_CELL} px, одна компонента (карманов 0); "
+          f"из {SCAN_STARTS} стартов достижимо {total}/{total}")
 
 
 def _inter(a, b) -> bool:
