@@ -8,243 +8,211 @@
  "placements": [
   {
    "sprite": "sprites/s12-bottle-rack-b.png",
-   "x": 2051,
-   "y": 967,
+   "x": 215,
+   "y": 1197,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s10-wooden-crate-b.png",
-   "x": 192,
-   "y": 108,
+   "x": 2277,
+   "y": 261,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.15
   },
   {
    "sprite": "sprites/s01-reservoir-broken-a.png",
-   "x": 104,
-   "y": 1055,
+   "x": 884,
+   "y": 1154,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s17-moss-stone-a.png",
-   "x": 2342,
-   "y": 1255,
+   "x": 183,
+   "y": 676,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.15
   },
   {
    "sprite": "sprites/s03-lab-table-a.png",
-   "x": 77,
-   "y": 590,
+   "x": 2200,
+   "y": 902,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s16-tripod-retort-fire-b.png",
-   "x": 2360,
-   "y": 544,
+   "x": 1149,
+   "y": 182,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s11-bottle-rack-a.png",
-   "x": 480,
-   "y": 174,
+   "x": 380,
+   "y": 149,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s04-lab-table-b.png",
-   "x": 2227,
-   "y": 318,
+   "x": 379,
+   "y": 454,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s06-iron-cage-b.png",
-   "x": 726,
-   "y": 241,
+   "x": 865,
+   "y": 213,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s18-moss-stone-b.png",
-   "x": 1033,
-   "y": 70,
+   "x": 1588,
+   "y": 175,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.15
   },
   {
    "sprite": "sprites/s15-tripod-retort-fire-a.png",
-   "x": 1402,
-   "y": 124,
+   "x": 1735,
+   "y": 182,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s07-column-fragment-a.png",
-   "x": 1756,
-   "y": 81,
+   "x": 2082,
+   "y": 458,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s08-column-fragment-b.png",
-   "x": 1181,
-   "y": 168,
+   "x": 1419,
+   "y": 238,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
    "sprite": "sprites/s09-wooden-crate-a.png",
-   "x": 1748,
-   "y": 188,
-   "layer": "obstacle",
-   "collide": true,
-   "shrink": 0.15
-  },
-  {
-   "sprite": "sprites/s05-iron-cage-a.png",
-   "x": 266,
-   "y": 657,
-   "layer": "obstacle",
-   "collide": true,
-   "shrink": 0.15
-  },
-  {
-   "sprite": "sprites/s02-reservoir-broken-b.png",
-   "x": 912,
-   "y": 150,
+   "x": 688,
+   "y": 254,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.15
   },
   {
    "sprite": "sprites/s14-chains-hook-b.png",
-   "x": 1062,
-   "y": 227,
+   "x": 1031,
+   "y": 233,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
-  },
-  {
-   "sprite": "sprites/s13-chains-hook-a.png",
-   "x": 1549,
-   "y": 246,
-   "layer": "obstacle",
-   "collide": true,
-   "shrink": 0.0
-  },
-  {
-   "sprite": "sprites/s03-lab-table-a.png",
-   "x": 1970,
-   "y": 384,
-   "layer": "obstacle",
-   "collide": true,
-   "shrink": 0.0
-  },
-  {
-   "sprite": "sprites/s09-wooden-crate-a.png",
-   "x": 324,
-   "y": 528,
-   "layer": "obstacle",
-   "collide": true,
-   "shrink": 0.15
   },
   {
    "sprite": "sprites/s15-tripod-retort-fire-a.png",
-   "x": 373,
-   "y": 362,
+   "x": 1877,
+   "y": 221,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
-   "sprite": "sprites/s07-column-fragment-a.png",
-   "x": 426,
-   "y": 663,
-   "layer": "obstacle",
-   "collide": true,
-   "shrink": 0.0
-  },
-  {
-   "sprite": "sprites/s18-moss-stone-b.png",
-   "x": 536,
-   "y": 476,
+   "sprite": "sprites/s02-reservoir-broken-b.png",
+   "x": 440,
+   "y": 266,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.15
   },
   {
-   "sprite": "sprites/s10-wooden-crate-b.png",
-   "x": 1960,
-   "y": 779,
-   "layer": "obstacle",
-   "collide": true,
-   "shrink": 0.15
-  },
-  {
-   "sprite": "sprites/s09-wooden-crate-a.png",
-   "x": 512,
-   "y": 853,
+   "sprite": "sprites/s17-moss-stone-a.png",
+   "x": 517,
+   "y": 694,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.15
   },
   {
    "sprite": "sprites/s13-chains-hook-a.png",
-   "x": 741,
-   "y": 1111,
+   "x": 1968,
+   "y": 469,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
-   "sprite": "sprites/s10-wooden-crate-b.png",
-   "x": 856,
-   "y": 1112,
+   "sprite": "sprites/s05-iron-cage-a.png",
+   "x": 1977,
+   "y": 780,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.15
   },
   {
-   "sprite": "sprites/s15-tripod-retort-fire-a.png",
-   "x": 1268,
+   "sprite": "sprites/s04-lab-table-b.png",
+   "x": 606,
+   "y": 1107,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.0
+  },
+  {
+   "sprite": "sprites/s13-chains-hook-a.png",
+   "x": 766,
+   "y": 1103,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.0
+  },
+  {
+   "sprite": "sprites/s16-tripod-retort-fire-b.png",
+   "x": 1239,
    "y": 1102,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
-   "sprite": "sprites/s08-column-fragment-b.png",
-   "x": 1705,
-   "y": 1113,
+   "sprite": "sprites/s13-chains-hook-a.png",
+   "x": 1649,
+   "y": 1108,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
   },
   {
-   "sprite": "sprites/s04-lab-table-b.png",
-   "x": 291,
-   "y": 1029,
+   "sprite": "sprites/s13-chains-hook-a.png",
+   "x": 394,
+   "y": 822,
    "layer": "obstacle",
    "collide": true,
    "shrink": 0.0
+  },
+  {
+   "sprite": "sprites/s17-moss-stone-a.png",
+   "x": 1833,
+   "y": 1188,
+   "layer": "obstacle",
+   "collide": true,
+   "shrink": 0.15
   }
  ]
 }

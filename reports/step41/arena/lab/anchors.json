@@ -1,54 +1,48 @@
 {
- "master": "ai3_v1",
+ "master": "ai4_v1",
  "anchors": [
   {
-   "name": "round_hatch_top_left",
-   "x": 240,
-   "y": 297,
-   "primary": true
+   "name": "round_hatch_top_right",
+   "x": 2150,
+   "y": 305,
+   "primary": true,
+   "r": 125
   },
   {
-   "name": "round_hatch_bottom_right",
-   "x": 2142,
-   "y": 1156,
-   "primary": true
+   "name": "round_hatch_bottom_left",
+   "x": 255,
+   "y": 1095,
+   "primary": true,
+   "r": 100
   },
   {
-   "name": "grate_top_left",
-   "x": 403,
-   "y": 224,
-   "primary": false
+   "name": "grate_top",
+   "x": 1350,
+   "y": 180,
+   "primary": false,
+   "r": 80
   },
   {
    "name": "grate_left",
-   "x": 136,
-   "y": 518,
-   "primary": false
-  },
-  {
-   "name": "grate_bottom_left",
-   "x": 207,
-   "y": 1257,
-   "primary": false
-  },
-  {
-   "name": "grate_bottom_right",
-   "x": 2384,
-   "y": 1179,
-   "primary": false
+   "x": 225,
+   "y": 570,
+   "primary": false,
+   "r": 100
   },
   {
    "name": "grate_right",
-   "x": 2420,
-   "y": 473,
-   "primary": false
+   "x": 2310,
+   "y": 800,
+   "primary": false,
+   "r": 100
   },
   {
-   "name": "round_hatch_top_right",
-   "x": 2351,
-   "y": 220,
-   "primary": false
+   "name": "grate_bottom",
+   "x": 1145,
+   "y": 1250,
+   "primary": false,
+   "r": 95
   }
  ],
- "note": "ориентиры люков и решёток, центры на глаз ±20 px; в пакет не входят"
+ "note": "ориентиры люков и решёток ai4_v1 (6 шт., решение автора), центры ±10 px, r — зона без предметов; в пакет не входят"
 }

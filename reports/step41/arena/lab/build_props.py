@@ -51,8 +51,6 @@ WIN = 400
 WIN_STEP = 40
 HERO_R = 15
 MAX_SEEDS = 400
-ROUND_R = 95   # зона у круглого люка, куда предмет не заходит (радиус люка ~70 px + запас)
-GRATE_R = 70   # то же для решётки
 
 
 # Тип коллизии по id (правка 1). SILHOUETTE — по видимой части (альфа), RECT — прямоугольник с усадкой 15%.
@@ -120,18 +118,19 @@ def _valid(bb, rect, zone, placed_bbs, anchor_discs) -> bool:
 def layout_once(seed: int, rect: tuple, items: list, anchors: list):
     rng = random.Random(seed)
     zone = LB.central_zone()
-    discs = [(a["x"], a["y"], ROUND_R if a["name"].startswith("round") else GRATE_R) for a in anchors]
+    discs = [(a["x"], a["y"], a["r"]) for a in anchors]  # r — по каждому якорю (build_lab.ANCHORS)
     pool = items[:]
     rng.shuffle(pool)
     used = set()
     placed = []  # (item, x, y)
 
-    def take():
+    def take(skip=()):
+        # спрайт считается использованным только когда он реально поставлен (а не когда его взяли для попытки)
         for it in pool:
-            if it["id"] not in used:
-                used.add(it["id"])
+            if it["id"] not in used and it["id"] not in skip:
                 return it
-        return rng.choice(pool)  # все спрайты уже стоят — повтор
+        cands = [it for it in pool if it["id"] not in skip] or pool
+        return rng.choice(cands)  # все спрайты уже стоят — повтор
 
     # 1) якоря: у каждого люка/решётки — один предмет рядом (кольцо вокруг центра люка)
     for a, (cx, cy, r) in zip(anchors, discs):
@@ -152,6 +151,7 @@ def layout_once(seed: int, rect: tuple, items: list, anchors: list):
                 break
         if spot is None:
             return None
+        used.add(it["id"])
         placed.append((it, spot[0], spot[1], spot))
 
     # 2) заполнение окон 400×400 вне центра
@@ -165,8 +165,9 @@ def layout_once(seed: int, rect: tuple, items: list, anchors: list):
             if any(_inter(win, p[3]) for p in placed):
                 continue
             ok = False
+            skip = set()
             for _ in range(400):
-                it = take()
+                it = take(skip)
                 for _ in range(120):
                     bx = rng.randint(wx - it["w"] + 1, wx + WIN - 1)
                     by = rng.randint(wy - it["h"] + 1, wy + WIN - 1)
@@ -174,11 +175,13 @@ def layout_once(seed: int, rect: tuple, items: list, anchors: list):
                     if not _inter(bb, win):
                         continue
                     if _valid(bb, rect, zone, [p[3] for p in placed], discs):
+                        used.add(it["id"])
                         placed.append((it, bx, by, bb))
                         ok = True
                         break
                 if ok:
                     break
+                skip.add(it["id"])  # этот спрайт в это окно не встал — пробуем другой
             if not ok:
                 return None
     return placed
@@ -322,6 +325,8 @@ def main() -> None:
         ew = empty_windows(placed, master_rect)
         if ew:
             continue
+        if len({p[0]["id"] for p in placed}) < len(items):
+            continue  # все спрайты набора должны стоять (sprites/ не меняется)
         rc = reach_check(master_rect, placed)
         if rc["start_blocked"] or rc["reach"] != rc["free"]:
             continue

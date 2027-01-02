@@ -1,8 +1,8 @@
 """Сборка сцены лаборатории (ход 41, «сборка сцены LAB»).
 
-Мастер — ai3_v1 (2560×1440, уже нужного размера: масштабирования нет, файл копируется байт в байт).
-Запасной мастер — ai2_v1; переключаться не потребовалось: детектор границы по пикселям разобрал стены ai3_v1
-(см. REPORT_scenes.md, таблица контраста и проверка углов).
+Мастер — ai4_v1 (смена мастера пола, ход 41: ai3_v1 давал фасад у верхней кромки; ai4_v1 — чистая ортогональ,
+плоский бордюр без фасадов). 2560×1440, альфа 255 везде: arena.png — копия файла байт в байт.
+Прежний мастер ai3_v1 — в истории (сцена v1, REPORT_scenes.md); в пакете больше не используется.
 
 Алгоритм детектора и константы — те же, что в reports/step41/arena/grave/build_scenes.py:
   спад яркости от края к полу в окне 10–170 px (blur 2, полосы по 8 px), запас стены WALL_MARGIN = 6 px внутрь.
@@ -30,7 +30,7 @@ sys.path.insert(0, ROOT)
 import arena_import as AI  # noqa: E402
 
 W, H = 2560, 1440
-MASTER = os.path.join(HERE, "ai3_v1.png")
+MASTER = os.path.join(HERE, "ai4_v1.png")
 GAME_PACK = os.path.join(ROOT, "field_art", "arena_lab_scene")
 WALL_MARGIN = 6
 EDGE_WINDOW = (10, 170)
@@ -41,16 +41,16 @@ WIN_STEP = 40
 HERO_R = 15
 CONTRAST_BAND = 20  # полоса для контраста в отчёте (как в grave)
 
-# Люки и решётки мастера: центры на глаз по превью, ±20 px. Якоря — два круглых люка по диагонали.
+# Люки и решётки ai4_v1 (решение автора: 6 якорей вместо 8 — пластины крепежа 40–60 px не якоря).
+# Центры — по полноразмерным квадрантам (±10 px). r — радиус зоны, куда предмет не заходит:
+# половина габарита люка/решётки по большей стороне + запас. Круглые — primary (основные).
 ANCHORS = [
-    {"name": "round_hatch_top_left", "x": 240, "y": 297, "primary": True},
-    {"name": "round_hatch_bottom_right", "x": 2142, "y": 1156, "primary": True},
-    {"name": "grate_top_left", "x": 403, "y": 224, "primary": False},
-    {"name": "grate_left", "x": 136, "y": 518, "primary": False},
-    {"name": "grate_bottom_left", "x": 207, "y": 1257, "primary": False},
-    {"name": "grate_bottom_right", "x": 2384, "y": 1179, "primary": False},
-    {"name": "grate_right", "x": 2420, "y": 473, "primary": False},
-    {"name": "round_hatch_top_right", "x": 2351, "y": 220, "primary": False},
+    {"name": "round_hatch_top_right", "x": 2150, "y": 305, "primary": True, "r": 125},
+    {"name": "round_hatch_bottom_left", "x": 255, "y": 1095, "primary": True, "r": 100},
+    {"name": "grate_top", "x": 1350, "y": 180, "primary": False, "r": 80},
+    {"name": "grate_left", "x": 225, "y": 570, "primary": False, "r": 100},
+    {"name": "grate_right", "x": 2310, "y": 800, "primary": False, "r": 100},
+    {"name": "grate_bottom", "x": 1145, "y": 1250, "primary": False, "r": 95},
 ]
 
 
@@ -175,15 +175,15 @@ def stage_pack() -> None:
     doc = {
         "version": 1,
         "arena": {"w": W, "h": H},
-        "source": "ход 41: ai3_v1 (2560×1440 без масштабирования); стены по пикселям фона, WALL_MARGIN 6 px; "
+        "source": "ход 41: ai4_v1 (2560×1440, смена мастера пола); стены по пикселям фона, WALL_MARGIN 6 px; "
                   "предметов нет — спрайты лаборатории ещё не поставлены",
         "placements": [],
     }
     with open(os.path.join(GAME_PACK, "placements.json"), "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)
     with open(os.path.join(HERE, "anchors.json"), "w", encoding="utf-8") as fh:
-        json.dump({"master": "ai3_v1", "anchors": ANCHORS,
-                   "note": "ориентиры люков и решёток, центры на глаз ±20 px; в пакет не входят"},
+        json.dump({"master": "ai4_v1", "anchors": ANCHORS,
+                   "note": "ориентиры люков и решёток ai4_v1 (6 шт., решение автора), центры ±10 px, r — зона без предметов; в пакет не входят"},
                   fh, ensure_ascii=False, indent=1)
     print("pack", os.path.relpath(GAME_PACK, ROOT), "interior", rect)
 

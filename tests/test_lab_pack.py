@@ -1,7 +1,7 @@
 """Лаборатория — сцена field_art/arena_lab_scene (ход 41, «сборка сцены LAB»).
 
 Проверяем:
-  - пакет по схеме v1, холст 2560×1440, фон arena.png — байт-в-байт мастер ai3_v1 из reports/step41/arena/lab/;
+  - пакет по схеме v1, холст 2560×1440, фон arena.png — байт-в-байт мастер ai4_v1 из reports/step41/arena/lab/ (смена мастера пола, ход 41);
   - четыре полосы маски: интерьер совпадает с границами, найденными детектором по пикселям фона;
   - контраст кромки по всем четырём сторонам не ниже 20 единиц (полоса 20 px);
   - якоря (люки и решётки) внутри интерьера и вне центральных 28% (ориентиры для будущих предметов);
@@ -37,7 +37,7 @@ from test_arena_pack_runtime import _Keys, _rect_dist  # noqa: E402
 ROOT_DIR = os.path.abspath(os.path.join(HERE, ".."))
 LAB = os.path.join(ROOT_DIR, "field_art", "arena_lab_scene")
 SRC_DIR = os.path.join(ROOT_DIR, "reports", "step41", "arena", "lab")
-MASTER = os.path.join(SRC_DIR, "ai3_v1.png")
+MASTER = os.path.join(SRC_DIR, "ai4_v1.png")  # смена мастера пола (ход 41): ai4_v1 вместо ai3_v1
 W, H = 2560, 1440
 R = int(round(PL.PLAYER_RADIUS))
 CENTRAL_SHARE = 0.28
@@ -90,15 +90,15 @@ def _detect_edges():
 
 
 def test_lab_pack_is_master_on_2560() -> None:
-    """Пакет по схеме v1: холст 2560×1440, фон — байт-в-байт мастер ai3_v1, без проблем загрузки, 4 полосы маски."""
+    """Пакет по схеме v1: холст 2560×1440, фон — байт-в-байт мастер ai4_v1, без проблем загрузки, 4 полосы маски."""
     assert not AI.problems(LAB), AI.problems(LAB)
     pack = AI.load(LAB)
     assert (pack.arena_w, pack.arena_h) == (W, H), (pack.arena_w, pack.arena_h)
     assert pack.background is not None and pack.background.endswith("arena.png"), pack.background
-    assert _sha(os.path.join(LAB, "arena.png")) == _sha(MASTER), "фон пакета не совпадает с мастером ai3_v1"
+    assert _sha(os.path.join(LAB, "arena.png")) == _sha(MASTER), "фон пакета не совпадает с мастером ai4_v1"
     assert len(pack.mask_rects) == 4, len(pack.mask_rects)
     assert len(pack.placements) > 0, "примерка набора: предметы должны стоять"
-    print(f"  пакет лаборатории: {W}×{H}, фон = ai3_v1, предметов {len(pack.placements)}, полос маски 4")
+    print(f"  пакет лаборатории: {W}×{H}, фон = ai4_v1, предметов {len(pack.placements)}, полос маски 4")
 
 
 def test_props_follow_grave_rules() -> None:
@@ -279,6 +279,7 @@ def test_anchors_inside_interior_outside_center() -> None:
         anchors = json.load(fh)["anchors"]
     primary = [a for a in anchors if a["primary"]]
     assert len(primary) >= 1, "нужен хотя бы один якорь"
+    assert len(anchors) == 6, f"якорей {len(anchors)}, решение автора (ход 41, ai4_v1): 6"
     for a in anchors:
         assert x0 < a["x"] < x1 and y0 < a["y"] < y1, ("якорь вне интерьера", a)
         assert not (zx <= a["x"] <= zx + zw and zy <= a["y"] <= zy + zh), ("якорь в центральных 28%", a)
